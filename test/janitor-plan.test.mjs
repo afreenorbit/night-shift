@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { groupIssuesByFile, janitorJobName, MAX_JANITOR_ATTEMPTS, planJanitorJobs } from "../src/janitor-plan.mjs";
+import { mainIssues } from "./helpers/fake-crew.mjs";
+
+const [pricingReturn, pricingTodo, checkoutImport] = mainIssues;
+
+test("job names are sonar-<file stem> and safe as branch names", () => {
+  assert.equal(janitorJobName("sample-app/src/pricing.mjs"), "sonar-pricing");
+  assert.equal(janitorJobName("sample-app/src/flag-states.mjs"), "sonar-flag-states");
+  assert.equal(janitorJobName("sample-app/src/odd name!.test.mjs"), "sonar-odd-name");
+  assert.equal(janitorJobName("sample-app/src/.mjs"), "sonar-file");
+});
+
+test("groups issues by file, files in order and issues by line", () => {
+  assert.deepEqual(groupIssuesByFile([pricingReturn, checkoutImport, pricingTodo, { rule: "x" }]), [
+    { file: "sample-app/src/checkout.mjs", issues: [checkoutImport] },
+    { file: "sample-app/src/pricing.mjs", issues: [pricingTodo, pricingReturn] }
+  ]);
+  assert.deepEqual(groupIssuesByFile(undefined), []);
+});
+
+test("plans one job per file with open issues", () => {
+  const { queue, skipped } = planJanitorJobs(mainIssues, {});
+  assert.deepEqual(queue, [
+    { name: "sonar-checkout", file: "sample-app/src/checkout.mjs", issues: [checkoutImport], attempt: 1 },
+    { name: "sonar-pricing", file: "sample-app/src/pricing.mjs", issues: [pricingTodo, pricingReturn], attempt: 1 }
+  ]);
+  assert.deepEqual(skipped, []);
+});
+
+test("skips files handled this shift and a file whose job failed twice; retries a job that failed once", () => {
+  const job = (file, state, attempts = 1) => ({ file, state, attempts });
+  const searchIssue = { ...pricingTodo, key: "AX-4", file: "sample-app/src/search.mjs" };
+  const shippingIssue = { ...pricingTodo, key: "AX-5", file: "sample-app/src/shipping.mjs" };
+  const cartIssue = { ...pricingTodo, key: "AX-6", file: "sample-app/src/cart.mjs" };
+  const { queue, skipped } = planJanitorJobs([...mainIssues, searchIssue, shippingIssue, cartIssue], {
+    "sonar-pricing": job("sample-app/src/pricing.mjs", "merged"),
+    "sonar-checkout": job("sample-app/src/checkout.mjs", "blocked"),
+    "sonar-search": job("sample-app/src/search.mjs", "failed", MAX_JANITOR_ATTEMPTS),
+    "sonar-shipping": job("sample-app/src/shipping.mjs", "failed", 1),
+    "sonar-cart": job("sample-app/src/cart.mjs", "running")
+  });
+  assert.deepEqual(queue, [{ name: "sonar-shipping", file: "sample-app/src/shipping.mjs", issues: [shippingIssue], attempt: 2 }]);
+  assert.deepEqual(skipped.map(({ name, reason }) => [name, reason]), [
+    ["sonar-cart", "already running"],
+    ["sonar-checkout", "blocked earlier in this shift; it needs a human"],
+    ["sonar-pricing", "already fixed in this shift"],
+    ["sonar-search", "failed 2 times in this shift"]
+  ]);
+});
+
+test("two files with the same stem get different job names", () => {
+  const a = { ...pricingTodo, file: "sample-app/src/a/pricing.mjs" };
+  const b = { ...pricingTodo, file: "sample-app/src/b/pricing.mjs" };
+  assert.deepEqual(planJanitorJobs([a, b], {}).queue.map(({ name, file }) => [name, file]), [
+    ["sonar-pricing", "sample-app/src/a/pricing.mjs"], ["sonar-pricing-2", "sample-app/src/b/pricing.mjs"]
+  ]);
+  const later = planJanitorJobs([b], { "sonar-pricing": { file: "sample-app/src/a/pricing.mjs", state: "merged" } });
+  assert.deepEqual(later.queue.map(({ name }) => name), ["sonar-pricing-2"]);
+});

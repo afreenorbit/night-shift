@@ -1,72 +1,18 @@
-import { access, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { agentStep, defineWorkflow, inputStep, outputStep, tool, ToolRegistry, toolStep } from "@future-agi/omega-core";
 import {
-  agentStep, defineWorkflow, inputStep, OmegaRuntime, outputStep,
-  ProviderRegistry, tool, ToolRegistry, toolStep
-} from "@future-agi/omega-core";
+  awaitBranchGate, buildRounds, closeMergedWorkspace, commonStepSummary, CREW_STEPS, crewAgents, crewSay, json,
+  localChecks, mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural, pushBranch, runCrewWorkflow, savedOutcome,
+  shortSha, SONAR_WAIT_MS, STEP_ROLES, stepLogger, tirionRound
+} from "./crew-kit.mjs";
 import { branchFor } from "./git-workspace.mjs";
-import { runCheckpointed } from "./run-checkpointed.mjs";
 import { cleanupPrompt as defaultCleanupPrompt } from "./tirion-worker.mjs";
 
-/** How long the crew waits for SonarQube to analyse a pushed branch. */
-export const SONAR_WAIT_MS = 25 * 60_000;
+export { shortSha, SONAR_WAIT_MS, STEP_ROLES };
 /** Rounds in which Tirion fixes what SonarQube reported before the flag is blocked. */
 export const MAX_SONAR_FIX_ROUNDS = 2;
 /** The workflow's working steps, in order (the input and output steps are left out). */
-export const FLAG_STEPS = ["scan", "scout", "workspace", "build", "publish", "gatekeeper", "merge", "reviewer", "result"];
-/** Who the shift log credits for each step. */
-export const STEP_ROLES = {
-  scan: "Scout", scout: "Scout", workspace: "Supervisor", build: "Tirion", publish: "SonarQube",
-  gatekeeper: "Gatekeeper", merge: "Merger", reviewer: "Reviewer", result: "Supervisor"
-};
-
-const testOutputLimit = 1500;
-
-function json(value) {
-  return JSON.parse(JSON.stringify(value ?? null));
-}
-
-function tail(text, limit = testOutputLimit) {
-  const value = String(text ?? "");
-  return value.length > limit ? `...${value.slice(-limit)}` : value;
-}
-
-export function shortSha(sha) {
-  return typeof sha === "string" && sha ? sha.slice(0, 7) : "no sha";
-}
-
-function plural(count, word) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
-function oneLine(text, limit = 400) {
-  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
-  return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
-}
-
-async function readJson(path) {
-  try {
-    return JSON.parse(await readFile(path, "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  }
-}
-
-async function exists(path) {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function writeJsonAtomic(path, value) {
-  const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-  await rename(temporary, path);
-}
+export const FLAG_STEPS = CREW_STEPS;
 
 const scoutInstructions = [
   "You are the Scout of a night crew that retires feature flags in the sample-app/ storefront.",
@@ -86,25 +32,12 @@ const reviewerInstructions = [
   "Say what happened to the flag and mention every failure honestly. Do not invent facts, numbers or file names."
 ].join(" ");
 
-function heldReason(publish) {
-  if (!publish || publish.status === "skipped") return "the change never passed the local checks, so it was not published";
-  if (publish.status === "timed_out") return "SonarQube did not analyse the branch within 25 minutes";
-  if (publish.status === "failed") return publish.reason ?? "the SonarQube branch gate did not pass";
-  return `publishing ended ${publish.status}`;
-}
-
 /** The one-line shift-log message for a finished step. */
 export function stepSummary(step, content, flag) {
   const name = `\`${flag}\``;
   switch (step) {
     case "scan":
       return `found ${plural(content?.hitCount ?? 0, "mention")} of ${name} in ${plural(content?.files?.length ?? 0, "file")}`;
-    case "scout":
-    case "gatekeeper":
-    case "reviewer":
-      return oneLine(content);
-    case "workspace":
-      return `${content?.reused ? "reopened" : "opened"} worktree on ${content?.branch}`;
     case "build":
       return content?.status === "ready"
         ? `change for ${name} ready after ${plural(content.rounds, "round")} (${content.tirionSessions?.join(", ") || "no session id"})`
@@ -113,14 +46,8 @@ export function stepSummary(step, content, flag) {
       if (content?.status === "skipped") return `nothing published for ${name}: ${content.reason}`;
       if (content?.status === "timed_out") return `no analysis of ${content.branch} at ${shortSha(content.sha)} within 25 minutes`;
       return `branch gate ${content?.gate?.status ?? "unknown"}, ${plural(content?.issues?.length ?? 0, "open issue")} on ${content?.branch} at ${shortSha(content?.sha)} (${plural(content?.fixRounds ?? 0, "fix round")})`;
-    case "merge":
-      if (content?.status === "merged") return `merged ${name} into main as ${shortSha(content.sha)}`;
-      if (content?.status === "held") return `held ${name}: ${content.reason}`;
-      return `merge of ${name} failed: ${content?.reason ?? "unknown reason"}`;
-    case "result":
-      return `${name} finished: ${content?.outcome}`;
     default:
-      return oneLine(typeof content === "string" ? content : JSON.stringify(content));
+      return commonStepSummary(step, content, name);
   }
 }
 
@@ -135,58 +62,15 @@ export async function runFlagWorkflow({
 }) {
   branchFor(flag);
   if (typeof keep !== "boolean") throw new TypeError(`keep must be a boolean, got ${keep}`);
-  const resultPath = join(directory, "result.json");
   if (resume) {
-    const saved = await readJson(resultPath);
+    const saved = await savedOutcome(directory);
     if (saved) return saved;
   }
   const cleanupPrompt = deps.cleanupPrompt ?? defaultCleanupPrompt;
   const storePath = join(directory, "subagents.json");
   const kept = keep ? "on" : "off";
-
-  async function say(role, message, data = {}) {
-    if (!log) return;
-    try {
-      await log(role, message, { flag, ...data });
-    } catch {
-      // Logging must never stop the crew.
-    }
-  }
-
-  async function tirionRound(dir, task) {
-    const started = Date.now();
-    try {
-      const result = await deps.runTirion({ dir, task, storePath });
-      return {
-        status: result.status, exitCode: result.exitCode ?? null, sessionId: result.sessionId ?? null,
-        summary: result.summary ?? null, restarted: Boolean(result.restarted), durationMs: result.durationMs ?? Date.now() - started
-      };
-    } catch (error) {
-      return {
-        status: "error", exitCode: null, sessionId: null, summary: error?.message ?? String(error),
-        restarted: false, durationMs: Date.now() - started
-      };
-    }
-  }
-
-  async function localChecks(dir) {
-    const scope = await deps.checkScope({ dir, flag });
-    const tests = await deps.runTests({ dir });
-    const problems = [...(scope.problems ?? [])];
-    const failures = problems.map((problem) => `scope check: ${problem}`);
-    if (!tests.ok) {
-      problems.push("sample-app tests failed");
-      failures.push(`node --test sample-app/test/*.test.mjs failed:\n${tests.output ?? ""}`);
-    }
-    return {
-      ok: Boolean(scope.ok && tests.ok),
-      changedFiles: scope.changedFiles ?? [],
-      problems,
-      failures,
-      scope: { ok: Boolean(scope.ok), problems: scope.problems ?? [], changedFiles: scope.changedFiles ?? [] },
-      tests: { ok: Boolean(tests.ok), output: tests.ok ? null : tail(tests.output) }
-    };
-  }
+  const say = crewSay(log, { flag });
+  const checkScope = (dir) => () => deps.checkScope({ dir, flag });
 
   async function reportRound(label, tirion, checks) {
     const session = tirion.sessionId ?? "no session id";
@@ -211,35 +95,12 @@ export async function runFlagWorkflow({
     });
   }
 
-  async function workspace() {
-    const started = Date.now();
-    const opened = await deps.openWorkspace({ dir: join(directory, "work"), flag });
-    return json({ dir: opened.dir, branch: opened.branch, reused: Boolean(opened.reused), durationMs: Date.now() - started });
-  }
-
-  async function build({ brief, files, dir }) {
-    const started = Date.now();
-    const history = [];
-    const tirionSessions = [];
-    let failures = [];
-    let problems = [];
-    let changedFiles = [];
-    for (let round = 1; round <= 2; round += 1) {
-      const task = cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures });
-      const tirion = await tirionRound(dir, task);
-      if (tirion.sessionId) tirionSessions.push(tirion.sessionId);
-      const checks = await localChecks(dir);
-      changedFiles = checks.changedFiles;
-      history.push({ round, tirion, scope: checks.scope, tests: checks.tests });
-      await reportRound(`round ${round}`, tirion, checks);
-      if (checks.ok) {
-        return json({ status: "ready", rounds: round, tirionSessions, problems: [], changedFiles, history, durationMs: Date.now() - started });
-      }
-      problems = checks.problems;
-      failures = checks.failures;
-      if (round === 1) await say("Supervisor", `retrying Tirion once on \`${flag}\` with the failures`, { retry: true });
-    }
-    return json({ status: "failed", rounds: 2, tirionSessions, problems, changedFiles, history, durationMs: Date.now() - started });
+  function build({ brief, files, dir }) {
+    return buildRounds({
+      deps, dir, storePath, checkScope: checkScope(dir), report: reportRound,
+      makeTask: (failures) => cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures }),
+      onRetry: () => say("Supervisor", `retrying Tirion once on \`${flag}\` with the failures`, { retry: true })
+    });
   }
 
   async function publish({ build: built, dir, branch, brief, files }) {
@@ -256,20 +117,15 @@ export async function runFlagWorkflow({
     if (built?.status !== "ready") return finish("skipped", { reason: "the change never passed the local checks" });
 
     let changedFiles = built.changedFiles ?? [];
-    sha = await deps.commitAndPush({ dir, flag, message: `Retire feature flag ${flag}` });
-    await say("Supervisor", `pushed ${branch} at ${shortSha(sha)}`, { sha });
+    sha = await pushBranch({ deps, say, dir, name: flag, branch, message: `Retire feature flag ${flag}` });
     for (;;) {
-      await say("SonarQube", `waiting for the analysis of ${branch} at ${shortSha(sha)} (up to 25 min)`, { sha });
-      const analysis = await deps.waitForBranchAnalysis({ branch, revision: sha, timeoutMs: SONAR_WAIT_MS });
-      const entry = { round: fixRounds, sha, analysis: { status: analysis.status, attempts: analysis.attempts ?? null }, gate: null, issues: null };
+      const verdict = await awaitBranchGate({ deps, say, branch, sha });
+      const entry = { round: fixRounds, sha, analysis: verdict.analysis, gate: null, issues: null };
       history.push(entry);
-      if (analysis.status !== "analysed") {
-        gate = null;
-        issues = [];
-        await say("SonarQube", `no analysis of ${branch} at ${shortSha(sha)} within 25 minutes`, { timedOut: true });
+      if (!verdict.gate) {
         return finish("timed_out", { reason: "SonarQube did not analyse the branch within 25 minutes" });
       }
-      gate = await deps.readBranchGate({ branch });
+      gate = verdict.gate;
       entry.gate = gate.status;
       entry.failedConditions = gate.failedConditions ?? [];
       try {
@@ -298,58 +154,28 @@ export async function runFlagWorkflow({
       const conditions = (gate.failedConditions ?? []).map(({ metric, actual, threshold }) =>
         `SonarQube quality gate condition ${metric} is ${actual} (threshold ${threshold})`);
       const task = cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures: conditions, sonarIssues: issues });
-      const tirion = await tirionRound(dir, task);
+      const tirion = await tirionRound(deps, { dir, task, storePath });
       if (tirion.sessionId) tirionSessions.push(tirion.sessionId);
-      const checks = await localChecks(dir);
+      const checks = await localChecks(deps, { dir, checkScope: checkScope(dir) });
       entry.fix = { tirion, scope: checks.scope, tests: checks.tests };
       await reportRound(`SonarQube fix round ${fixRounds}`, tirion, checks);
       if (!checks.ok) {
         return finish("failed", { reason: `local checks failed after SonarQube fix round ${fixRounds}: ${checks.problems.join("; ")}` });
       }
       changedFiles = checks.changedFiles;
-      sha = await deps.commitAndPush({ dir, flag, message: `Fix SonarQube findings for ${flag} (round ${fixRounds})` });
-      await say("Supervisor", `pushed ${branch} at ${shortSha(sha)}`, { sha });
+      sha = await pushBranch({ deps, say, dir, name: flag, branch, message: `Fix SonarQube findings for ${flag} (round ${fixRounds})` });
     }
-  }
-
-  async function merge({ publish: published, dir }) {
-    const started = Date.now();
-    const hold = (reason, extra = {}) => json({ status: "held", reason, durationMs: Date.now() - started, ...extra });
-    // Only this step writes to main, and only on a recorded passed gate that still reads passed now.
-    if (published?.status !== "passed") return hold(heldReason(published));
-    if (published.gate?.status !== "passed") return hold(`the SonarQube branch gate is ${published.gate?.status ?? "unknown"}`);
-    const recheck = await deps.readBranchGate({ branch: published.branch });
-    if (recheck.status !== "passed") return hold(`the SonarQube branch gate reads ${recheck.status} at merge time`, { gateRecheck: recheck.status });
-    const merged = await deps.mergeToMain({ dir });
-    return json({
-      status: merged.status === "merged" ? "merged" : "failed",
-      sha: merged.sha ?? null, reason: merged.reason ?? null, attempts: merged.attempts ?? null,
-      gateRecheck: recheck.status, durationMs: Date.now() - started
-    });
   }
 
   async function result({ build: built, publish: published, merge: merged, notes, gatekeeper, dir, branch }) {
     const started = Date.now();
-    let outcome = "blocked";
-    if (merged?.status === "merged") outcome = "merged";
-    else if (built?.status !== "ready" || merged?.status === "failed") outcome = "failed";
-    let workspaceClosed = false;
-    let closeError = null;
-    if (outcome === "merged") {
-      try {
-        await deps.closeWorkspace({ dir });
-        workspaceClosed = true;
-      } catch (error) {
-        // A run cut off after the worktree was removed finds nothing left to remove.
-        if (await exists(dir)) closeError = error?.message ?? String(error);
-        else workspaceClosed = true;
-      }
-    }
+    const outcome = outcomeOf(built, merged);
+    const closed = await closeMergedWorkspace(deps, { outcome, dir });
     return json({
       flag, keep, outcome, branch, build: built, publish: published, merge: merged,
       notes: typeof notes === "string" ? notes : null,
       gatekeeper: typeof gatekeeper === "string" ? gatekeeper : null,
-      workspaceClosed, closeError, durationMs: Date.now() - started
+      ...closed, durationMs: Date.now() - started
     });
   }
 
@@ -360,18 +186,17 @@ export async function runFlagWorkflow({
   const register = (name, description, execute) =>
     tools.register(tool({ name, description, inputSchema: {}, annotations: { idempotent: true }, execute }));
   register("scan_flag", "List git grep hits for the flag in sample-app/src and sample-app/test", () => scan());
-  register("open_workspace", "Open the flag's git worktree", () => workspace());
+  register("open_workspace", "Open the flag's git worktree", () => openWorkspaceStep(deps, { dir: join(directory, "work"), name: flag }));
   register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
   register("publish_branch", "Push the branch and read its SonarQube gate, with fix rounds", (args) => publish(args));
-  register("merge_to_main", "Merge into main only on a passed SonarQube gate", (args) => merge(args));
+  register("merge_to_main", "Merge into main only on a passed SonarQube gate", (args) => mergeStep(deps, args));
   register("assemble_result", "Collect the flag's recorded results", (args) => result(args));
 
-  const agent = (id, name, instructions) => ({ id, name, model: model.id, tools: [], instructions });
+  const { agent, fallback } = crewAgents(model, agentRetry);
   const scout = agent("scout", "Scout", scoutInstructions);
   const gatekeeper = agent("gatekeeper", "Gatekeeper", gatekeeperInstructions);
   const reviewer = agent("reviewer", "Reviewer", reviewerInstructions);
   // A model outage must not fail a flag (least of all after it merged): the step then records that.
-  const agentFallback = (text) => ({ retry: agentRetry, onError: () => ({ update: { content: text } }) });
   const dir = "{{nodes.workspace.content.dir}}";
   const branch = "{{nodes.workspace.content.branch}}";
   const brief = "{{nodes.scout.content}}";
@@ -386,7 +211,7 @@ export async function runFlagWorkflow({
       agentStep("scout", scout, {
         input: "Flag `{{input.flag}}` is retired as {{input.kept}}: keep the behaviour it has when {{input.kept}}.\n" +
           "git grep -n {{input.flag}} -- sample-app/src sample-app/test:\n{{nodes.scan.content.hitsText}}",
-        ...agentFallback("(The Scout could not write a brief: the model did not answer.)")
+        ...fallback("(The Scout could not write a brief: the model did not answer.)")
       }),
       toolStep("workspace", "open_workspace"),
       toolStep("build", "build_change", { arguments: { brief, files, dir } }),
@@ -396,7 +221,7 @@ export async function runFlagWorkflow({
           "Publishing: {{nodes.publish.content.status}} {{nodes.publish.content.reason}}\n" +
           "SonarQube branch gate: {{nodes.publish.content.gate}}\n" +
           "Open issues in the changed files: {{nodes.publish.content.issues}}",
-        ...agentFallback("(The Gatekeeper could not comment: the model did not answer.)")
+        ...fallback("(The Gatekeeper could not comment: the model did not answer.)")
       }),
       toolStep("merge", "merge_to_main", { arguments: { publish: "{{nodes.publish.content}}", dir } }),
       agentStep("reviewer", reviewer, {
@@ -405,7 +230,7 @@ export async function runFlagWorkflow({
           "SonarQube: {{nodes.publish.content.status}}, gate {{nodes.publish.content.gate}}, " +
           "{{nodes.publish.content.fixRounds}} fix round(s); {{nodes.publish.content.reason}}\n" +
           "Merge: {{nodes.merge.content.status}} {{nodes.merge.content.sha}} {{nodes.merge.content.reason}}",
-        ...agentFallback("(The Reviewer could not write notes: the model did not answer.)")
+        ...fallback("(The Reviewer could not write notes: the model did not answer.)")
       }),
       toolStep("result", "assemble_result", {
         arguments: {
@@ -417,28 +242,10 @@ export async function runFlagWorkflow({
     ]
   }).workflow;
 
-  const onEvent = async (event) => {
-    const step = event.nodeId;
-    if (event.kind === "workflow.step.finished" && STEP_ROLES[step]) {
-      const content = event.output?.content;
-      const durationMs = content?.durationMs ?? event.output?.metadata?.durationMs ?? null;
-      await say(STEP_ROLES[step], stepSummary(step, content, flag), { step, durationMs });
-    } else if (event.kind === "workflow.step.failed") {
-      await say("Supervisor", `step ${step} of \`${flag}\` failed: ${oneLine(event.error?.message ?? event.error, 300)}`, { step, error: true });
-    }
-  };
-
-  const runtime = new OmegaRuntime({ tools, providers: new ProviderRegistry().register(model) });
-  const hasInput = resume && await readJson(join(directory, "input.json")) !== null;
-  const run = await runCheckpointed({
-    directory, workflow, runtime, agents: [scout, gatekeeper, reviewer],
-    input: { flag, keep, kept }, resume: hasInput, onEvent
+  return runCrewWorkflow({
+    directory, workflow, tools, model, agents: [scout, gatekeeper, reviewer],
+    input: { flag, keep, kept }, resume,
+    onEvent: stepLogger({ say, subject: `\`${flag}\``, summary: (step, content) => stepSummary(step, content, flag) }),
+    tags: { flag }
   });
-  if (run.status !== "succeeded") {
-    const failedStep = run.steps?.find((entry) => entry.status === "failed");
-    return { status: "failed", flag, error: String(run.output?.error ?? failedStep?.error ?? `workflow ${run.status}`), step: failedStep?.nodeId ?? failedStep?.id ?? null };
-  }
-  const outcome = { status: "succeeded", flag, output: run.output };
-  await writeJsonAtomic(resultPath, outcome);
-  return outcome;
 }

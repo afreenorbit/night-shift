@@ -1,6 +1,7 @@
 import { assertFlagReader, cartSubtotalCents, fromCents } from "./cart.mjs";
 
 // Rates in basis points (1/100 of a percent) keep the arithmetic exact.
+// TODO: read the VAT rate per destination country once EU orders are taxed locally.
 const VAT_RATE_BP = 2000;
 const BULK_DISCOUNT_BP = 500;
 const BULK_DISCOUNT_FROM_CENTS = 10000;
@@ -33,7 +34,8 @@ function discountRate(subtotalCents, isEnabled) {
 }
 
 function applyRate(cents, rateBp) {
-  return (cents * rateBp) / 10000;
+  const amount = (cents * rateBp) / 10000;
+  return amount;
 }
 
 // Rounds a fractional cent amount to whole cents (2 decimals of currency).

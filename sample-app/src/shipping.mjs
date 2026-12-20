@@ -1,4 +1,4 @@
-import { assertFlagReader, cartSubtotalCents, fromCents } from "./cart.mjs";
+import { assertFlagReader, cartItemCount, cartSubtotalCents, fromCents } from "./cart.mjs";
 
 const FREE_SHIPPING_OVER_CENTS = 5000;
 

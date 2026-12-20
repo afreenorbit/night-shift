@@ -2,10 +2,9 @@ import {
   assertCart,
   assertFlagReader,
   cartItemCount,
-  cartSubtotalCents,
-  fromCents,
-  lineTotalCents
+  cartSubtotalCents
 } from "./cart.mjs";
+import { fromCents, lineTotalCents } from "./cart.mjs";
 
 const REVIEW_PATH = "/checkout/review";
 const LEGACY_BASKET_PATH = "/basket/legacy";

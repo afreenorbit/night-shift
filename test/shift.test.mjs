@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { functionModel } from "@future-agi/omega-core/testing";
 import { ROLES, runShift } from "../src/shift.mjs";
-import { approvalsFor, createFakeDeps, failedGate, passedGate, sampleIssue } from "./helpers/fake-crew.mjs";
+import { approvalsFor, createFakeDeps, failedGate, mainIssues, passedGate, sampleIssue } from "./helpers/fake-crew.mjs";
 
 const start = Date.parse("2026-01-10T21:00:00.000Z");
 const minutes = (count) => count * 60_000;
@@ -354,6 +354,162 @@ test("a failed or throwing Discord post is logged once as a Supervisor line and 
   ]);
   const log = await readFile(join(root, "runs", "quiet-discord", "shift-log.md"), "utf8");
   assert.doesNotMatch(log, /webhooks|secret/);
+});
+
+test("with no flag due, the SonarQube janitor fixes main's issues file by file, and flags go first", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [5, true] }),
+    openOnMain: [mainIssues],
+    overrides: {
+      // Each SonarQube wait takes ten minutes of shift time.
+      waitForBranchAnalysis: async () => {
+        clock.now += minutes(10);
+        return { status: "analysed", attempts: 3 };
+      },
+      readBranchFileIssues: async ({ branch }) => (branch.endsWith("sonar-pricing") ? [mainIssues[0]] : [])
+    }
+  });
+  const discord = fakeNotifier();
+  const state = await runShift({
+    root, shiftId: "janitor", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: discord.notifier
+  });
+  const shiftDir = join(root, "runs", "janitor");
+
+  // Check 1 finds no flag due, so the janitor queues both files; alpha_flow, due at check 2, goes before sonar-pricing.
+  assert.deepEqual(fake.calls.filter(({ name }) => name === "openWorkspace").map(({ args }) => args.flag),
+    ["sonar-checkout", "alpha_flow", "sonar-pricing"]);
+  assert.equal(fake.count("readMainIssues"), 1, "main's issues are read only while nothing else is waiting");
+  assert.deepEqual(state.checks[0].janitorQueued, ["sonar-checkout", "sonar-pricing"]);
+  assert.equal(state.flags.alpha_flow.state, "merged");
+  const checkout = state.jobs["sonar-checkout"];
+  assert.equal(checkout.state, "merged");
+  assert.equal(checkout.file, "sample-app/src/checkout.mjs");
+  assert.equal(checkout.attempts, 1);
+  assert.deepEqual(checkout.result.fixedIssues, [mainIssues[2]]);
+  const pricing = state.jobs["sonar-pricing"];
+  assert.equal(pricing.state, "blocked");
+  assert.deepEqual(pricing.result.remainingIssues.map(({ key }) => key), ["AX-2", "AX-1"]);
+  assert.equal(fake.count("mergeToMain"), 2);
+  assert.ok(fake.calls.some(({ name, args }) => name === "openWorkspace" && args.dir === join(shiftDir, "jobs", "sonar-pricing", "work")));
+  assert.deepEqual(JSON.parse(await readFile(join(shiftDir, "shift.json"), "utf8")), state);
+
+  const jsonl = (await readLines(join(shiftDir, "shift-log.jsonl"))).map((line) => JSON.parse(line));
+  for (const entry of jsonl) assert.ok(ROLES.includes(entry.role), entry.role);
+  const messages = jsonl.map((entry) => `${entry.role}: ${entry.message}`);
+  assert.ok(messages.includes("Supervisor: SonarQube janitor: no flag is due, so queued `sonar-checkout` (1 issue in " +
+    "`sample-app/src/checkout.mjs`), `sonar-pricing` (2 issues in `sample-app/src/pricing.mjs`)"), messages.join("\n"));
+  assert.ok(messages.includes("Supervisor: SonarQube janitor starting `sonar-checkout`: 1 issue in `sample-app/src/checkout.mjs`"));
+  assert.ok(messages.includes("Supervisor: SonarQube janitor: `sonar-checkout` is merged (fffffff on main, 1 issue fixed)"));
+  assert.ok(messages.includes("Supervisor: SonarQube janitor: `sonar-pricing` is blocked"));
+  assert.ok(messages.some((line) => /^Supervisor: shift over: 1 merged, .*; SonarQube janitor: 1 merged, 1 blocked, 0 failed; 4 checks/.test(line)), messages.join("\n"));
+
+  const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
+  assert.match(report, /\*\*1 merged · 0 blocked · 0 failed · 0 skipped\*\* · SonarQube gate on main: \*\*passed\*\* · SonarQube janitor: \*\*1 merged · 1 blocked · 0 failed\*\*/);
+  assert.match(report, /## SonarQube issues fixed\n\n\| Rule \| Message \| File \| Commit on main \|/);
+  assert.match(report, /\| `javascript:S3863` \| '\.\/cart\.mjs' imported multiple times\. \| `sample-app\/src\/checkout\.mjs:9` \| \[fffffff\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/commit\/f{40}\) \|/);
+  assert.doesNotMatch(report, /\| `javascript:S1488` \|/, "a blocked job fixed nothing on main");
+  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| blocked \| — \| passed \| 0 of 2 \| 1 \|/);
+  assert.match(report, /- `sonar-pricing` \(blocked\): 1 of the 2 targeted issues is still open on night-shift\/sonar-pricing\. Branch: `night-shift\/sonar-pricing`\./);
+
+  const [started, checkoutPost, alphaPost, pricingPost, finished, ...rest] = discord.posts;
+  assert.equal(rest.length, 1, "then the morning report");
+  assert.match(started, /^🌙 Night shift/);
+  assert.equal(checkoutPost, "🧹 SonarQube janitor merged `sonar-checkout` (1 issue fixed in `sample-app/src/checkout.mjs`): " +
+    `[fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)})`);
+  assert.match(alphaPost, /^✅ `alpha_flow` merged into main/);
+  assert.equal(pricingPost, "⚠️ SonarQube janitor `sonar-pricing` blocked: 1 of the 2 targeted issues is still open on night-shift/sonar-pricing.");
+  assert.match(finished, /finished: 1 merged, 0 blocked, 0 failed, 0 skipped\. SonarQube janitor: 1 merged, 1 blocked, 0 failed\. Morning report below\.$/);
+});
+
+test("a janitor job that failed is tried once more from a fresh worktree, and never a third time", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const runs = [];
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ later_flag: [600, true] }),
+    openOnMain: [[mainIssues[2]]],
+    overrides: {
+      runJanitorWorkflow: async ({ job, file, issues, directory, workDir, fresh, resume }) => {
+        runs.push({ job, file, keys: issues.map(({ key }) => key), directory, workDir, fresh, resume });
+        return { status: "failed", job, error: "Tirion could not start", step: "build" };
+      }
+    }
+  });
+  const state = await runShift({
+    root, shiftId: "twice", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep, deps: fake.deps, model: model()
+  });
+  const jobRoot = join(root, "runs", "twice", "jobs", "sonar-checkout");
+  assert.deepEqual(runs, [1, 2].map((attempt) => ({
+    job: "sonar-checkout", file: "sample-app/src/checkout.mjs", keys: ["AX-3"], directory: join(jobRoot, `attempt-${attempt}`),
+    workDir: join(jobRoot, "work"), fresh: attempt > 1, resume: false
+  })));
+  const entry = state.jobs["sonar-checkout"];
+  assert.equal(entry.state, "failed");
+  assert.equal(entry.attempts, 2);
+  assert.deepEqual(entry.earlierAttempts.map(({ attempt, state: earlier }) => [attempt, earlier]), [[1, "failed"]]);
+  assert.equal(fake.count("readMainIssues"), 3, "checks at 0, 10 and 20 minutes; not the final one");
+  const report = await readFile(join(root, "runs", "twice", "morning-report.md"), "utf8");
+  assert.match(report, /- `sonar-checkout`: SonarQube janitor attempt 1 failed: the workflow stopped at step build: Tirion could not start; it was tried again\./);
+  assert.match(report, /- `sonar-checkout` \(failed\): the workflow stopped at step build: Tirion could not start\. Branch: `night-shift\/sonar-checkout`\./);
+  assert.match(report, /No SonarQube issue was fixed on main during this shift\./);
+});
+
+test("a restart resumes the running janitor job and never redoes a finished one", async (context) => {
+  const root = await makeRoot(context);
+  const shiftDir = join(root, "runs", "janitor-restart");
+  const startedAt = new Date(start).toISOString();
+  const attemptDir = join(shiftDir, "jobs", "sonar-pricing", "attempt-1");
+  await mkdir(attemptDir, { recursive: true });
+  const pricingIssues = mainIssues.slice(0, 2);
+  await writeFile(join(shiftDir, "shift.json"), JSON.stringify({
+    shiftId: "janitor-restart", startedAt, hours: 0.5, intervalMinutes: 10, updatedAt: startedAt, finishedAt: null,
+    mainGate: { status: "passed", at: startedAt, url: null, metrics: [] },
+    checks: [{ number: 1, at: startedAt, final: false, minutesSinceStart: 0, mainGate: "passed", queued: [], skipped: [], waiting: 1, janitorQueued: ["sonar-checkout", "sonar-pricing"] }],
+    restarts: [],
+    flags: {},
+    jobs: {
+      "sonar-checkout": { state: "merged", file: "sample-app/src/checkout.mjs", issues: [mainIssues[2]], attempts: 1, earlierAttempts: [], queuedAt: startedAt, startedAt, finishedAt: startedAt, result: { outcome: "merged", fixedIssues: [mainIssues[2]], merge: { status: "merged", sha: "b".repeat(40) } } },
+      "sonar-pricing": { state: "running", file: "sample-app/src/pricing.mjs", issues: pricingIssues, attempts: 1, earlierAttempts: [], queuedAt: startedAt, startedAt, finishedAt: null, result: null }
+    }
+  }));
+  await writeFile(join(attemptDir, "events.jsonl"), ["scan", "scout", "workspace"]
+    .map((step) => JSON.stringify({ event: "workflow.step.finished", step })).join("\n") + "\n");
+
+  const clock = fakeClock(start + minutes(20));
+  const runs = [];
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ later_flag: [600, true] }),
+    openOnMain: [mainIssues],
+    overrides: {
+      runJanitorWorkflow: async ({ job, directory, resume, fresh }) => {
+        runs.push({ job, directory, resume, fresh });
+        return { status: "succeeded", job, output: { job, outcome: "merged", fixedIssues: pricingIssues, merge: { status: "merged", sha: "c".repeat(40) } } };
+      }
+    }
+  });
+  const discord = fakeNotifier();
+  const state = await runShift({
+    root, shiftId: "janitor-restart", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: discord.notifier
+  });
+
+  assert.deepEqual(runs, [{ job: "sonar-pricing", directory: attemptDir, resume: true, fresh: false }]);
+  assert.deepEqual(state.restarts, [{ at: new Date(start + minutes(20)).toISOString(), resumedFlag: null, resumedJob: "sonar-pricing", resumedStep: "workspace" }]);
+  assert.equal(state.jobs["sonar-pricing"].state, "merged");
+  assert.equal(state.jobs["sonar-checkout"].result.merge.sha, "b".repeat(40));
+  assert.ok(fake.count("readMainIssues") >= 1, "main's issues were read again, and both files were skipped");
+  const log = await readFile(join(shiftDir, "shift-log.md"), "utf8");
+  assert.match(log, /process stopped earlier; resuming \(restart 1\): the SonarQube janitor job `sonar-pricing` after step workspace/);
+  assert.doesNotMatch(log, /SonarQube janitor starting/, "a resumed job is not announced as a new start");
+  assert.match(discord.posts[0], /picking up the SonarQube janitor job `sonar-pricing` after step workspace\./);
+  const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
+  assert.match(report, /restarted at \d\d:\d\d; the SonarQube janitor job `sonar-pricing` resumed after step workspace\./);
+  assert.match(report, /SonarQube janitor: \*\*2 merged · 0 blocked · 0 failed\*\*/);
+  assert.match(report, /\| `javascript:S1488` \| .* \| `sample-app\/src\/pricing\.mjs:38` \| \[ccccccc\]/);
+  assert.match(report, /\| `javascript:S3863` \| .* \| \[bbbbbbb\]/);
 });
 
 test("a disabled notifier is never asked to post", async (context) => {

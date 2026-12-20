@@ -1,8 +1,10 @@
 import {
-  branchFor, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests
+  branchFor, checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests
 } from "./git-workspace.mjs";
-import { readBranchGate, readBranchIssues, readMainGate, waitForBranchAnalysis } from "./sonar.mjs";
-import { cleanupPrompt, runTirion } from "./tirion-worker.mjs";
+import {
+  readBranchGate, readBranchIssues, readMainGate, readMainIssues, readOpenIssues, waitForBranchAnalysis
+} from "./sonar.mjs";
+import { cleanupPrompt, runTirion, sonarFixPrompt } from "./tirion-worker.mjs";
 
 function lines(text) {
   return String(text).split(/\r?\n/).map((line) => line.trimEnd()).filter(Boolean);
@@ -49,6 +51,11 @@ export function createCrewDeps({ root, projectKey, tirionBin, tirionModel, run =
     mergeToMain: ({ dir }) => mergeToMain({ dir, run }),
     closeWorkspace: ({ dir }) => closeWorkspace({ repo: root, dir, run }),
     runTirion: ({ dir, task, storePath }) => runTirion({ dir, task, tirionBin, model: tirionModel, storePath }),
-    cleanupPrompt
+    cleanupPrompt,
+    // The SonarQube janitor: open issues on main, the scope of a one-file fix, and that file's issues on its branch.
+    readMainIssues: () => readMainIssues({ projectKey, paths: ["sample-app/src"] }),
+    checkJanitorScope: ({ dir, file }) => checkJanitorScope({ dir, file, run }),
+    readBranchFileIssues: ({ branch, file }) => readOpenIssues({ projectKey, branch, files: [file] }),
+    sonarFixPrompt
   };
 }

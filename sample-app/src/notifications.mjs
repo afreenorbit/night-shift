@@ -15,9 +15,7 @@ export function orderEmail(order, isEnabled) {
     subject = `Your order ${order.id} is confirmed (${total})`;
   }
 
-  const greetingName = typeof order.customerName === "string" && order.customerName.trim() !== ""
-    ? order.customerName.trim()
-    : "there";
+  const greetingName = hasCustomerName(order) ? order.customerName.trim() : "there";
 
   return {
     to: order.customerEmail,
@@ -29,6 +27,14 @@ export function orderEmail(order, isEnabled) {
       `Order total: ${total}`
     ].join("\n")
   };
+}
+
+function hasCustomerName(order) {
+  if (typeof order.customerName === "string" && order.customerName.trim() !== "") {
+    return true;
+  } else {
+    return false;
+  }
 }
 
 function formatPounds(amount) {

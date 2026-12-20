@@ -1,0 +1,274 @@
+import { join } from "node:path";
+import { agentStep, defineWorkflow, inputStep, outputStep, tool, ToolRegistry, toolStep } from "@future-agi/omega-core";
+import {
+  awaitBranchGate, buildRounds, closeMergedWorkspace, commonStepSummary, CREW_STEPS, crewAgents, crewSay, json,
+  mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural, pushBranch, runCrewWorkflow, savedOutcome, shortSha, stepLogger
+} from "./crew-kit.mjs";
+import { branchFor } from "./git-workspace.mjs";
+import { sonarFixPrompt as defaultSonarFixPrompt } from "./tirion-worker.mjs";
+
+/** The janitor workflow's working steps, in order: the same as a flag's, so restarts read them the same way. */
+export const JANITOR_STEPS = CREW_STEPS;
+
+const scoutInstructions = [
+  "You are the Scout of a night crew that, when no feature flag is due, fixes open SonarQube issues in the sample-app/ storefront.",
+  "From the file and its open SonarQube issues on main, write a short brief for Tirion, the coding agent:",
+  "for each issue, its line and rule, and how to fix it without changing behaviour (same exports, results and errors).",
+  "Facts only, taken from the issue list; no code, no guesses, at most 12 lines."
+].join(" ");
+
+const gatekeeperInstructions = [
+  "You are the Gatekeeper. You get the SonarQube Cloud quality gate for a branch that fixes SonarQube issues in one file,",
+  "and which of the targeted issues are gone on that branch. In at most two sentences, say whether the change may be merged",
+  "into main and, if not, what is wrong. Use only the facts given. You do not merge anything: the merge step checks the gate itself."
+].join(" ");
+
+const reviewerInstructions = [
+  "You are the Reviewer. Write two or three plain sentences for the morning report about one SonarQube janitor job,",
+  "from the recorded results only. Say which issues were fixed and whether the change reached main, and mention every failure honestly.",
+  "Do not invent facts, numbers or file names."
+].join(" ");
+
+function issueText({ key, rule, severity, message, line }) {
+  return `- line ${line ?? "?"} [${severity ?? "UNKNOWN"}] ${rule ?? "rule?"}: ${message ?? ""} (${key ?? "no key"})`;
+}
+
+function issueId({ key, rule, line, message }) {
+  return JSON.stringify([key ?? null, rule ?? null, line ?? null, message ?? null]);
+}
+
+/**
+ * Which targeted issues are gone from the branch. An issue still counts as open when the branch has an issue
+ * with its key or, since SonarQube may key a branch's issues anew, one with the same rule and message in the
+ * file (each branch issue matches at most one targeted issue). `other` lists the branch issues that matched none.
+ */
+export function matchTargetedIssues(targeted, branchIssues) {
+  const pool = [...(branchIssues ?? [])];
+  const take = (predicate) => {
+    const index = pool.findIndex(predicate);
+    return index === -1 ? false : Boolean(pool.splice(index, 1));
+  };
+  const open = new Set();
+  for (const issue of targeted) {
+    if (issue.key && take((candidate) => candidate.key === issue.key)) open.add(issue);
+  }
+  for (const issue of targeted) {
+    if (open.has(issue)) continue;
+    if (take((candidate) => candidate.rule === issue.rule && candidate.message === issue.message)) open.add(issue);
+  }
+  return {
+    fixed: targeted.filter((issue) => !open.has(issue)),
+    remaining: targeted.filter((issue) => open.has(issue)),
+    other: pool
+  };
+}
+
+/** The one-line shift-log message for a finished janitor step. */
+export function janitorStepSummary(step, content, job, file) {
+  const where = `\`${file}\``;
+  switch (step) {
+    case "scan":
+      return `SonarQube janitor: ${plural(content?.issueCount ?? 0, "open issue")} in ${where} on main (${(content?.rules ?? []).join(", ") || "no rules"})`;
+    case "build":
+      return content?.status === "ready"
+        ? `SonarQube janitor change for ${where} ready after ${plural(content.rounds, "round")} (${content.tirionSessions?.join(", ") || "no session id"})`
+        : `SonarQube janitor could not produce a clean change for ${where} in ${plural(content?.rounds ?? 0, "round")}: ${oneLine(content?.problems?.join("; "))}`;
+    case "publish":
+      if (content?.status === "skipped") return `nothing published for \`${job}\`: ${content.reason}`;
+      if (content?.status === "timed_out") return `no analysis of ${content.branch} at ${shortSha(content.sha)} within 25 minutes`;
+      return `branch gate ${content?.gate?.status ?? "unknown"}, ${content?.fixedIssues?.length ?? 0} of ` +
+        `${plural((content?.fixedIssues?.length ?? 0) + (content?.remainingIssues?.length ?? 0), "targeted issue")} gone on ${content?.branch} at ${shortSha(content?.sha)}`;
+    default:
+      return commonStepSummary(step, content, `\`${job}\``);
+  }
+}
+
+/**
+ * One Omega workflow for one SonarQube janitor job: fix the given open `issues` of one sample-app/src `file`
+ * without changing behaviour. Scout brief, Tirion build loop with local checks (only that file and
+ * sample-app/test may change; tests pass), push, SonarQube branch gate plus a re-read of the file's issues
+ * (passed only when the gate passed and every targeted issue is gone), Gatekeeper, merge (only when passed),
+ * Reviewer. Checkpointed in `directory` and resumable like the flag workflow. The worktree lives in
+ * `workDir`; with `fresh`, one a failed earlier attempt left there is removed first.
+ */
+export async function runJanitorWorkflow({
+  directory, job, file, issues, workDir = join(directory, "work"), fresh = false, model, deps, resume = false, log,
+  agentRetry = { maxAttempts: 3, backoffMs: 5_000 }
+}) {
+  branchFor(job);
+  if (typeof file !== "string" || !file.startsWith("sample-app/src/")) {
+    throw new TypeError(`The SonarQube janitor only fixes files under sample-app/src, got ${file}`);
+  }
+  if (!Array.isArray(issues) || issues.length === 0) throw new TypeError("A janitor job needs at least one issue");
+  if (resume) {
+    const saved = await savedOutcome(directory);
+    if (saved) return saved;
+  }
+  const sonarFixPrompt = deps.sonarFixPrompt ?? defaultSonarFixPrompt;
+  const storePath = join(directory, "subagents.json");
+  const say = crewSay(log, { job, file });
+  const targeted = json(issues);
+
+  async function reportRound(label, tirion, checks) {
+    const session = tirion.sessionId ?? "no session id";
+    const files = plural(checks.changedFiles.length, "file");
+    await say("Tirion", checks.ok
+      ? `SonarQube janitor changed \`${file}\` for ${plural(targeted.length, "issue")}, ${files} changed (${label}, ${session})`
+      : `SonarQube janitor worked on \`${file}\`, ${files} changed (${label}, ${session}, ${tirion.status}): ${oneLine(tirion.summary, 200)}`,
+    { sessionId: tirion.sessionId, tirionStatus: tirion.status, durationMs: tirion.durationMs });
+    await say("Checks", checks.ok
+      ? `scope ok (only ${file} and sample-app/test), sample-app tests passed (${label})`
+      : `${label} failed: ${checks.problems.join("; ")}`,
+    { ok: checks.ok, problems: checks.problems });
+  }
+
+  function scan() {
+    const rules = [...new Set(targeted.map((issue) => issue.rule))].sort();
+    return json({
+      job, file, issueCount: targeted.length, keys: targeted.map((issue) => issue.key), rules, issues: targeted,
+      issuesText: targeted.map(issueText).join("\n"), durationMs: 0
+    });
+  }
+
+  function build({ brief, dir }) {
+    return buildRounds({
+      deps, dir, storePath, report: reportRound,
+      checkScope: () => deps.checkJanitorScope({ dir, file }),
+      makeTask: (failures) => sonarFixPrompt({ file, issues: targeted, brief: brief ?? "", failures }),
+      onRetry: () => say("Supervisor", `retrying Tirion once on the SonarQube janitor job \`${job}\` with the failures`, { retry: true })
+    });
+  }
+
+  async function publish({ build: built, dir, branch }) {
+    const started = Date.now();
+    const history = [];
+    let sha = null;
+    let gate = null;
+    let fixedIssues = [];
+    let remainingIssues = targeted;
+    let otherIssues = [];
+    const finish = (status, extra = {}) => json({
+      status, branch, sha, gate, issues: remainingIssues, fixedIssues, remainingIssues, otherIssues, fixRounds: 0,
+      history, durationMs: Date.now() - started, ...extra
+    });
+    if (built?.status !== "ready") return finish("skipped", { reason: "the change never passed the local checks" });
+
+    sha = await pushBranch({
+      deps, say, dir, name: job, branch, message: `SonarQube janitor: fix ${plural(targeted.length, "issue")} in ${file}`
+    });
+    const verdict = await awaitBranchGate({ deps, say, branch, sha });
+    const entry = { round: 0, sha, analysis: verdict.analysis, gate: null, issues: null };
+    history.push(entry);
+    if (!verdict.gate) return finish("timed_out", { reason: "SonarQube did not analyse the branch within 25 minutes" });
+    gate = verdict.gate;
+    entry.gate = gate.status;
+    entry.failedConditions = gate.failedConditions ?? [];
+    let branchIssues;
+    try {
+      branchIssues = await deps.readBranchFileIssues({ branch, file });
+    } catch (error) {
+      const reason = `could not read the SonarQube issues of ${file} on ${branch}: ${error?.message ?? error}`;
+      await say("SonarQube", reason, { error: true });
+      return finish("failed", { reason });
+    }
+    ({ fixed: fixedIssues, remaining: remainingIssues, other: otherIssues } = matchTargetedIssues(targeted, branchIssues));
+    entry.issues = remainingIssues.length;
+    await say("SonarQube", `SonarQube janitor: branch gate ${gate.status}; ${fixedIssues.length} of ` +
+      `${plural(targeted.length, "targeted issue")} gone from ${file} on ${branch} (${shortSha(sha)})`, {
+      gate: gate.status, fixed: fixedIssues.length, remaining: remainingIssues.length
+    });
+    if (gate.status === "passed" && remainingIssues.length === 0) return finish("passed");
+    if (gate.status === "pending") {
+      return finish("failed", { reason: `SonarQube analysed ${shortSha(sha)} but gave no gate verdict` });
+    }
+    const reasons = [];
+    if (gate.status !== "passed") reasons.push(`the branch gate is ${gate.status}`);
+    if (remainingIssues.length > 0) {
+      reasons.push(`${remainingIssues.length} of the ${plural(targeted.length, "targeted issue")} ${remainingIssues.length === 1 ? "is" : "are"} still open on ${branch}`);
+    }
+    return finish("failed", { reason: reasons.join(" and ") });
+  }
+
+  async function result({ build: built, publish: published, merge: merged, notes, gatekeeper, dir, branch }) {
+    const started = Date.now();
+    const outcome = outcomeOf(built, merged);
+    // Only what reached main counts as fixed.
+    const fixedIssues = outcome === "merged" ? published?.fixedIssues ?? [] : [];
+    const fixedIds = new Set(fixedIssues.map(issueId));
+    const remainingIssues = targeted.filter((issue) => !fixedIds.has(issueId(issue)));
+    const closed = await closeMergedWorkspace(deps, { outcome, dir });
+    return json({
+      job, file, outcome, branch, issues: targeted, fixedIssues, remainingIssues,
+      build: built, publish: published, merge: merged,
+      notes: typeof notes === "string" ? notes : null,
+      gatekeeper: typeof gatekeeper === "string" ? gatekeeper : null,
+      ...closed, durationMs: Date.now() - started
+    });
+  }
+
+  // As in the flag workflow, every tool may run again after a kill cut it off before its result was journaled.
+  const tools = new ToolRegistry();
+  const register = (name, description, execute) =>
+    tools.register(tool({ name, description, inputSchema: {}, annotations: { idempotent: true }, execute }));
+  register("scan_issues", "List the open SonarQube issues this job fixes", () => scan());
+  register("open_workspace", "Open the janitor job's git worktree", () => openWorkspaceStep(deps, { dir: workDir, name: job, fresh }));
+  register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
+  register("publish_branch", "Push the branch, read its SonarQube gate and the file's issues", (args) => publish(args));
+  register("merge_to_main", "Merge into main only on a passed SonarQube gate", (args) => mergeStep(deps, args));
+  register("assemble_result", "Collect the job's recorded results", (args) => result(args));
+
+  const { agent, fallback } = crewAgents(model, agentRetry);
+  const scout = agent("scout", "Scout", scoutInstructions);
+  const gatekeeper = agent("gatekeeper", "Gatekeeper", gatekeeperInstructions);
+  const reviewer = agent("reviewer", "Reviewer", reviewerInstructions);
+  const dir = "{{nodes.workspace.content.dir}}";
+  const branch = "{{nodes.workspace.content.branch}}";
+
+  const workflow = defineWorkflow({
+    id: "night-shift-sonar-janitor",
+    name: "Night Shift SonarQube janitor",
+    steps: [
+      inputStep(),
+      toolStep("scan", "scan_issues"),
+      agentStep("scout", scout, {
+        input: "File `{{input.file}}` has these open SonarQube issues on main; fix them without changing behaviour:\n" +
+          "{{nodes.scan.content.issuesText}}",
+        ...fallback("(The Scout could not write a brief: the model did not answer.)")
+      }),
+      toolStep("workspace", "open_workspace"),
+      toolStep("build", "build_change", { arguments: { brief: "{{nodes.scout.content}}", dir } }),
+      toolStep("publish", "publish_branch", { arguments: { build: "{{nodes.build.content}}", dir, branch } }),
+      agentStep("gatekeeper", gatekeeper, {
+        input: "SonarQube janitor job `{{input.job}}` for `{{input.file}}` on branch {{nodes.publish.content.branch}}.\n" +
+          "Publishing: {{nodes.publish.content.status}} {{nodes.publish.content.reason}}\n" +
+          "SonarQube branch gate: {{nodes.publish.content.gate}}\n" +
+          "Targeted issues gone on the branch: {{nodes.publish.content.fixedIssues}}\n" +
+          "Targeted issues still open on the branch: {{nodes.publish.content.remainingIssues}}",
+        ...fallback("(The Gatekeeper could not comment: the model did not answer.)")
+      }),
+      toolStep("merge", "merge_to_main", { arguments: { publish: "{{nodes.publish.content}}", dir } }),
+      agentStep("reviewer", reviewer, {
+        input: "SonarQube janitor job `{{input.job}}` for `{{input.file}}` ({{input.issueCount}} open issues on main).\n" +
+          "Build: {{nodes.build.content.status}} after {{nodes.build.content.rounds}} Tirion round(s); problems: {{nodes.build.content.problems}}\n" +
+          "SonarQube: {{nodes.publish.content.status}}, gate {{nodes.publish.content.gate}}; {{nodes.publish.content.reason}}\n" +
+          "Gone on the branch: {{nodes.publish.content.fixedIssues}}\n" +
+          "Merge: {{nodes.merge.content.status}} {{nodes.merge.content.sha}} {{nodes.merge.content.reason}}",
+        ...fallback("(The Reviewer could not write notes: the model did not answer.)")
+      }),
+      toolStep("result", "assemble_result", {
+        arguments: {
+          build: "{{nodes.build.content}}", publish: "{{nodes.publish.content}}", merge: "{{nodes.merge.content}}",
+          notes: "{{nodes.reviewer.content}}", gatekeeper: "{{nodes.gatekeeper.content}}", dir, branch
+        }
+      }),
+      outputStep("final", { inputFrom: "nodes.result.content" })
+    ]
+  }).workflow;
+
+  return runCrewWorkflow({
+    directory, workflow, tools, model, agents: [scout, gatekeeper, reviewer],
+    input: { job, file, issueCount: targeted.length }, resume,
+    onEvent: stepLogger({ say, subject: `\`${job}\``, summary: (step, content) => janitorStepSummary(step, content, job, file) }),
+    tags: { job }
+  });
+}

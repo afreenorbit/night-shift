@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readBranchGate, readBranchIssues, readMainGate, waitForBranchAnalysis } from "../src/sonar.mjs";
+import {
+  readBranchGate, readBranchIssues, readMainGate, readMainIssues, readOpenIssues, waitForBranchAnalysis
+} from "../src/sonar.mjs";
 
 test("SonarQube verdicts use the requested public project and main branch", async () => {
   const passed = await readMainGate("sample", async (url, { signal }) => {
@@ -144,4 +146,63 @@ test("an unreadable issue list is an error, not an empty list", async () => {
   await assert.rejects(readBranchIssues({
     projectKey: "sample", branch: "b", files: ["a"], fetch: async () => new Response(null, { status: 503 })
   }), /HTTP 503/);
+  await assert.rejects(readMainIssues({ projectKey: "sample", fetch: async () => { throw new Error("offline"); } }), /offline/);
+  await assert.rejects(readMainIssues({ projectKey: "", fetch: async () => assert.fail("no request without a project") }), /SONAR_PROJECT_KEY/);
+});
+
+test("reads the open issues on main under sample-app/src, with keys and types, across pages", async () => {
+  const urls = [];
+  const pages = [
+    {
+      paging: { total: 101 },
+      issues: [
+        { key: "AX-1", rule: "javascript:S1488", severity: "MINOR", type: "CODE_SMELL", message: "Return it", component: "sample:sample-app/src/pricing.mjs", line: 38 },
+        { key: "AX-2", rule: "javascript:S1135", severity: "INFO", type: "CODE_SMELL", message: "TODO", component: "sample:sample-app/test/pricing.test.mjs", line: 3 },
+        { key: "AX-3", rule: "javascript:S3776", severity: "CRITICAL", type: "CODE_SMELL", message: "Complex", component: "sample:src/shift.mjs", line: 3 },
+        { key: "AX-4", rule: "javascript:S100", severity: "MINOR", type: "CODE_SMELL", message: "Dir", component: "sample:sample-app/srcs/other.mjs" },
+        { key: "AX-5", rule: "javascript:S1128", message: "Unused", component: "sample:sample-app/src" },
+        ...Array.from({ length: 95 }, (_, index) => ({ key: `F-${index}`, rule: "r", severity: "INFO", message: "m", component: `sample:other/${index}.mjs` }))
+      ]
+    },
+    {
+      paging: { total: 101 },
+      issues: [{
+        key: "AX-6", rule: "javascript:S3863", impacts: [{ severity: "LOW" }], cleanCodeAttributeCategory: "CONSISTENT",
+        message: "Merge the imports", component: "sample:sample-app/src/checkout.mjs", textRange: { startLine: 9 }
+      }]
+    }
+  ];
+  const issues = await readMainIssues({
+    projectKey: "sample",
+    fetch: async (url, { signal }) => {
+      assert.ok(signal);
+      urls.push(url);
+      return Response.json(pages.shift());
+    }
+  });
+  assert.deepEqual(urls, [
+    "https://sonarcloud.io/api/issues/search?componentKeys=sample&branch=main&resolved=false&ps=100&p=1",
+    "https://sonarcloud.io/api/issues/search?componentKeys=sample&branch=main&resolved=false&ps=100&p=2"
+  ]);
+  assert.deepEqual(issues, [
+    { key: "AX-1", rule: "javascript:S1488", severity: "MINOR", type: "CODE_SMELL", message: "Return it", file: "sample-app/src/pricing.mjs", line: 38 },
+    { key: "AX-6", rule: "javascript:S3863", severity: "LOW", type: "CONSISTENT", message: "Merge the imports", file: "sample-app/src/checkout.mjs", line: 9 }
+  ]);
+});
+
+test("reads one file's open issues on a branch", async () => {
+  const issues = await readOpenIssues({
+    projectKey: "sample", branch: "night-shift/sonar-pricing", files: ["sample-app\\src\\pricing.mjs"],
+    fetch: async (url) => {
+      assert.equal(url, "https://sonarcloud.io/api/issues/search?componentKeys=sample&branch=night-shift%2Fsonar-pricing&resolved=false&ps=100&p=1");
+      return Response.json({
+        paging: { total: 2 },
+        issues: [
+          { key: "B-1", rule: "javascript:S1488", severity: "MINOR", type: "CODE_SMELL", message: "Return it", component: "sample:sample-app/src/pricing.mjs", line: 40 },
+          { key: "B-2", rule: "javascript:S1488", severity: "MINOR", type: "CODE_SMELL", message: "Return it", component: "sample:sample-app/src/cart.mjs", line: 4 }
+        ]
+      });
+    }
+  });
+  assert.deepEqual(issues.map(({ key, file }) => [key, file]), [["B-1", "sample-app/src/pricing.mjs"]]);
 });

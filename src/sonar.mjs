@@ -101,11 +101,11 @@ function normalisePath(file) {
 }
 
 /**
- * Open issues on the branch, limited to the given repository-relative files.
+ * Open issues on `branch` whose repository-relative file passes `keep`, as
+ * `{ key, rule, severity, type, message, file, line }`, across up to `maxPages` pages of 100.
  * Throws when SonarQube cannot be read, so a caller never mistakes "unknown" for "no issues".
  */
-export async function readBranchIssues({ projectKey, branch, files, fetch: request = fetch, maxPages = 10 }) {
-  const wanted = new Set((files ?? []).map(normalisePath));
+async function searchIssues({ projectKey, branch, keep, request, maxPages }) {
   const prefix = `${projectKey}:`;
   const issues = [];
   for (let page = 1; page <= maxPages; page += 1) {
@@ -116,10 +116,12 @@ export async function readBranchIssues({ projectKey, branch, files, fetch: reque
       const file = typeof issue.component === "string" && issue.component.startsWith(prefix)
         ? issue.component.slice(prefix.length)
         : issue.component;
-      if (!wanted.has(file)) continue;
+      if (typeof file !== "string" || !keep(file)) continue;
       issues.push({
+        key: issue.key ?? null,
         rule: issue.rule,
         severity: issue.severity ?? issue.impacts?.[0]?.severity ?? "UNKNOWN",
+        type: issue.type ?? issue.cleanCodeAttributeCategory ?? "UNKNOWN",
         message: issue.message,
         file,
         line: issue.line ?? issue.textRange?.startLine ?? null
@@ -129,4 +131,35 @@ export async function readBranchIssues({ projectKey, branch, files, fetch: reque
     if (page * 100 >= total || (body.issues ?? []).length === 0) break;
   }
   return issues;
+}
+
+function requireProjectKey(projectKey) {
+  if (!projectKey) throw new TypeError("Set SONAR_PROJECT_KEY to read SonarQube issues");
+}
+
+/**
+ * Open issues on the branch, limited to the given repository-relative files.
+ * Throws when SonarQube cannot be read, so a caller never mistakes "unknown" for "no issues".
+ */
+export async function readBranchIssues({ projectKey, branch, files, fetch: request = fetch, maxPages = 10 }) {
+  const wanted = new Set((files ?? []).map(normalisePath));
+  const issues = await searchIssues({ projectKey, branch, keep: (file) => wanted.has(file), request, maxPages });
+  return issues.map(({ rule, severity, message, file, line }) => ({ rule, severity, message, file, line }));
+}
+
+/**
+ * Open issues on `branch` with their keys and types (`{ key, rule, severity, type, message, file, line }`),
+ * limited to the given files and to files under the given directories. Throws when SonarQube cannot be read.
+ */
+export async function readOpenIssues({ projectKey, branch, files = [], paths = [], fetch: request = fetch, maxPages = 10 }) {
+  requireProjectKey(projectKey);
+  const wanted = new Set(files.map(normalisePath));
+  const prefixes = paths.map((path) => `${normalisePath(path).replace(/\/+$/, "")}/`);
+  const keep = (file) => wanted.has(file) || prefixes.some((prefix) => file.startsWith(prefix));
+  return searchIssues({ projectKey, branch, keep, request, maxPages });
+}
+
+/** Open issues on `main` in files under `paths` (by default the sample app's source), for the SonarQube janitor. */
+export async function readMainIssues({ projectKey, paths = ["sample-app/src"], fetch: request = fetch, maxPages = 10 }) {
+  return readOpenIssues({ projectKey, branch: "main", paths, fetch: request, maxPages });
 }

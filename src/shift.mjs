@@ -7,6 +7,8 @@ import {
 import { planFlags } from "./flag-plan.mjs";
 import { FLAG_STEPS, runFlagWorkflow as defaultRunFlagWorkflow, shortSha } from "./flag-workflow.mjs";
 import { markdownForDiscord } from "./discord.mjs";
+import { planJanitorJobs } from "./janitor-plan.mjs";
+import { runJanitorWorkflow as defaultRunJanitorWorkflow } from "./janitor-workflow.mjs";
 import { commitLink, localTime, needsHumanReason, writeMorningReport } from "./morning-report.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 
@@ -160,10 +162,28 @@ function kept(keep) {
   return keep ? "on" : "off";
 }
 
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function isActive(entries) {
+  return Object.values(entries ?? {}).some((entry) => entry.state === "queued" || entry.state === "running");
+}
+
+function janitorCounts(jobs) {
+  const entries = Object.values(jobs ?? {});
+  if (entries.length === 0) return null;
+  const count = (name) => entries.filter((entry) => entry.state === name).length;
+  return `SonarQube janitor: ${count("merged")} merged, ${count("blocked")} blocked, ${count("failed")} failed`;
+}
+
 /**
  * The shift supervisor. Runs maintenance checks every `intervalMinutes`, queues newly approved flags and
- * runs them one at a time with the flag workflow, for `hours` from the shift's first start. Running it
- * again with the same `shiftId` resumes the shift. State lives in `runs/<shiftId>/shift.json`.
+ * runs them one at a time with the flag workflow, for `hours` from the shift's first start. When a check
+ * finds no flag due, queued or running, the SonarQube janitor reads the open issues on main under
+ * sample-app/src and queues one janitor job per file (see planJanitorJobs); flags always go first. Running it
+ * again with the same `shiftId` resumes the shift. State lives in `runs/<shiftId>/shift.json` (`flags` and
+ * the janitor's `jobs`).
  * `notifier` (from `createDiscordNotifier`), when enabled, receives short live updates and the morning report
  * at the end; a failed post is logged as a Supervisor line and never stops the shift.
  */
@@ -175,6 +195,7 @@ export async function runShift({
   if (!(typeof intervalMinutes === "number" && intervalMinutes > 0)) throw new TypeError("intervalMinutes must be a positive number");
   const clock = () => Number(now());
   const runFlagWorkflow = deps.runFlagWorkflow ?? defaultRunFlagWorkflow;
+  const runJanitorWorkflow = deps.runJanitorWorkflow ?? defaultRunJanitorWorkflow;
   const shiftDir = await resolveRunDirectory(`runs/${shiftId}`, join(root, "runs"));
   await mkdir(shiftDir, { recursive: true });
   const lock = await acquireLock(shiftDir);
@@ -182,7 +203,10 @@ export async function runShift({
     const log = createShiftLog({ dir: shiftDir, now: clock, print, listener });
     const statePath = join(shiftDir, "shift.json");
     const flagDir = (name) => join(shiftDir, "flags", name);
+    const jobRoot = (name) => join(shiftDir, "jobs", name);
+    const jobDir = (name, attempt) => join(jobRoot(name), `attempt-${attempt}`);
     let state = await readJson(statePath);
+    if (state) state.jobs ??= {};
     const save = async () => {
       state.updatedAt = iso(clock());
       await writeJsonAtomic(statePath, state);
@@ -212,6 +236,7 @@ export async function runShift({
     if (lock.previousPid) await log("Supervisor", `took over the lock from process ${lock.previousPid}, which is no longer running`);
 
     let resumeFlag = null;
+    let resumeJob = null;
     if (state) {
       state.hours = hours;
       state.intervalMinutes = intervalMinutes;
@@ -223,21 +248,27 @@ export async function runShift({
       }
       state.finishedAt = null;
       resumeFlag = Object.entries(state.flags).find(([, entry]) => entry.state === "running")?.[0] ?? null;
-      const resumedStep = resumeFlag ? await lastFinishedStep(flagDir(resumeFlag)) : null;
-      state.restarts.push({ at: iso(clock()), resumedFlag: resumeFlag, resumedStep });
+      resumeJob = resumeFlag ? null : Object.entries(state.jobs).find(([, entry]) => entry.state === "running")?.[0] ?? null;
+      let resumedStep = null;
+      if (resumeFlag) resumedStep = await lastFinishedStep(flagDir(resumeFlag));
+      else if (resumeJob) resumedStep = await lastFinishedStep(jobDir(resumeJob, state.jobs[resumeJob].attempts ?? 1));
+      state.restarts.push(resumeJob
+        ? { at: iso(clock()), resumedFlag: null, resumedJob: resumeJob, resumedStep }
+        : { at: iso(clock()), resumedFlag: resumeFlag, resumedStep });
       await save();
-      const what = resumeFlag
-        ? `\`${resumeFlag}\` ${resumedStep ? `after step ${resumedStep}` : "from its first step"}`
-        : "no flag was in progress";
+      const from = resumedStep ? `after step ${resumedStep}` : "from its first step";
+      let what = "no flag was in progress";
+      if (resumeFlag) what = `\`${resumeFlag}\` ${from}`;
+      else if (resumeJob) what = `the SonarQube janitor job \`${resumeJob}\` ${from}`;
       await log("Supervisor", `process stopped earlier; resuming (restart ${state.restarts.length}): ${what}`, {
-        restart: state.restarts.length, resumedFlag: resumeFlag, resumedStep
+        restart: state.restarts.length, resumedFlag: resumeFlag, ...(resumeJob ? { resumedJob: resumeJob } : {}), resumedStep
       });
       await notify(`🔁 Night shift **${shiftId}** is back after a restart (restart ${state.restarts.length}): ` +
-        `${resumeFlag ? `picking up ${what}` : "no flag was in progress"}. Finished flags will not be redone.`);
+        `${resumeFlag || resumeJob ? `picking up ${what}` : "no flag was in progress"}. Finished flags and jobs will not be redone.`);
     } else {
       state = {
         shiftId, startedAt: iso(clock()), hours, intervalMinutes, updatedAt: null, finishedAt: null,
-        mainGate: null, checks: [], restarts: [], flags: {}
+        mainGate: null, checks: [], restarts: [], flags: {}, jobs: {}
       };
       await save();
       await log("Supervisor", `shift ${shiftId} started: ${hours} h, a check every ${intervalMinutes} min`, { hours, intervalMinutes });
@@ -308,6 +339,38 @@ export async function runShift({
             "No new flags start until it passes.");
         }
       }
+      if (!final && !gateBlocked) await planJanitor(at);
+    }
+
+    // The SonarQube janitor works only while no flag is due, queued or running, and no janitor job is waiting.
+    async function planJanitor(at) {
+      if (typeof deps.readMainIssues !== "function" || isActive(state.flags) || isActive(state.jobs)) return;
+      let issues;
+      try {
+        issues = await deps.readMainIssues();
+      } catch (error) {
+        await log("Supervisor", `SonarQube janitor could not read the open issues on main: ${error.message}`, { error: true });
+        return;
+      }
+      const { queue } = planJanitorJobs(issues, state.jobs);
+      if (queue.length === 0) return;
+      for (const { name, file, issues: fileIssues, attempt } of queue) {
+        const previous = state.jobs[name];
+        const earlierAttempts = previous
+          ? [...(previous.earlierAttempts ?? []), { attempt: previous.attempts ?? 1, state: previous.state, finishedAt: previous.finishedAt, result: previous.result }]
+          : [];
+        state.jobs[name] = {
+          state: "queued", file, issues: fileIssues, attempts: attempt, earlierAttempts,
+          queuedAt: iso(at), startedAt: null, finishedAt: null, result: null
+        };
+      }
+      const names = queue.map(({ name }) => name);
+      state.checks.at(-1).janitorQueued = names;
+      await save();
+      await log("Supervisor", `SonarQube janitor: no flag is due, so queued ${queue.map(({ name, file, issues: fileIssues, attempt }) =>
+        `\`${name}\` (${plural(fileIssues.length, "issue")} in \`${file}\`${attempt > 1 ? `, attempt ${attempt}` : ""})`).join(", ")}`, {
+        janitorQueued: names
+      });
     }
 
     async function runFlag(name, { resume }) {
@@ -342,7 +405,49 @@ export async function runShift({
       }
     }
 
+    async function runJob(name, { resume }) {
+      const entry = state.jobs[name];
+      const attempt = entry.attempts ?? 1;
+      entry.state = "running";
+      entry.startedAt ??= iso(clock());
+      await save();
+      if (!resume) {
+        await log("Supervisor", `SonarQube janitor starting \`${name}\`: ${plural(entry.issues.length, "issue")} in \`${entry.file}\`` +
+          `${attempt > 1 ? ` (attempt ${attempt})` : ""}`, { job: name });
+      }
+      let outcome;
+      try {
+        outcome = await runJanitorWorkflow({
+          directory: jobDir(name, attempt), workDir: join(jobRoot(name), "work"), fresh: attempt > 1,
+          job: name, file: entry.file, issues: entry.issues, model, deps, resume, log
+        });
+      } catch (error) {
+        outcome = { status: "failed", error: error.message, step: null };
+      }
+      if (outcome.status === "succeeded") {
+        entry.state = outcome.output.outcome;
+        entry.result = outcome.output;
+      } else {
+        entry.state = "failed";
+        entry.result = { error: outcome.error ?? "the workflow failed", step: outcome.step ?? null };
+      }
+      entry.finishedAt = iso(clock());
+      await save();
+      const sha = entry.result?.merge?.sha;
+      await log("Supervisor", `SonarQube janitor: \`${name}\` is ${entry.state}` +
+        `${entry.state === "merged" ? ` (${shortSha(sha)} on main, ${plural(entry.result.fixedIssues?.length ?? 0, "issue")} fixed)` : ""}` +
+        `${entry.result?.error ? `: ${entry.result.error}` : ""}`, { job: name, outcome: entry.state, sha: sha ?? null });
+      await report();
+      if (entry.state === "merged") {
+        await notify(`🧹 SonarQube janitor merged \`${name}\` (${plural(entry.result.fixedIssues?.length ?? 0, "issue")} fixed in ` +
+          `\`${entry.file}\`): ${commitLink(entry.result)}`);
+      } else if (entry.state === "blocked" || entry.state === "failed") {
+        await notify(`⚠️ SonarQube janitor \`${name}\` ${entry.state}: ${needsHumanReason({ name, ...entry })}.`);
+      }
+    }
+
     if (resumeFlag) await runFlag(resumeFlag, { resume: true });
+    if (resumeJob) await runJob(resumeJob, { resume: true });
 
     let lastCheck = -Infinity;
     for (;;) {
@@ -352,9 +457,12 @@ export async function runShift({
         await check();
       }
       if (clock() >= endMs) break;
-      const next = Object.entries(state.flags).find(([, entry]) => entry.state === "queued")?.[0];
-      if (next && !gateBlocked) {
-        await runFlag(next, { resume: false });
+      // Flags always go before janitor jobs.
+      const nextFlag = Object.entries(state.flags).find(([, entry]) => entry.state === "queued")?.[0];
+      const nextJob = nextFlag ? null : Object.entries(state.jobs).find(([, entry]) => entry.state === "queued")?.[0];
+      if ((nextFlag || nextJob) && !gateBlocked) {
+        if (nextFlag) await runFlag(nextFlag, { resume: false });
+        else await runJob(nextJob, { resume: false });
         continue;
       }
       const wait = Math.min(lastCheck + intervalMs, endMs) - clock();
@@ -368,10 +476,11 @@ export async function runShift({
     const count = (name) => flags.filter((entry) => entry.state === name).length;
     await log("Supervisor", `shift over: ${count("merged")} merged, ${count("blocked")} blocked, ${count("failed")} failed, ` +
       `${count("skipped")} skipped, ${flags.filter((entry) => !finishedStates.has(entry.state)).length} not started; ` +
+      `${janitorCounts(state.jobs) ? `${janitorCounts(state.jobs)}; ` : ""}` +
       `${state.checks.length} checks, ${state.restarts.length} restarts`);
     const morningReport = await report();
     await notify(`☀️ Night shift **${shiftId}** finished: ${count("merged")} merged, ${count("blocked")} blocked, ` +
-      `${count("failed")} failed, ${count("skipped")} skipped. Morning report below.`);
+      `${count("failed")} failed, ${count("skipped")} skipped.${janitorCounts(state.jobs) ? ` ${janitorCounts(state.jobs)}.` : ""} Morning report below.`);
     if (morningReport) await notify(markdownForDiscord(morningReport));
     return state;
   } finally {

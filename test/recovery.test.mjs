@@ -11,10 +11,10 @@ import { lastFinishedStep } from "../src/shift.mjs";
 
 const childPath = fileURLToPath(new URL("./helpers/flag-workflow-child.mjs", import.meta.url));
 
-function runChild(directory, mode) {
+function runChild(directory, mode, kind = "flag") {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const child = spawn(process.execPath, [childPath, directory, mode], { env, windowsHide: true });
+  const child = spawn(process.execPath, [childPath, directory, mode, kind], { env, windowsHide: true });
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
   const exited = once(child, "exit").then(([code, signal]) => ({ code, signal, stderr }));
@@ -87,4 +87,33 @@ test("a flag workflow killed mid-way resumes without repeating finished steps", 
   const saved = JSON.parse(await readFile(join(directory, "result.json"), "utf8"));
   assert.equal(saved.output.outcome, "merged");
   assert.equal(saved.output.build.rounds, 1);
+});
+
+test("a SonarQube janitor job killed mid-way resumes without repeating finished steps", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "night-shift-recovery-janitor-"));
+  const first = runChild(directory, "pause", "janitor");
+  context.after(async () => {
+    first.child.kill();
+    await first.exited;
+    await rm(directory, { force: true, recursive: true });
+  });
+  await waitForSonarWait(directory, first.child);
+  first.child.kill("SIGKILL");
+  assert.notEqual((await first.exited).code, 0);
+  assert.equal(await lastFinishedStep(directory), "build");
+
+  const resumed = runChild(directory, "resume", "janitor");
+  context.after(() => resumed.child.kill());
+  const result = await resumed.exited;
+  assert.equal(result.code, 0, result.stderr);
+
+  const counts = {};
+  for (const name of await calls(directory)) counts[name] = (counts[name] ?? 0) + 1;
+  for (const name of ["openWorkspace", "runTirion", "checkJanitorScope", "runTests", "readBranchFileIssues", "mergeToMain", "closeWorkspace"]) {
+    assert.equal(counts[name], 1, name);
+  }
+  assert.equal(counts.commitAndPush, 2, "the cut-off publish step ran again");
+  const saved = JSON.parse(await readFile(join(directory, "result.json"), "utf8"));
+  assert.equal(saved.output.outcome, "merged");
+  assert.equal(saved.output.fixedIssues.length, 2);
 });

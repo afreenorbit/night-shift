@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { FileSubagentSessionStore } from "@future-agi/omega-core";
 import {
-  TIRION_PROFILE_ID, TIRION_SUPERVISOR_ID, cleanupPrompt, parseTirionOutput, runTirion, tirionArgs, tirionEnv
+  TIRION_PROFILE_ID, TIRION_SUPERVISOR_ID, cleanupPrompt, parseTirionOutput, runTirion, sonarFixPrompt, tirionArgs, tirionEnv
 } from "../src/tirion-worker.mjs";
 
 // Stands in for tirion.exe: records how it was called, prints Tirion's status lines.
@@ -214,4 +214,30 @@ test("cleanupPrompt adds previous failures and SonarQube issues when given", () 
   assert.match(text, /## SonarQube issues to fix/);
   assert.match(text, /- sample-app\/src\/checkout\.mjs:12 \[MINOR\] javascript:S1481: Remove unused variable/);
   assert.match(cleanupPrompt({ flag: "f", keep: true, failures: "tests failed" }), /tests failed/);
+});
+
+test("sonarFixPrompt asks for exactly the listed issues, no behaviour change, in one file and its tests", () => {
+  const issues = [
+    { key: "AX-1", rule: "javascript:S1488", severity: "MINOR", message: "Immediately return this expression", file: "sample-app/src/pricing.mjs", line: 38 },
+    { key: "AX-2", rule: "javascript:S1135", severity: "INFO", message: "Complete the task associated to this TODO comment.", file: "sample-app/src/pricing.mjs", line: 4 }
+  ];
+  const text = sonarFixPrompt({ file: "sample-app/src/pricing.mjs", issues });
+  assert.match(text, /^Fix the open SonarQube issues listed below in `sample-app\/src\/pricing\.mjs`, and nothing else\./);
+  assert.match(text, /- sample-app\/src\/pricing\.mjs:38 \[MINOR\] javascript:S1488: Immediately return this expression/);
+  assert.match(text, /- sample-app\/src\/pricing\.mjs:4 \[INFO\] javascript:S1135: Complete the task/);
+  assert.match(text, /the behaviour must not change/);
+  assert.match(text, /Touch only `sample-app\/src\/pricing\.mjs` and, where a test needs adjusting, its tests in sample-app\/test/);
+  assert.match(text, /Leave every feature flag check/);
+  assert.match(text, /make sure every test passes/);
+  assert.match(text, /No inline code: no `node -e` or `--eval`, no `\$\(\.\.\.\)` command substitution/);
+  assert.match(text, /only commands you may run are `node --test sample-app\/test\/\*\.test\.mjs` and plain `git` commands/);
+  assert.doesNotMatch(text, /Previous attempt|Scout's brief|feature flag `/);
+
+  const retried = sonarFixPrompt({ file: "sample-app/src/pricing.mjs", issues, brief: "Return directly.", failures: ["not ok 2 - prices"] });
+  assert.match(retried, /## Scout's brief\nReturn directly\./);
+  assert.match(retried, /## Previous attempt failed[\s\S]*not ok 2 - prices/);
+
+  assert.throws(() => sonarFixPrompt({ file: "src/shift.mjs", issues }), /only fixes files under sample-app\/src/);
+  assert.throws(() => sonarFixPrompt({ file: "sample-app/src/../../x.mjs", issues }), /only fixes files under sample-app\/src/);
+  assert.throws(() => sonarFixPrompt({ file: "sample-app/src/pricing.mjs", issues: [] }), /at least one SonarQube issue/);
 });

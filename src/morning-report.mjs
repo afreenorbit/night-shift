@@ -41,6 +41,12 @@ function flagEntries(state) {
     .sort((a, b) => (a.approvedAfterMinutes ?? Infinity) - (b.approvedAfterMinutes ?? Infinity) || a.name.localeCompare(b.name));
 }
 
+function jobEntries(state) {
+  return Object.entries(state.jobs ?? {})
+    .map(([name, entry]) => ({ name, ...entry }))
+    .sort((a, b) => String(a.queuedAt ?? "").localeCompare(String(b.queuedAt ?? "")) || a.name.localeCompare(b.name));
+}
+
 function branchGate(result) {
   const publish = result?.publish;
   if (!publish) return "—";
@@ -115,12 +121,13 @@ function flagProblems(entry) {
   return lines;
 }
 
-function whatWentWrong(state, flags) {
+function whatWentWrong(state, flags, jobs) {
   const lines = [];
   for (const restart of state.restarts ?? []) {
-    const what = restart.resumedFlag
-      ? `; ${code(restart.resumedFlag)} resumed${restart.resumedStep ? ` after step ${restart.resumedStep}` : " from its first step"}`
-      : "; no flag was in progress";
+    const from = restart.resumedStep ? ` after step ${restart.resumedStep}` : " from its first step";
+    let what = "; no flag was in progress";
+    if (restart.resumedFlag) what = `; ${code(restart.resumedFlag)} resumed${from}`;
+    else if (restart.resumedJob) what = `; the SonarQube janitor job ${code(restart.resumedJob)} resumed${from}`;
     lines.push(`The process stopped and was restarted at ${localTime(restart.at)}${what}.`);
   }
   for (const check of state.checks ?? []) {
@@ -131,7 +138,44 @@ function whatWentWrong(state, flags) {
     lines.push(`The SonarQube gate on main read failed in ${plural(failedGate.length, "check")} (first at ${localTime(failedGate[0].at)}); no new flag was started while it did.`);
   }
   for (const entry of flags) lines.push(...flagProblems(entry));
+  for (const entry of jobs) {
+    for (const earlier of entry.earlierAttempts ?? []) {
+      lines.push(`${code(entry.name)}: SonarQube janitor attempt ${earlier.attempt} ${earlier.state}: ` +
+        `${needsHumanReason({ result: earlier.result })}; it was tried again.`);
+    }
+    lines.push(...flagProblems(entry));
+  }
   return lines;
+}
+
+function issueCount(entry) {
+  const fixed = entry.result?.fixedIssues?.length;
+  const targeted = entry.issues?.length ?? 0;
+  return fixed === undefined ? `— of ${targeted}` : `${fixed} of ${targeted}`;
+}
+
+/** The janitor's jobs and every SonarQube issue it fixed on main. */
+function janitorSections(out, jobs) {
+  if (jobs.length === 0) return;
+  out.push("", "## SonarQube janitor", "");
+  out.push("| Job | File | Outcome | Commit on main | SonarQube branch gate | Issues fixed | Tirion rounds |");
+  out.push("|---|---|---|---|---|---|---|");
+  for (const entry of jobs) {
+    const result = entry.result ?? {};
+    out.push(`| ${code(entry.name)} | ${code(entry.file)} | ${entry.state} | ${commitLink(result)} | ${cell(branchGate(result))} | ` +
+      `${issueCount(entry)} | ${result.build?.rounds ?? "—"} |`);
+  }
+  out.push("", "## SonarQube issues fixed", "");
+  const fixed = jobs.flatMap((entry) => (entry.state === "merged" ? (entry.result?.fixedIssues ?? []).map((issue) => ({ issue, entry })) : []));
+  if (fixed.length === 0) {
+    out.push("No SonarQube issue was fixed on main during this shift.");
+    return;
+  }
+  out.push("| Rule | Message | File | Commit on main |", "|---|---|---|---|");
+  for (const { issue, entry } of fixed) {
+    const where = `${issue.file ?? entry.file}${issue.line ? `:${issue.line}` : ""}`;
+    out.push(`| ${code(issue.rule ?? "?")} | ${cell(oneLine(issue.message, 200))} | ${code(where)} | ${commitLink(entry.result)} |`);
+  }
 }
 
 /** Why a blocked or failed flag needs a human, in plain words (also used for the Discord update). */
@@ -154,12 +198,14 @@ function signOff({ merged, stuck }) {
 /** The morning report as Markdown, from shift.json only. */
 export function renderMorningReport(state, { shiftDir } = {}) {
   const flags = flagEntries(state);
+  const jobs = jobEntries(state);
   const count = (name) => flags.filter((entry) => entry.state === name).length;
+  const jobCount = (name) => jobs.filter((entry) => entry.state === name).length;
   const merged = count("merged");
   const blocked = count("blocked");
   const failed = count("failed");
   const skipped = count("skipped");
-  const inProgress = flags.filter((entry) => entry.state === "queued" || entry.state === "running");
+  const inProgress = [...flags, ...jobs].filter((entry) => entry.state === "queued" || entry.state === "running");
   const shiftId = state.shiftId ?? (shiftDir ? basename(shiftDir) : "?");
   const startMs = Date.parse(state.startedAt);
   const endIso = state.finishedAt ?? state.updatedAt ?? state.startedAt;
@@ -170,7 +216,10 @@ export function renderMorningReport(state, { shiftDir } = {}) {
 
   const out = [];
   out.push(`# Morning report: shift ${shiftId}`, "");
-  out.push(`**${merged} merged · ${blocked} blocked · ${failed} failed · ${skipped} skipped** · SonarQube gate on main: **${mainGate}**`, "");
+  const janitorHeadline = jobs.length > 0
+    ? ` · SonarQube janitor: **${jobCount("merged")} merged · ${jobCount("blocked")} blocked · ${jobCount("failed")} failed**`
+    : "";
+  out.push(`**${merged} merged · ${blocked} blocked · ${failed} failed · ${skipped} skipped** · SonarQube gate on main: **${mainGate}**${janitorHeadline}`, "");
   out.push(
     `On shift ${hoursOnShift.toFixed(1)} h (${localTime(state.startedAt)} to ${localTime(endIso)}${state.finishedAt ? "" : ", still running"}), ` +
     `${plural(checks.length, "check")} run, ${plural(restarts.length, "restart")}. Run log: \`runs/${shiftId}/shift-log.md\`.`
@@ -197,14 +246,15 @@ export function renderMorningReport(state, { shiftDir } = {}) {
     out.push("", "Skipped, never touched:", "");
     for (const entry of skippedFlags) out.push(`- ${code(entry.name)}: ${entry.reason ?? "no reason recorded"}`);
   }
+  janitorSections(out, jobs);
 
   out.push("", "## What went wrong", "");
-  const problems = whatWentWrong(state, flags);
+  const problems = whatWentWrong(state, flags, jobs);
   if (problems.length === 0) out.push("Nothing went wrong.");
   else for (const line of problems) out.push(`- ${line}`);
 
   out.push("", "## Needs a human", "");
-  const stuck = flags.filter((entry) => entry.state === "blocked" || entry.state === "failed");
+  const stuck = [...flags, ...jobs].filter((entry) => entry.state === "blocked" || entry.state === "failed");
   if (stuck.length === 0) {
     out.push("Nothing is waiting for you.");
   } else {
@@ -214,13 +264,13 @@ export function renderMorningReport(state, { shiftDir } = {}) {
     }
   }
 
-  const notes = flags.filter((entry) => typeof entry.result?.notes === "string" && entry.result.notes.trim());
+  const notes = [...flags, ...jobs].filter((entry) => typeof entry.result?.notes === "string" && entry.result.notes.trim());
   if (notes.length > 0) {
     out.push("", "## Reviewer notes", "");
     for (const entry of notes) out.push(`- ${code(entry.name)}: ${oneLine(entry.result.notes, 800)}`);
   }
 
-  out.push("", `_${signOff({ merged, stuck: stuck.length })}_`, "");
+  out.push("", `_${signOff({ merged: merged + jobCount("merged"), stuck: stuck.length })}_`, "");
   return out.join("\n");
 }
 

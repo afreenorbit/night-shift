@@ -120,16 +120,37 @@ async function flagsAtBase(run, dir, mergeBase) {
   }
 }
 
+/** The merge base with `<remote>/<base>` and every file changed since then, tracked or new, sorted. */
+async function changesSince({ dir, base, remote, run }) {
+  const mergeBase = (await git(run, dir, ["merge-base", "HEAD", `${remote}/${base}`])).trim();
+  const tracked = lines(await git(run, dir, ["-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", mergeBase]));
+  const untracked = lines(await git(run, dir, ["-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard"]));
+  return { mergeBase, changedFiles: [...new Set([...tracked, ...untracked])].sort() };
+}
+
+/**
+ * The scope of a SonarQube janitor change: it must change something, and only `file` (a sample-app/src
+ * file) and files under sample-app/test/. There is no flag rule: the janitor leaves flags alone.
+ */
+export async function checkJanitorScope({ dir, file, base = "main", remote = "origin", run = defaultRun }) {
+  if (typeof file !== "string" || !file.startsWith("sample-app/src/") || file.includes("..")) {
+    throw new TypeError(`The SonarQube janitor only changes files under sample-app/src, got ${file}`);
+  }
+  const { changedFiles } = await changesSince({ dir, base, remote, run });
+  const problems = [];
+  if (changedFiles.length === 0) problems.push("no files changed");
+  const outside = changedFiles.filter((changed) => changed !== file && !changed.startsWith("sample-app/test/"));
+  if (outside.length > 0) problems.push(`changed files other than ${file} and sample-app/test/: ${outside.join(", ")}`);
+  return { ok: problems.length === 0, changedFiles, problems };
+}
+
 /**
  * The change must stay inside sample-app/, change something, remove every mention of
  * `flag` from sample-app/src and sample-app/test, and leave the other flags in place.
  */
 export async function checkScope({ dir, flag, base = "main", remote = "origin", run = defaultRun }) {
   branchFor(flag);
-  const mergeBase = (await git(run, dir, ["merge-base", "HEAD", `${remote}/${base}`])).trim();
-  const tracked = lines(await git(run, dir, ["-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", mergeBase]));
-  const untracked = lines(await git(run, dir, ["-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard"]));
-  const changedFiles = [...new Set([...tracked, ...untracked])].sort();
+  const { mergeBase, changedFiles } = await changesSince({ dir, base, remote, run });
   const problems = [];
 
   if (changedFiles.length === 0) problems.push("no files changed");

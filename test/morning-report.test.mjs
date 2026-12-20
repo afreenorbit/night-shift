@@ -112,6 +112,30 @@ test("every failure, retry, timeout and restart is listed, and stuck flags need 
   for (const pattern of expected) assert.match(report, pattern);
 });
 
+test("janitor jobs are counted in the headline, tabled, and their fixed issues listed with the commit on main", () => {
+  const issue = (key, rule, message, line) => ({ key, rule, severity: "MINOR", type: "CODE_SMELL", message, file: "sample-app/src/pricing.mjs", line });
+  const fixedOne = issue("AX-1", "javascript:S1488", "Immediately return this expression | not a cell break", 38);
+  const fixedTwo = issue("AX-2", "javascript:S1135", "Complete the task associated to this \"TODO\" comment.", 4);
+  const report = renderMorningReport(baseState({ rounding_v2: mergedFlag("rounding_v2") }, {
+    jobs: {
+      "sonar-pricing": {
+        state: "merged", file: "sample-app/src/pricing.mjs", issues: [fixedTwo, fixedOne], attempts: 1, queuedAt: at(30),
+        result: { ...mergedFlag("x").result, job: "sonar-pricing", branch: "night-shift/sonar-pricing", fixedIssues: [fixedTwo, fixedOne], remainingIssues: [], notes: "Both issues fixed." }
+      },
+      "sonar-search": { state: "queued", file: "sample-app/src/search.mjs", issues: [{}], attempts: 1, queuedAt: at(40), result: null }
+    }
+  }));
+  assert.match(report, /\*\*1 merged · 0 blocked · 0 failed · 0 skipped\*\* · SonarQube gate on main: \*\*passed\*\* · SonarQube janitor: \*\*1 merged · 0 blocked · 0 failed\*\*/);
+  assert.match(report, /Not finished: `sonar-search` \(queued\)\./);
+  assert.match(report, /## SonarQube janitor\n\n\| Job \| File \| Outcome \| Commit on main \| SonarQube branch gate \| Issues fixed \| Tirion rounds \|/);
+  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| merged \| \[0123456\]\([^)]+\) \| passed \| 2 of 2 \| 1 \|/);
+  assert.match(report, /\| `sonar-search` \| `sample-app\/src\/search\.mjs` \| queued \| — \| — \| — of 1 \| — \|/);
+  assert.match(report, /\| `javascript:S1135` \| Complete the task associated to this "TODO" comment\. \| `sample-app\/src\/pricing\.mjs:4` \| \[0123456\]/);
+  assert.match(report, /\| `javascript:S1488` \| Immediately return this expression \\\| not a cell break \| `sample-app\/src\/pricing\.mjs:38` \|/);
+  assert.match(report, /- `sonar-pricing`: Both issues fixed\./);
+  assert.match(report, /Coffee's on us/);
+});
+
 test("writeMorningReport writes morning-report.md next to shift.json", async (context) => {
   const dir = await mkdtemp(join(tmpdir(), "night-shift-report-"));
   context.after(() => rm(dir, { force: true, recursive: true }));

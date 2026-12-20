@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests
+  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests
 } from "../src/git-workspace.mjs";
 
 // Commits in the temporary repositories need an identity; set it for this test process only.
@@ -127,6 +127,43 @@ test("the scope check accepts only a complete removal inside sample-app", async 
   });
   const tooMuch = await checkScope({ dir, flag: "old_flow" });
   assert.deepEqual(tooMuch.problems, ["flag keep_me was removed too, but only old_flow may go"]);
+});
+
+test("the janitor scope allows only the target file and sample-app/test, with no flag rule", async (context) => {
+  // origin/main is set by hand, so this test needs no clone, fetch or push transport.
+  const root = await mkdtemp(join(tmpdir(), "night-shift-janitor-scope-"));
+  context.after(() => rm(root, { force: true, recursive: true, maxRetries: 3 }));
+  const repo = join(root, "repo");
+  const dir = join(root, "work");
+  await git(root, "init", "-b", "main", repo);
+  await writeFiles(repo, {
+    "README.md": "# demo\n",
+    "sample-app/flags/approvals.json": JSON.stringify({ flags: [{ name: "old_flow" }, { name: "keep_me" }] }),
+    "sample-app/src/app.mjs": appSource,
+    "sample-app/src/flags.mjs": flagsSource({ old_flow: true, keep_me: false }),
+    "sample-app/test/app.test.mjs": appTest
+  });
+  await git(repo, "add", "-A");
+  await git(repo, "commit", "-m", "seed");
+  await git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+  await git(repo, "worktree", "add", "-b", "night-shift/sonar-app", dir, "origin/main");
+  const file = "sample-app/src/app.mjs";
+
+  assert.deepEqual(await checkJanitorScope({ dir, file }), { ok: false, changedFiles: [], problems: ["no files changed"] });
+
+  // Removing a flag is not the janitor's business, but the scope check only looks at which files changed.
+  await writeFiles(dir, { [file]: cleanedSource, "sample-app/test/app-extra.test.mjs": appTest });
+  assert.deepEqual(await checkJanitorScope({ dir, file }), {
+    ok: true, changedFiles: ["sample-app/src/app.mjs", "sample-app/test/app-extra.test.mjs"], problems: []
+  });
+
+  await writeFiles(dir, { "sample-app/src/flags.mjs": flagsSource({ keep_me: false }), "README.md": "# changed\n" });
+  const outside = await checkJanitorScope({ dir, file });
+  assert.equal(outside.ok, false);
+  assert.deepEqual(outside.problems, [
+    "changed files other than sample-app/src/app.mjs and sample-app/test/: README.md, sample-app/src/flags.mjs"
+  ]);
+  await assert.rejects(checkJanitorScope({ dir, file: "src/shift.mjs" }), /only changes files under sample-app\/src/);
 });
 
 test("runs the sample-app tests in the worktree", async (context) => {

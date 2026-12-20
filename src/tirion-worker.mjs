@@ -154,6 +154,36 @@ function issueLine({ rule, severity, message, file, line }) {
   return `- ${where} [${severity ?? "UNKNOWN"}] ${rule ?? "rule?"}: ${message ?? ""}`.trimEnd();
 }
 
+// Tirion runs with `--prompt-permission-mode fail-on-ask`, so every prompt keeps it to commands that need no approval.
+const commandRules = [
+  "## Commands",
+  "Nobody can approve commands during this run, so anything that needs approval fails.",
+  "- Read and edit files only with your file tools.",
+  "- The only commands you may run are `node --test sample-app/test/*.test.mjs` and plain `git` commands such as `git status` or `git diff`.",
+  "- No inline code: no `node -e` or `--eval`, no `$(...)` command substitution, and no piping code into an interpreter."
+];
+
+function failureList(failures) {
+  return (Array.isArray(failures) ? failures : [failures])
+    .map((failure) => String(failure ?? "").trim())
+    .filter(Boolean);
+}
+
+/** The Scout's brief and the previous round's failures, appended to `parts`. */
+function pushBriefAndFailures(parts, brief, failures) {
+  const scoutBrief = String(brief ?? "").trim();
+  if (scoutBrief) {
+    parts.push("", "## Scout's brief", lastChars(scoutBrief, 3000));
+  }
+  const failed = failureList(failures);
+  if (failed.length > 0) {
+    parts.push("", "## Previous attempt failed", "Your previous change failed these checks. Fix the cause, not the checks:");
+    for (const failure of failed) {
+      parts.push("", "```", lastChars(failure), "```");
+    }
+  }
+}
+
 /**
  * The task text for Tirion: retire one flag in sample-app/, plus the Scout's brief and what the previous
  * round got wrong. Tirion runs with `--prompt-permission-mode fail-on-ask`, so the prompt keeps it to
@@ -164,9 +194,6 @@ export function cleanupPrompt({ flag, keep, files = [], brief = "", failures = [
   if (typeof keep !== "boolean") throw new TypeError(`keep must be a boolean, got ${keep}`);
   const kept = keep ? "on" : "off";
   const dropped = keep ? "off" : "on";
-  const failureList = (Array.isArray(failures) ? failures : [failures])
-    .map((failure) => String(failure ?? "").trim())
-    .filter(Boolean);
 
   const parts = [
     `Remove the retired feature flag \`${flag}\` from sample-app/.`,
@@ -181,27 +208,48 @@ export function cleanupPrompt({ flag, keep, files = [], brief = "", failures = [
     "- Do not commit, push or switch branches; leave the changes in the working tree.",
     "- Run `node --test sample-app/test/*.test.mjs` and make sure every test passes before you finish.",
     "",
-    "## Commands",
-    "Nobody can approve commands during this run, so anything that needs approval fails.",
-    "- Read and edit files only with your file tools.",
-    "- The only commands you may run are `node --test sample-app/test/*.test.mjs` and plain `git` commands such as `git status` or `git diff`.",
-    "- No inline code: no `node -e` or `--eval`, no `$(...)` command substitution, and no piping code into an interpreter."
+    ...commandRules
   ];
   if (files.length > 0) {
     parts.push("", `Files that mention \`${flag}\` now:`, ...files.map((file) => `- ${file}`));
   }
-  const scoutBrief = String(brief ?? "").trim();
-  if (scoutBrief) {
-    parts.push("", "## Scout's brief", lastChars(scoutBrief, 3000));
-  }
-  if (failureList.length > 0) {
-    parts.push("", "## Previous attempt failed", "Your previous change failed these checks. Fix the cause, not the checks:");
-    for (const failure of failureList) {
-      parts.push("", "```", lastChars(failure), "```");
-    }
-  }
+  pushBriefAndFailures(parts, brief, failures);
   if (sonarIssues.length > 0) {
     parts.push("", "## SonarQube issues to fix", "SonarQube Cloud reported these open issues in the files you changed. Fix each one:", ...sonarIssues.map(issueLine));
   }
+  return `${parts.join("\n")}\n`;
+}
+
+const janitorFilePattern = /^sample-app\/src\/[A-Za-z0-9_./-]+$/;
+
+/**
+ * The task text for the SonarQube janitor: fix exactly the listed issues in one sample-app/src file without
+ * changing behaviour, plus the Scout's brief and what the previous round got wrong.
+ */
+export function sonarFixPrompt({ file, issues = [], brief = "", failures = [] }) {
+  if (typeof file !== "string" || !janitorFilePattern.test(file) || file.includes("..")) {
+    throw new TypeError(`The SonarQube janitor only fixes files under sample-app/src, got ${file}`);
+  }
+  if (!Array.isArray(issues) || issues.length === 0) {
+    throw new TypeError("sonarFixPrompt needs at least one SonarQube issue");
+  }
+  const parts = [
+    `Fix the open SonarQube issues listed below in \`${file}\`, and nothing else.`,
+    "",
+    "## SonarQube issues to fix",
+    "SonarQube Cloud reports these open issues on main. Fix exactly these, each one:",
+    ...issues.map(issueLine),
+    "",
+    "## Rules",
+    "- This is a maintainability clean-up: the behaviour must not change. Same exports, same results, same errors for the same inputs.",
+    `- Touch only \`${file}\` and, where a test needs adjusting, its tests in sample-app/test. Change no other file.`,
+    "- Do not fix other issues, rename things, reformat or refactor beyond what these issues need.",
+    "- Leave every feature flag check and sample-app/flags/approvals.json as they are.",
+    "- Do not commit, push or switch branches; leave the changes in the working tree.",
+    "- Run `node --test sample-app/test/*.test.mjs` and make sure every test passes before you finish.",
+    "",
+    ...commandRules
+  ];
+  pushBriefAndFailures(parts, brief, failures);
   return `${parts.join("\n")}\n`;
 }

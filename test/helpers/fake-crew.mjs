@@ -14,6 +14,13 @@ export const sampleIssue = {
   rule: "javascript:S1481", severity: "MINOR", message: "Remove unused variable", file: "sample-app/src/pricing.mjs", line: 12
 };
 
+/** Open issues on main as readMainIssues returns them. */
+export const mainIssues = [
+  { key: "AX-1", rule: "javascript:S1488", severity: "MINOR", type: "CODE_SMELL", message: 'Immediately return this expression instead of assigning it to the temporary variable "amount".', file: "sample-app/src/pricing.mjs", line: 38 },
+  { key: "AX-2", rule: "javascript:S1135", severity: "INFO", type: "CODE_SMELL", message: "Complete the task associated to this \"TODO\" comment.", file: "sample-app/src/pricing.mjs", line: 4 },
+  { key: "AX-3", rule: "javascript:S3863", severity: "MINOR", type: "CODE_SMELL", message: "'./cart.mjs' imported multiple times.", file: "sample-app/src/checkout.mjs", line: 9 }
+];
+
 export function createFakeDeps({
   scopes = [{ ok: true, changedFiles: ["sample-app/src/pricing.mjs"], problems: [] }],
   tests = [{ ok: true, output: "pass 9" }],
@@ -23,6 +30,9 @@ export function createFakeDeps({
   merge = { status: "merged", sha: "f".repeat(40), attempts: 1 },
   approvals,
   mainGate = { status: "passed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main" },
+  openOnMain = [[]],
+  janitorScopes,
+  fileIssues = [[]],
   onCall,
   overrides = {}
 } = {}) {
@@ -35,6 +45,9 @@ export function createFakeDeps({
   const nextTests = player(tests);
   const nextGate = player(gates);
   const nextIssues = player(issues);
+  const nextMainIssues = player(openOnMain);
+  const nextJanitorScope = janitorScopes ? player(janitorScopes) : null;
+  const nextFileIssues = player(fileIssues);
   let sessions = 0;
   let commits = 0;
   const deps = {
@@ -91,6 +104,18 @@ export function createFakeDeps({
     readMainGate: async () => {
       record("readMainGate", {});
       return structuredClone(mainGate);
+    },
+    readMainIssues: async () => {
+      record("readMainIssues", {});
+      return nextMainIssues();
+    },
+    checkJanitorScope: async ({ dir, file }) => {
+      record("checkJanitorScope", { dir, file });
+      return nextJanitorScope ? nextJanitorScope() : { ok: true, changedFiles: [file], problems: [] };
+    },
+    readBranchFileIssues: async ({ branch, file }) => {
+      record("readBranchFileIssues", { branch, file });
+      return nextFileIssues();
     },
     ...overrides
   };
