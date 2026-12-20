@@ -1,7 +1,7 @@
 // One offline demo shift for `npm run plug-test`: the real supervisor (`runShift`) with the real git
-// workspace operations on a temporary repository, the fake Tirion in ./fake-tirion.mjs, a fake SonarQube
-// that passes every gate after a short delay, GitHub Actions checks that pass, and a scripted Omega model.
-// Nothing here reaches the network.
+// workspace operations on a temporary repository, the fake Tirion in ./fake-tirion.mjs, the fake GitHub pull
+// request API in ./fake-github.mjs, a fake SonarQube that passes every gate after a short delay, GitHub
+// Actions checks that pass, and a scripted Omega model. Nothing here reaches the network.
 // Usage: node scripts/plug-test/demo-shift.mjs <work-directory>
 //   <work-directory>/repo   a clone of a local bare remote holding a copy of test/fixtures/sample-app/
 //   <work-directory>/crew   where runs/<shift>/ is written
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { functionModel } from "@future-agi/omega-core/testing";
 import { createCrewDeps } from "../../src/crew-deps.mjs";
 import { runShift } from "../../src/shift.mjs";
+import { createFakeGitHub } from "./fake-github.mjs";
 
 const DEMO_SHIFT_ID = "plug-test";
 const DEMO_HOURS = 0.5;
@@ -25,20 +26,28 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** The crew's deps: real git in `repo`, the fake Tirion, and a SonarQube and GitHub Actions that always pass. */
-function demoDeps(repo) {
-  const real = createCrewDeps({ root: repo, projectKey: "night-shift-plug-test", tirionBin: fakeTirion, tirionModel: "fake-tirion" });
+/**
+ * The crew's deps: real git in `<work>/repo`, the fake Tirion, pull requests on the fake GitHub (merged into
+ * `<work>/remote.git`), and a SonarQube and GitHub Actions that always pass.
+ */
+function demoDeps(work) {
+  const real = createCrewDeps({
+    root: join(work, "repo"), projectKey: "night-shift-plug-test", tirionBin: fakeTirion, tirionModel: "fake-tirion",
+    githubRepository: "night-shift/plug-test",
+    githubFetch: createFakeGitHub({ repo: join(work, "remote.git"), stateFile: join(work, "pulls.json") })
+  });
   const passed = { status: "passed", failedConditions: [], url: SONAR_DASHBOARD };
   return {
     ...real,
     readMainGate: async () => ({ status: "passed", url: SONAR_DASHBOARD, metrics: [] }),
-    waitForBranchAnalysis: async () => {
+    readMainIssues: async () => [],
+    waitForPullRequestAnalysis: async () => {
       await delay(SONAR_DELAY_MS);
       return { status: "analysed", attempts: 1 };
     },
     waitForBranchChecks: async () => ({ status: "passed", failedJobs: [], url: GITHUB_ACTIONS, attempts: 1 }),
-    readBranchGate: async () => ({ ...passed }),
-    readBranchIssues: async () => []
+    readPullRequestGate: async () => ({ ...passed }),
+    readPullRequestIssues: async () => []
   };
 }
 
@@ -49,7 +58,7 @@ function demoModel() {
     respond: (request) => {
       const text = JSON.stringify(request);
       if (text.includes("You are the Scout")) return "The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.";
-      if (text.includes("You are the Gatekeeper")) return "The SonarQube branch gate passed with no open issues, so the change may be merged.";
+      if (text.includes("You are the Gatekeeper")) return "The SonarQube pull request gate passed with no open issues, so the change may be merged.";
       return "The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.";
     }
   });
@@ -78,7 +87,7 @@ async function main() {
   };
   await runShift({
     root: join(work, "crew"), shiftId: DEMO_SHIFT_ID, hours: DEMO_HOURS, intervalMinutes: DEMO_INTERVAL_MINUTES,
-    now: clock.now, sleep: clock.sleep, deps: demoDeps(join(work, "repo")), model: demoModel(),
+    now: clock.now, sleep: clock.sleep, deps: demoDeps(work), model: demoModel(),
     log: (role, message) => console.log(`${stamp()}  ${role.padEnd(10)} ${message.replaceAll("`", "")}`)
   });
 }

@@ -14,7 +14,7 @@ function mergedFlag(name, extra = {}) {
     result: {
       flag: name, keep: true, outcome: "merged", branch: `night-shift/${name}`,
       build: { status: "ready", rounds: 1, problems: [], history: [{ round: 1, tirion: { status: "succeeded" }, scope: { ok: true, problems: [] }, tests: { ok: true } }] },
-      publish: { status: "passed", branch: `night-shift/${name}`, sha, gate: { status: "passed" }, issues: [], fixRounds: 0, history: [{ round: 0, sha, analysis: { status: "analysed" }, gate: "passed", issues: 0 }] },
+      publish: { status: "passed", branch: `night-shift/${name}`, sha, pr: { number: 7, url: "https://github.com/afreenorbit/night-shift/pull/7" }, gate: { status: "passed" }, issues: [], fixRounds: 0, history: [{ round: 0, sha, analysis: { status: "analysed" }, gate: "passed", issues: 0 }] },
       merge: { status: "merged", sha },
       notes: "Retired cleanly in one round.",
       workspaceClosed: true, closeError: null,
@@ -40,7 +40,7 @@ test("a clean night says nothing went wrong and links the commit on main", () =>
   assert.match(report, /^# Morning report: shift night-07/);
   assert.match(report, /\*\*1 merged · 0 blocked · 0 failed · 1 skipped\*\* · SonarQube gate on main: \*\*passed\*\*/);
   assert.match(report, /On shift 6\.0 h \(\d\d:\d\d to \d\d:\d\d\), 2 checks run, 0 restarts\. Run log: `runs\/night-07\/shift-log\.md`\./);
-  assert.match(report, /\| `rounding_v2` \| on \| merged \| \[0123456\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/commit\/0123456789abcdef0123456789abcdef01234567\) \| passed \| 1 \| 0 \|/);
+  assert.match(report, /\| `rounding_v2` \| on \| merged \| \[#7\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/pull\/7\) \| \[0123456\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/commit\/0123456789abcdef0123456789abcdef01234567\) \| passed \| 1 \| 0 \|/);
   assert.match(report, /- `checkout_v2`: retirement has not been approved/);
   assert.match(report, /## What went wrong\n\nNothing went wrong\./);
   assert.match(report, /## Needs a human\n\nNothing is waiting for you\./);
@@ -98,7 +98,7 @@ test("every failure, retry, timeout and restart is listed, and stuck flags need 
     /- Maintenance check 2 at \d\d:\d\d failed: git fetch failed\./,
     /- `rounding_v2`: build round 1 failed: the repository tests \(npm test\) failed\. Tirion got one retry with the failures\./,
     /- `rounding_v2`: a Tirion session cut off by a restart was started again \(round 2\)\./,
-    /- `fuzzy_search`: SonarQube branch gate failed with 1 open issue at 0123456 \(new_coverage\)\./,
+    /- `fuzzy_search`: SonarQube pull request gate failed with 1 open issue at 0123456 \(new_coverage\)\./,
     /- `fuzzy_search`: Tirion ran SonarQube fix round 2\./,
     /- `fuzzy_search`: publishing failed: the branch gate is failed with 1 open issue after 2 SonarQube fix rounds\./,
     /- `free_shipping_threshold`: SonarQube did not analyse 0123456 within 25 minutes/,
@@ -106,7 +106,7 @@ test("every failure, retry, timeout and restart is listed, and stuck flags need 
     /- `fuzzy_search` \(blocked\): the branch gate is failed .*Branch: `night-shift\/fuzzy_search`\./,
     /- `free_shipping_threshold` \(blocked\): SonarQube did not analyse the branch within 25 minutes\. Branch: `night-shift\/free_shipping_threshold`\./,
     /- `new_email_templates` \(failed\): the workflow stopped at step workspace: worktree is on another branch\. Branch: `night-shift\/new_email_templates`\./,
-    /\| `free_shipping_threshold` \| on \| blocked \| — \| no analysis \(timed out\) \| 1 \| 0 \|/,
+    /\| `free_shipping_threshold` \| on \| blocked \| — \| — \| no analysis \(timed out\) \| 1 \| 0 \|/,
     /on your desk, with notes/
   ];
   for (const pattern of expected) assert.match(report, pattern);
@@ -149,7 +149,7 @@ test("GitHub Actions failures and their fix rounds are listed under what went wr
     /- `old_checkout_flow`: GitHub Actions did not finish for 0123456 within 25 minutes\./,
     /- `old_checkout_flow`: publishing failed: GitHub Actions failed `tests` \(Run npm test\) on night-shift\/old_checkout_flow at 0123456 after 2 fix rounds\./,
     /- `old_checkout_flow` \(blocked\): GitHub Actions failed `tests`.*Branch: `night-shift\/old_checkout_flow`\./,
-    /\| `old_checkout_flow` \| on \| blocked \| — \| not analysed \(GitHub Actions failed\) \| 1 \| 2 \|/
+    /\| `old_checkout_flow` \| on \| blocked \| — \| — \| not analysed \(GitHub Actions failed\) \| 1 \| 2 \|/
   ]) {
     assert.match(report, pattern);
   }
@@ -172,9 +172,9 @@ test("janitor jobs are counted in the headline, tabled, and their fixed issues l
   }));
   assert.match(report, /\*\*1 merged · 0 blocked · 0 failed · 0 skipped\*\* · SonarQube gate on main: \*\*passed\*\* · SonarQube janitor: \*\*1 merged · 0 blocked · 0 failed\*\*/);
   assert.match(report, /Not finished: `sonar-search` \(queued\)\./);
-  assert.match(report, /## SonarQube janitor\n\n\| Job \| File \| Outcome \| Commit on main \| SonarQube branch gate \| Issues fixed \| Tirion rounds \|/);
-  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| merged \| \[0123456\]\([^)]+\) \| passed \| 2 of 2 \| 1 \|/);
-  assert.match(report, /\| `sonar-search` \| `sample-app\/src\/search\.mjs` \| queued \| — \| — \| — of 1 \| — \|/);
+  assert.match(report, /## SonarQube janitor\n\n\| Job \| File \| Outcome \| Pull request \| Commit on main \| SonarQube PR gate \| Issues fixed \| Tirion rounds \|/);
+  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| merged \| \[#7\]\([^)]+\) \| \[0123456\]\([^)]+\) \| passed \| 2 of 2 \| 1 \|/);
+  assert.match(report, /\| `sonar-search` \| `sample-app\/src\/search\.mjs` \| queued \| — \| — \| — \| — of 1 \| — \|/);
   assert.match(report, /\| `javascript:S1135` \| Complete the task associated to this "TODO" comment\. \| `sample-app\/src\/pricing\.mjs:4` \| \[0123456\]/);
   assert.match(report, /\| `javascript:S1488` \| Immediately return this expression \\\| not a cell break \| `sample-app\/src\/pricing\.mjs:38` \|/);
   assert.match(report, /- `sonar-pricing`: Both issues fixed\./);

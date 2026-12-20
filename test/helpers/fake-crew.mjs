@@ -1,5 +1,6 @@
-// Fake side effects for the crew: nothing touches git, SonarQube or Tirion. Each list option is played
-// back in order, and its last entry repeats.
+// Fake side effects for the crew: nothing touches git, GitHub, SonarQube or Tirion. Each list option is played
+// back in order, and its last entry repeats. Pull requests are numbered 1, 2, ... in the order their branches
+// are first published; `headOf(number)` names a pull request's branch.
 function player(list) {
   const items = [...list];
   return () => structuredClone(items.length > 1 ? items.shift() : items[0]);
@@ -33,12 +34,11 @@ export function createFakeDeps({
   issues = [[]],
   analysis = { status: "analysed", attempts: 1 },
   ci = [passedChecks],
-  merge = { status: "merged", sha: "f".repeat(40), attempts: 1 },
+  merge = { merged: true, sha: "f".repeat(40) },
   approvals,
   mainGate = { status: "passed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main" },
   openOnMain = [[]],
   janitorScopes,
-  fileIssues = [[]],
   onCall,
   overrides = {}
 } = {}) {
@@ -53,10 +53,10 @@ export function createFakeDeps({
   const nextIssues = player(issues);
   const nextMainIssues = player(openOnMain);
   const nextJanitorScope = janitorScopes ? player(janitorScopes) : null;
-  const nextFileIssues = player(fileIssues);
   const nextChecks = player(ci);
   let sessions = 0;
   let commits = 0;
+  const heads = [];
   const deps = {
     grepFlag: async ({ flag }) => {
       record("grepFlag", { flag });
@@ -84,10 +84,6 @@ export function createFakeDeps({
       commits += 1;
       return String(commits).repeat(40);
     },
-    waitForBranchAnalysis: async ({ signal, ...args }) => {
-      record("waitForBranchAnalysis", args);
-      return structuredClone(analysis);
-    },
     waitForPullRequestAnalysis: async ({ signal, ...args }) => {
       record("waitForPullRequestAnalysis", args);
       return structuredClone(analysis);
@@ -96,37 +92,27 @@ export function createFakeDeps({
       record("waitForBranchChecks", args);
       return nextChecks();
     },
-    readBranchGate: async ({ branch }) => {
-      record("readBranchGate", { branch });
-      return nextGate();
-    },
     readPullRequestGate: async (args) => {
       record("readPullRequestGate", args);
       return nextGate();
-    },
-    readBranchIssues: async ({ branch, files }) => {
-      record("readBranchIssues", { branch, files });
-      return nextIssues();
     },
     readPullRequestIssues: async (args) => {
       record("readPullRequestIssues", args);
       return nextIssues();
     },
-    readPullRequestFileIssues: async (args) => {
-      record("readPullRequestFileIssues", args);
-      return nextFileIssues();
-    },
-    mergeToMain: async ({ dir }) => {
-      record("mergeToMain", { dir });
-      return structuredClone(merge);
-    },
     findOrOpenPullRequest: async (args) => {
       record("findOrOpenPullRequest", args);
-      return { number: 1, html_url: "https://github.com/afreenorbit/night-shift/pull/1", sha: "1".repeat(40), title: "PR" };
+      if (!heads.includes(args.head)) heads.push(args.head);
+      const number = heads.indexOf(args.head) + 1;
+      return { number, html_url: `https://github.com/afreenorbit/night-shift/pull/${number}`, sha: "1".repeat(40), title: args.title };
+    },
+    getPullRequest: async ({ number }) => {
+      record("getPullRequest", { number });
+      return { number, state: "open", merged: false, headSha: null, mergeCommitSha: null };
     },
     mergePullRequest: async (args) => {
       record("mergePullRequest", args);
-      return { merged: true, sha: args.sha ?? "1".repeat(40) };
+      return structuredClone(merge);
     },
     closePullRequest: async (args) => {
       record("closePullRequest", args);
@@ -137,7 +123,7 @@ export function createFakeDeps({
       return { commented: true };
     },
     updateLocalMain: async (args) => {
-      record("updateLocalMain", args);
+      record("updateLocalMain", args ?? {});
       return { updated: true, sha: "1".repeat(40) };
     },
     closeWorkspace: async ({ dir }) => {
@@ -160,15 +146,12 @@ export function createFakeDeps({
       record("checkJanitorScope", { dir, file });
       return nextJanitorScope ? nextJanitorScope() : { ok: true, changedFiles: [file], problems: [] };
     },
-    readBranchFileIssues: async ({ branch, file }) => {
-      record("readBranchFileIssues", { branch, file });
-      return nextFileIssues();
-    },
     ...overrides
   };
   return {
     deps,
     calls,
+    headOf: (number) => heads[number - 1],
     count: (name) => calls.filter((call) => call.name === name).length,
     names: () => calls.map((call) => call.name)
   };

@@ -58,12 +58,12 @@ test("a short shift queues flags as approvals arrive, merges, blocks, skips and 
     approvals: approvalsFor({ alpha_flow: [0, true], beta_banner: [15, false], gamma_beta: null, guildgate_brake: [0, true] }),
     overrides: {
       // Each SonarQube wait takes five minutes of shift time.
-      waitForBranchAnalysis: async () => {
+      waitForPullRequestAnalysis: async () => {
         clock.now += minutes(5);
         return { status: "analysed", attempts: 3 };
       },
-      readBranchGate: async ({ branch }) => (branch.endsWith("beta_banner") ? failedGate : passedGate),
-      readBranchIssues: async ({ branch }) => (branch.endsWith("beta_banner") ? [sampleIssue] : [])
+      readPullRequestGate: async ({ pullRequestNumber }) => (fake.headOf(pullRequestNumber).endsWith("beta_banner") ? failedGate : passedGate),
+      readPullRequestIssues: async ({ pullRequestNumber }) => (fake.headOf(pullRequestNumber).endsWith("beta_banner") ? [sampleIssue] : [])
     }
   });
   const printed = [];
@@ -83,7 +83,9 @@ test("a short shift queues flags as approvals arrive, merges, blocks, skips and 
   assert.equal(state.flags.gamma_beta.state, "skipped");
   assert.equal(state.flags.gamma_beta.reason, "retirement has not been approved");
   assert.equal(state.flags.guildgate_brake.state, "skipped");
-  assert.equal(fake.count("mergeToMain"), 1, "only the flag with a passed gate reaches main");
+  assert.equal(fake.count("mergePullRequest"), 1, "only the flag with a passed gate reaches main");
+  assert.equal(state.flags.alpha_flow.pr.number, 1);
+  assert.equal(state.flags.beta_banner.pr.url, "https://github.com/afreenorbit/night-shift/pull/2");
 
   // Checks at 0, 10 and 20 minutes; beta runs from 20 to 35 and passes the end; then the final check.
   assert.deepEqual(state.checks.map((check) => [check.minutesSinceStart, check.queued, check.final]), [
@@ -117,8 +119,9 @@ test("a short shift queues flags as approvals arrive, merges, blocks, skips and 
   assert.match(report, /\*\*1 merged · 1 blocked · 0 failed · 2 skipped\*\* · SonarQube gate on main: \*\*passed\*\*/);
   assert.match(report, /On shift 0\.6 h .* 4 checks run, 0 restarts/);
   assert.match(report, /\[fffffff\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/commit\/f{40}\)/);
-  assert.match(report, /`beta_banner`: SonarQube branch gate failed with 1 open issue/);
-  assert.match(report, /- `beta_banner` \(blocked\): .*Branch: `night-shift\/beta_banner`\./);
+  assert.match(report, /`beta_banner`: SonarQube pull request gate failed with 1 open issue/);
+  assert.match(report, /- `beta_banner` \(blocked\): .*Branch: `night-shift\/beta_banner`\. Pull request: \[#2\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/pull\/2\)\./);
+  assert.match(report, /\| `alpha_flow` \| on \| merged \| \[#1\]\([^)]+\/pull\/1\) \|/);
   assert.doesNotMatch(report, /Nothing went wrong/);
 });
 
@@ -131,9 +134,9 @@ test("a due flag no longer in the code is skipped when it is about to start, log
     approvals: approvalsFor({ alpha_flow: [0, true], beta_banner: [0, false], gone_flag: [0, true] }),
     overrides: {
       grepFlag: async ({ flag }) => (removed.has(flag) ? [] : [`sample-app/src/pricing.mjs:3:  if (isEnabled("${flag}")) {`]),
-      mergeToMain: async () => {
+      mergePullRequest: async () => {
         removed.add("beta_banner");
-        return { status: "merged", sha: "f".repeat(40), attempts: 1 };
+        return { merged: true, sha: "f".repeat(40) };
       }
     }
   });
@@ -356,8 +359,8 @@ test("Discord hears the start, each merge and block, the finish and the morning 
   const fake = createFakeDeps({
     approvals: approvalsFor({ alpha_flow: [0, true], beta_banner: [15, false] }),
     overrides: {
-      readBranchGate: async ({ branch }) => (branch.endsWith("beta_banner") ? failedGate : passedGate),
-      readBranchIssues: async ({ branch }) => (branch.endsWith("beta_banner") ? [sampleIssue] : [])
+      readPullRequestGate: async ({ pullRequestNumber }) => (fake.headOf(pullRequestNumber).endsWith("beta_banner") ? failedGate : passedGate),
+      readPullRequestIssues: async ({ pullRequestNumber }) => (fake.headOf(pullRequestNumber).endsWith("beta_banner") ? [sampleIssue] : [])
     }
   });
   const discord = fakeNotifier();
@@ -371,8 +374,9 @@ test("Discord hears the start, each merge and block, the finish and the morning 
   const [started, merged, blocked, finished, report, ...rest] = discord.posts;
   assert.deepEqual(rest, []);
   assert.match(started, /^🌙 Night shift \*\*loud\*\* started: 0\.5 h on duty, checking .* every 10 min\.$/);
-  assert.equal(merged, `✅ \`alpha_flow\` merged into main: [fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)})`);
-  assert.match(blocked, /^⚠️ `beta_banner` blocked: \S.*\.$/);
+  assert.equal(merged, `✅ \`alpha_flow\` merged into main: [fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)}) ` +
+    "(PR [#1](https://github.com/afreenorbit/night-shift/pull/1))");
+  assert.match(blocked, /^⚠️ `beta_banner` blocked: \S.*\. \(PR \[#2\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/pull\/2\)\)$/);
   assert.doesNotMatch(blocked, /no reason recorded/);
   assert.match(finished, /^☀️ Night shift \*\*loud\*\* finished: 1 merged, 1 blocked, 0 failed, 0 skipped\./);
   for (const post of discord.posts.slice(0, 4)) assert.ok(post.split("\n").length <= 2, post);
@@ -470,11 +474,11 @@ test("with no flag due, the SonarQube janitor fixes main's issues file by file, 
     openOnMain: [mainIssues],
     overrides: {
       // Each SonarQube wait takes ten minutes of shift time.
-      waitForBranchAnalysis: async () => {
+      waitForPullRequestAnalysis: async () => {
         clock.now += minutes(10);
         return { status: "analysed", attempts: 3 };
       },
-      readBranchFileIssues: async ({ branch }) => (branch.endsWith("sonar-pricing") ? [mainIssues[0]] : [])
+      readPullRequestIssues: async ({ pullRequestNumber }) => (fake.headOf(pullRequestNumber).endsWith("sonar-pricing") ? [mainIssues[0]] : [])
     }
   });
   const discord = fakeNotifier();
@@ -498,7 +502,7 @@ test("with no flag due, the SonarQube janitor fixes main's issues file by file, 
   const pricing = state.jobs["sonar-pricing"];
   assert.equal(pricing.state, "blocked");
   assert.deepEqual(pricing.result.remainingIssues.map(({ key }) => key), ["AX-2", "AX-1"]);
-  assert.equal(fake.count("mergeToMain"), 2);
+  assert.equal(fake.count("mergePullRequest"), 2);
   assert.ok(fake.calls.some(({ name, args }) => name === "openWorkspace" && args.dir === join(shiftDir, "jobs", "sonar-pricing", "work")));
   assert.deepEqual(JSON.parse(await readFile(join(shiftDir, "shift.json"), "utf8")), state);
 
@@ -508,8 +512,9 @@ test("with no flag due, the SonarQube janitor fixes main's issues file by file, 
   assert.ok(messages.includes("Supervisor: SonarQube janitor: no flag is due, so queued `sonar-checkout` (1 issue in " +
     "`sample-app/src/checkout.mjs`), `sonar-pricing` (2 issues in `sample-app/src/pricing.mjs`)"), messages.join("\n"));
   assert.ok(messages.includes("Supervisor: SonarQube janitor starting `sonar-checkout`: 1 issue in `sample-app/src/checkout.mjs`"));
-  assert.ok(messages.includes("Supervisor: SonarQube janitor: `sonar-checkout` is merged (fffffff on main, 1 issue fixed)"));
-  assert.ok(messages.includes("Supervisor: SonarQube janitor: `sonar-pricing` is blocked"));
+  assert.ok(messages.includes("Supervisor: SonarQube janitor: `sonar-checkout` is merged (fffffff on main, 1 issue fixed) " +
+    "(PR #1: https://github.com/afreenorbit/night-shift/pull/1)"), messages.join("\n"));
+  assert.ok(messages.includes("Supervisor: SonarQube janitor: `sonar-pricing` is blocked (PR #3: https://github.com/afreenorbit/night-shift/pull/3)"), messages.join("\n"));
   assert.ok(messages.some((line) => /^Supervisor: shift over: 1 merged, .*; SonarQube janitor: 1 merged, 1 blocked, 0 failed; 4 checks/.test(line)), messages.join("\n"));
 
   const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
@@ -517,16 +522,17 @@ test("with no flag due, the SonarQube janitor fixes main's issues file by file, 
   assert.match(report, /## SonarQube issues fixed\n\n\| Rule \| Message \| File \| Commit on main \|/);
   assert.match(report, /\| `javascript:S3863` \| '\.\/cart\.mjs' imported multiple times\. \| `sample-app\/src\/checkout\.mjs:9` \| \[fffffff\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/commit\/f{40}\) \|/);
   assert.doesNotMatch(report, /\| `javascript:S1488` \|/, "a blocked job fixed nothing on main");
-  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| blocked \| — \| passed \| 0 of 2 \| 1 \|/);
+  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| blocked \| \[#3\]\([^)]+\/pull\/3\) \| — \| passed \| 0 of 2 \| 1 \|/);
   assert.match(report, /- `sonar-pricing` \(blocked\): 1 of the 2 targeted issues is still open on night-shift\/sonar-pricing\. Branch: `night-shift\/sonar-pricing`\./);
 
   const [started, checkoutPost, alphaPost, pricingPost, finished, ...rest] = discord.posts;
   assert.equal(rest.length, 1, "then the morning report");
   assert.match(started, /^🌙 Night shift/);
   assert.equal(checkoutPost, "🧹 SonarQube janitor merged `sonar-checkout` (1 issue fixed in `sample-app/src/checkout.mjs`): " +
-    `[fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)})`);
+    `[fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)}) (PR [#1](https://github.com/afreenorbit/night-shift/pull/1))`);
   assert.match(alphaPost, /^✅ `alpha_flow` merged into main/);
-  assert.equal(pricingPost, "⚠️ SonarQube janitor `sonar-pricing` blocked: 1 of the 2 targeted issues is still open on night-shift/sonar-pricing.");
+  assert.equal(pricingPost, "⚠️ SonarQube janitor `sonar-pricing` blocked: 1 of the 2 targeted issues is still open on night-shift/sonar-pricing. " +
+    "(PR [#3](https://github.com/afreenorbit/night-shift/pull/3))");
   assert.match(finished, /finished: 1 merged, 0 blocked, 0 failed, 0 skipped\. SonarQube janitor: 1 merged, 1 blocked, 0 failed\. Morning report below\.$/);
 });
 
@@ -674,7 +680,8 @@ test("Discord approvals: two requests per check, once per flag; a ✅ queues the
   const merged = cards.find((card) => card.title === "✅ alpha_flow merged into main");
   assert.equal(merged.color, 0x2ecc71);
   assert.match(merged.url, /\/commit\/f{40}$/);
-  assert.ok(merged.fields.some((field) => field.value.includes("https://sonarcloud.io/summary/new_code?id=proj&branch=night-shift/alpha_flow")));
+  assert.ok(merged.fields.some((field) => field.value.includes("https://sonarcloud.io/summary/new_code?id=proj&pullRequest=1")));
+  assert.ok(merged.fields.some((field) => field.name === "Pull request" && field.value.includes("/night-shift/pull/1")));
   assert.equal(cards[0].color, 0x3498db);
   const morning = cards.find((card) => card.title === "☀️ Morning report: shift thumbs");
   assert.equal(morning.color, 0x3498db);

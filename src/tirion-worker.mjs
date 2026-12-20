@@ -34,11 +34,12 @@ export function tirionArgs({ dir, task, model }) {
 
 /**
  * The environment Tirion gets: the host's, without `ANTHROPIC_BASE_URL` (a host value without /v1 makes
- * Tirion's requests 404) and without node:test's `NODE_TEST_CONTEXT` (it would break the `node --test`
- * runs Tirion makes when the crew itself runs under a test).
+ * Tirion's requests 404), without node:test's `NODE_TEST_CONTEXT` (it would break the `node --test`
+ * runs Tirion makes when the crew itself runs under a test) and without the GitHub tokens (only the crew
+ * opens and merges pull requests).
  */
 export function tirionEnv(source = process.env) {
-  const dropped = new Set(["ANTHROPIC_BASE_URL", "NODE_TEST_CONTEXT"]);
+  const dropped = new Set(["ANTHROPIC_BASE_URL", "NODE_TEST_CONTEXT", "GITHUB_TOKEN", "GH_TOKEN"]);
   const env = {};
   for (const [key, value] of Object.entries(source)) {
     if (value === undefined || dropped.has(key.toUpperCase())) continue;

@@ -54,7 +54,8 @@ test("a clean flag goes from scan to merge, with each step recorded", async (con
 
   assert.deepEqual(fake.names(), [
     "grepFlag", "openWorkspace", "runTirion", "checkScope", "runTests", "commitAndPush",
-    "waitForBranchAnalysis", "waitForBranchChecks", "readBranchGate", "readBranchIssues", "readBranchGate", "mergeToMain", "closeWorkspace"
+    "findOrOpenPullRequest", "waitForPullRequestAnalysis", "waitForBranchChecks", "readPullRequestGate", "readPullRequestIssues",
+    "getPullRequest", "readPullRequestGate", "readPullRequestIssues", "mergePullRequest", "updateLocalMain", "closeWorkspace"
   ]);
   const call = (name) => fake.calls.find((entry) => entry.name === name).args;
   assert.equal(call("openWorkspace").dir, join(directory, "work"));
@@ -62,16 +63,28 @@ test("a clean flag goes from scan to merge, with each step recorded", async (con
   assert.match(call("runTirion").task, /SCOUT BRIEF: pricing\.mjs keeps the on branch/);
   assert.match(call("runTirion").task, /- sample-app\/src\/pricing\.mjs/);
   assert.match(call("runTirion").task, /No inline code: no `node -e`/);
-  assert.deepEqual(call("waitForBranchAnalysis"), { branch: "night-shift/rounding_v2", revision: "1".repeat(40), timeoutMs: SONAR_WAIT_MS });
+  assert.deepEqual(call("waitForPullRequestAnalysis"), { pullRequestNumber: 1, revision: "1".repeat(40), timeoutMs: SONAR_WAIT_MS });
+  const opened = call("findOrOpenPullRequest");
+  assert.equal(opened.head, "night-shift/rounding_v2");
+  assert.equal(opened.base, "main");
+  assert.equal(opened.title, "Retire feature flag rounding_v2");
+  for (const part of [/SCOUT BRIEF: pricing\.mjs keeps the on branch/, /- `sample-app\/src\/pricing\.mjs`/, /tirion: completed done/, /Tirion session: sess_1/, /Opened by the Night Shift crew/]) {
+    assert.match(opened.body, part);
+  }
+  const merge = call("mergePullRequest");
+  assert.deepEqual([merge.number, merge.sha, merge.method, merge.title], [1, "1".repeat(40), "squash", "Retire feature flag rounding_v2 (#1)"]);
+  assert.deepEqual(result.publish.pr, { number: 1, url: "https://github.com/afreenorbit/night-shift/pull/1" });
+  assert.equal(result.merge.prUrl, result.publish.pr.url);
+  assert.equal(fake.count("commentOnPullRequest"), 0);
   assert.deepEqual(call("waitForBranchChecks"), { branch: "night-shift/rounding_v2", sha: "1".repeat(40), timeoutMs: SONAR_WAIT_MS });
   assert.equal(result.publish.ci.status, "passed");
   assert.match(call("runTirion").task, /The whole repository's tests must pass, not only sample-app's: run `npm test` too\./);
-  assert.deepEqual(call("readBranchIssues").files, ["sample-app/src/pricing.mjs"]);
+  assert.deepEqual(call("readPullRequestIssues"), { pullRequestNumber: 1 });
   assert.match(model.requests[0].messages.at(-1).content, /sample-app\/src\/pricing\.mjs:3/);
 
   const lines = logs.map(({ role, message }) => `${role}: ${message}`);
   assert.ok(lines.includes("Tirion: removed `rounding_v2` in 1 file (round 1, sess_1)"), lines.join("\n"));
-  assert.ok(lines.includes("Merger: merged `rounding_v2` into main as fffffff"), lines.join("\n"));
+  assert.ok(lines.includes("Merger: merged `rounding_v2` into main as fffffff (PR #1: https://github.com/afreenorbit/night-shift/pull/1)"), lines.join("\n"));
   assert.ok(lines.some((line) => line.startsWith("SonarQube: waiting for the analysis of night-shift/rounding_v2")));
   assert.ok(lines.includes("Checks: scope ok, npm test passed (round 1)"), lines.join("\n"));
   assert.ok(lines.includes("Checks: GitHub Actions passed on night-shift/rounding_v2 at 1111111"), lines.join("\n"));
@@ -116,7 +129,7 @@ test("a change that fails its checks twice is never published or merged", async 
   assert.equal(result.publish.status, "skipped");
   assert.equal(result.merge.status, "held");
   assert.equal(fake.count("runTirion"), 2);
-  for (const name of ["commitAndPush", "waitForBranchAnalysis", "mergeToMain", "closeWorkspace"]) {
+  for (const name of ["commitAndPush", "findOrOpenPullRequest", "mergePullRequest", "commentOnPullRequest", "closeWorkspace"]) {
     assert.equal(fake.count(name), 0, name);
   }
 });
@@ -134,7 +147,10 @@ test("a failing branch gate gets two SonarQube fix rounds, then the flag is bloc
   assert.equal(result.publish.sha, "3".repeat(40));
   assert.match(result.publish.reason, /after 2 SonarQube fix rounds/);
   assert.equal(result.merge.status, "held");
-  assert.equal(fake.count("mergeToMain"), 0, "nothing reaches main on a failed gate");
+  assert.equal(fake.count("mergePullRequest"), 0, "nothing reaches main on a failed gate");
+  assert.equal(fake.count("closePullRequest"), 0, "a held pull request stays open");
+  assert.equal(fake.count("commentOnPullRequest"), 1, "the reason is posted once");
+  assert.match(fake.calls.find(({ name }) => name === "commentOnPullRequest").args.body, /pull request gate is failed/);
   assert.equal(fake.count("closeWorkspace"), 0);
   assert.equal(fake.count("runTirion"), 3);
   assert.equal(fake.count("commitAndPush"), 3);
@@ -153,7 +169,7 @@ test("a gate that passes after one fix round is merged", async (context) => {
   assert.equal(result.publish.fixRounds, 1);
   assert.equal(result.publish.sha, "2".repeat(40));
   assert.deepEqual(result.publish.tirionSessions, ["sess_2"]);
-  assert.equal(fake.count("mergeToMain"), 1);
+  assert.equal(fake.count("mergePullRequest"), 1);
 });
 
 test("no SonarQube analysis within 25 minutes blocks the flag", async (context) => {
@@ -164,8 +180,8 @@ test("no SonarQube analysis within 25 minutes blocks the flag", async (context) 
   assert.equal(result.outcome, "blocked");
   assert.equal(result.publish.status, "timed_out");
   assert.match(result.merge.reason, /within 25 minutes/);
-  assert.equal(fake.count("readBranchGate"), 0);
-  assert.equal(fake.count("mergeToMain"), 0);
+  assert.equal(fake.count("readPullRequestGate"), 0);
+  assert.equal(fake.count("mergePullRequest"), 0);
 });
 
 /**
@@ -176,7 +192,7 @@ function sonarBlockedByCi(pending = 1) {
   const seen = [];
   return {
     seen,
-    waitForBranchAnalysis: async ({ revision, signal }) => {
+    waitForPullRequestAnalysis: async ({ revision, signal }) => {
       seen.push(revision);
       if (seen.length > pending) return { status: "analysed", attempts: 1 };
       assert.ok(signal, "the SonarQube wait can be stopped");
@@ -189,7 +205,7 @@ function sonarBlockedByCi(pending = 1) {
 test("GitHub Actions failing first stops the SonarQube wait and gets a fix round with the failed steps and npm test output", async (context) => {
   const directory = await tempDir(context);
   const sonar = sonarBlockedByCi();
-  const fake = createFakeDeps({ ci: [failedChecks, passedChecks], overrides: { waitForBranchAnalysis: sonar.waitForBranchAnalysis } });
+  const fake = createFakeDeps({ ci: [failedChecks, passedChecks], overrides: { waitForPullRequestAnalysis: sonar.waitForPullRequestAnalysis } });
   const logs = [];
   const outcome = await runFlagWorkflow({
     directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps,
@@ -210,7 +226,7 @@ test("GitHub Actions failing first stops the SonarQube wait and gets a fix round
   assert.equal(second.gate, "passed");
   assert.deepEqual(sonar.seen, ["1".repeat(40), "2".repeat(40)]);
 
-  assert.equal(fake.count("readBranchGate"), 2, "no gate is read for the commit CI failed on (one read at merge time)");
+  assert.equal(fake.count("readPullRequestGate"), 2, "no gate is read for the commit CI failed on (one read at merge time)");
   assert.equal(fake.count("commitAndPush"), 2);
   assert.equal(fake.count("runTests"), 3, "the build checks, the npm test run for Tirion, and the fix round's checks");
   const fixTask = fake.calls.filter(({ name }) => name === "runTirion")[1].args.task;
@@ -221,7 +237,7 @@ test("GitHub Actions failing first stops the SonarQube wait and gets a fix round
 
   const lines = logs.map(({ role, message }) => `${role}: ${message}`);
   assert.ok(lines.includes("Checks: GitHub Actions failed `tests` (Run npm test) on night-shift/rounding_v2 at 1111111"), lines.join("\n"));
-  assert.ok(lines.includes("SonarQube: stopped waiting for the analysis of night-shift/rounding_v2 at 1111111: GitHub Actions failed"), lines.join("\n"));
+  assert.ok(lines.includes("SonarQube: stopped waiting for the analysis of night-shift/rounding_v2 at 1111111 in PR #1: GitHub Actions failed"), lines.join("\n"));
   assert.ok(lines.includes("Supervisor: GitHub Actions fix round 1 of 2: sending `tests` (Run npm test) and the npm test output to Tirion"), lines.join("\n"));
   assert.ok(lines.includes("Checks: GitHub Actions passed on night-shift/rounding_v2 at 2222222"), lines.join("\n"));
   assert.ok(!lines.some((line) => line.includes("no analysis of")), "a CI failure is not reported as a SonarQube timeout");
@@ -233,7 +249,7 @@ test("GitHub Actions failing first stops the SonarQube wait and gets a fix round
 test("GitHub Actions and SonarQube fix rounds count against the same two rounds", async (context) => {
   const directory = await tempDir(context);
   const sonar = sonarBlockedByCi(3);
-  const fake = createFakeDeps({ ci: [failedChecks], overrides: { waitForBranchAnalysis: sonar.waitForBranchAnalysis } });
+  const fake = createFakeDeps({ ci: [failedChecks], overrides: { waitForPullRequestAnalysis: sonar.waitForPullRequestAnalysis } });
   const result = (await runFlagWorkflow({ directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps })).output;
   assert.equal(result.outcome, "blocked");
   assert.equal(result.publish.status, "failed");
@@ -243,13 +259,13 @@ test("GitHub Actions and SonarQube fix rounds count against the same two rounds"
   assert.equal(result.merge.reason, result.publish.reason);
   assert.equal(fake.count("runTirion"), 3);
   assert.equal(fake.count("commitAndPush"), 3);
-  assert.equal(fake.count("readBranchGate"), 0);
-  assert.equal(fake.count("mergeToMain"), 0);
+  assert.equal(fake.count("readPullRequestGate"), 0);
+  assert.equal(fake.count("mergePullRequest"), 0);
 
   const mixedDir = await tempDir(context);
   const mixed = createFakeDeps({
     ci: [failedChecks, passedChecks], gates: [failedGate], issues: [[sampleIssue]],
-    overrides: { waitForBranchAnalysis: sonarBlockedByCi(1).waitForBranchAnalysis }
+    overrides: { waitForPullRequestAnalysis: sonarBlockedByCi(1).waitForPullRequestAnalysis }
   });
   const blocked = (await runFlagWorkflow({ directory: mixedDir, flag: "rounding_v2", keep: true, model: crewModel(), deps: mixed.deps })).output;
   assert.equal(blocked.outcome, "blocked");
@@ -265,7 +281,7 @@ test("a GitHub Actions failure only in the SonarQube scan is the gate's verdict,
   const fake = createFakeDeps({
     ci: [gateJob, passedChecks], gates: [failedGate, passedGate], issues: [[sampleIssue], []],
     overrides: {
-      waitForBranchAnalysis: async () => {
+      waitForPullRequestAnalysis: async () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
         return { status: "analysed", attempts: 1 };
       }
@@ -287,7 +303,62 @@ test("the merge step re-reads the gate and holds when it no longer passes", asyn
   assert.equal(outcome.output.outcome, "blocked");
   assert.equal(outcome.output.merge.status, "held");
   assert.equal(outcome.output.merge.gateRecheck, "failed");
-  assert.equal(fake.count("mergeToMain"), 0);
+  assert.equal(fake.count("mergePullRequest"), 0);
+  assert.equal(fake.count("commentOnPullRequest"), 1);
+});
+
+test("a passed gate is not merged unless GitHub Actions passed too", async (context) => {
+  const pending = { status: "timed_out", failedJobs: [], url: null };
+  const fake = createFakeDeps({ ci: [pending] });
+  const result = (await runFlagWorkflow({ directory: await tempDir(context), flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps })).output;
+  assert.equal(result.outcome, "blocked");
+  assert.match(result.merge.reason, /GitHub Actions did not pass on night-shift\/rounding_v2 at 1111111 \(timed_out\)/);
+  assert.equal(fake.count("mergePullRequest"), 0);
+  assert.equal(fake.count("commentOnPullRequest"), 1);
+});
+
+test("an analysis of an unnamed commit counts only once GitHub Actions finished its scan", async (context) => {
+  const analysis = { status: "analysed", attempts: 1, revisionVerified: false };
+  const unfinished = createFakeDeps({ analysis, ci: [{ status: "timed_out", failedJobs: [], url: null }] });
+  const held = (await runFlagWorkflow({ directory: await tempDir(context), flag: "rounding_v2", keep: true, model: crewModel(), deps: unfinished.deps })).output;
+  assert.equal(held.outcome, "blocked");
+  assert.match(held.merge.reason, /could not tell whether SonarQube had analysed 1111111/);
+  assert.equal(unfinished.count("readPullRequestGate"), 0);
+
+  const finished = createFakeDeps({ analysis });
+  const merged = (await runFlagWorkflow({ directory: await tempDir(context), flag: "rounding_v2", keep: true, model: crewModel(), deps: finished.deps })).output;
+  assert.equal(merged.outcome, "merged");
+});
+
+test("a refused merge holds the pull request, and a merge GitHub already did is not repeated", async (context) => {
+  const moved = Object.assign(new Error("GitHub returned HTTP 409"), { status: 409 });
+  const refused = createFakeDeps({ overrides: { mergePullRequest: async () => { throw moved; } } });
+  const held = (await runFlagWorkflow({ directory: await tempDir(context), flag: "rounding_v2", keep: true, model: crewModel(), deps: refused.deps })).output;
+  assert.equal(held.outcome, "blocked");
+  assert.equal(held.merge.refused, true);
+  assert.match(held.merge.reason, /HTTP 409 \(the branch moved since it was checked\)/);
+  assert.equal(refused.count("commentOnPullRequest"), 1);
+  assert.equal(refused.count("updateLocalMain"), 0);
+
+  const done = createFakeDeps({
+    overrides: {
+      getPullRequest: async () => ({ merged: true, headSha: "1".repeat(40), mergeCommitSha: "e".repeat(40) })
+    }
+  });
+  const result = (await runFlagWorkflow({ directory: await tempDir(context), flag: "rounding_v2", keep: true, model: crewModel(), deps: done.deps })).output;
+  assert.equal(result.outcome, "merged");
+  assert.equal(result.merge.sha, "e".repeat(40));
+  assert.equal(done.count("mergePullRequest"), 0);
+  assert.equal(done.count("updateLocalMain"), 1);
+});
+
+test("a pull request that cannot be opened fails the flag with the reason", async (context) => {
+  const fake = createFakeDeps({ overrides: { findOrOpenPullRequest: async () => { throw new Error("GitHub returned HTTP 422"); } } });
+  const result = (await runFlagWorkflow({ directory: await tempDir(context), flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps })).output;
+  assert.equal(result.outcome, "blocked");
+  assert.equal(result.publish.pr, null);
+  assert.match(result.merge.reason, /could not open the pull request for night-shift\/rounding_v2: GitHub returned HTTP 422/);
+  assert.equal(fake.count("waitForPullRequestAnalysis"), 0);
 });
 
 test("a model outage leaves a note instead of failing the flag", async (context) => {

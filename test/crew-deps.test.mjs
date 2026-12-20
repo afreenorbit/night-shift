@@ -63,9 +63,28 @@ test("reads approvals and flag mentions from origin/main, not from the local che
   assert.deepEqual(await deps.grepFlag({ flag: "fuzzy_search" }), []);
   for (const name of [
     "grepFlag", "readApprovals", "readMainGate", "openWorkspace", "checkScope", "runTests", "commitAndPush",
-    "waitForBranchAnalysis", "waitForBranchChecks", "readBranchGate", "readBranchIssues", "mergeToMain", "closeWorkspace", "runTirion", "cleanupPrompt",
-    "readMainIssues", "checkJanitorScope", "readBranchFileIssues", "sonarFixPrompt"
+    "findOrOpenPullRequest", "getPullRequest", "mergePullRequest", "closePullRequest", "commentOnPullRequest", "updateLocalMain",
+    "waitForPullRequestAnalysis", "waitForBranchChecks", "readPullRequestGate", "readPullRequestIssues", "closeWorkspace", "runTirion",
+    "cleanupPrompt", "readMainIssues", "checkJanitorScope", "sonarFixPrompt"
   ]) {
     assert.equal(typeof deps[name], "function", name);
   }
+  assert.equal(deps.mergeToMain, undefined, "nothing pushes to main");
+});
+
+test("GitHub calls carry the token, and only the pull request's own Actions runs are waited for", async () => {
+  const requests = [];
+  const githubFetch = async (url, options) => {
+    requests.push({ url, authorization: options.headers.Authorization });
+    return Response.json(url.includes("/actions/runs")
+      ? { workflow_runs: [{ head_sha: "abc", status: "completed", conclusion: "success" }] }
+      : []);
+  };
+  const deps = createCrewDeps({
+    root: ".", projectKey: "sample", tirionBin: "tirion", tirionModel: "m", githubRepository: "a/b", githubToken: "secret-token", githubFetch
+  });
+  assert.equal((await deps.waitForBranchChecks({ branch: "night-shift/x", sha: "abc", timeoutMs: 1000 })).status, "passed");
+  assert.match(requests[0].url, /\/repos\/a\/b\/actions\/runs\?branch=night-shift%2Fx&head_sha=abc&event=pull_request&/);
+  await deps.closePullRequest({ number: 3 });
+  assert.ok(requests.every(({ authorization }) => authorization === "Bearer secret-token"));
 });

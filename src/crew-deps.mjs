@@ -1,13 +1,10 @@
 import {
-  branchFor, checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests, updateLocalMain
+  branchFor, checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, openWorkspace, runTests, updateLocalMain
 } from "./git-workspace.mjs";
-import {
-  readBranchGate, readBranchIssues, readMainGate, readMainIssues, readOpenIssues, waitForBranchAnalysis,
-  waitForPullRequestAnalysis, readPullRequestGate, readPullRequestIssues
-} from "./sonar.mjs";
+import { readMainGate, readMainIssues, readPullRequestGate, readPullRequestIssues, waitForPullRequestAnalysis } from "./sonar.mjs";
 import { DEFAULT_GITHUB_REPOSITORY, parseRepository, waitForBranchChecks } from "./github-checks.mjs";
 import {
-  findOrOpenPullRequest, mergePullRequest, closePullRequest, commentOnPullRequest
+  closePullRequest, commentOnPullRequest, findOrOpenPullRequest, getPullRequest, mergePullRequest
 } from "./github-pulls.mjs";
 import { cleanupPrompt, runTirion, sonarFixPrompt } from "./tirion-worker.mjs";
 
@@ -41,13 +38,18 @@ export async function grepFlag({ repo, flag, remote = "origin", base = "main", r
 }
 
 /**
- * The real side effects of the crew: git in `root`, SonarQube Cloud for `projectKey`, GitHub Actions for
- * `githubRepository` (`owner/repo`; `githubToken` is optional and only ever sent to GitHub), and Tirion.
+ * The real side effects of the crew: git in `root`, SonarQube Cloud for `projectKey`, pull requests and GitHub
+ * Actions for `githubRepository` (`owner/repo`), and Tirion. `githubToken` is only ever sent to GitHub; the CLI
+ * requires it (opening and merging pull requests needs it). `githubFetch` replaces the network in the plug test.
  */
 export function createCrewDeps({
-  root, projectKey, tirionBin, tirionModel, githubRepository = DEFAULT_GITHUB_REPOSITORY, githubToken, run = defaultRun
+  root, projectKey, tirionBin, tirionModel, githubRepository = DEFAULT_GITHUB_REPOSITORY, githubToken, githubFetch,
+  run = defaultRun
 }) {
   const { owner, repo } = parseRepository(githubRepository);
+  const github = {
+    owner, repo, ...(githubToken ? { token: githubToken } : {}), ...(githubFetch ? { fetch: githubFetch } : {})
+  };
   return {
     grepFlag: ({ flag }) => grepFlag({ repo: root, flag, run }),
     readApprovals: () => readApprovals({ repo: root, run }),
@@ -56,35 +58,27 @@ export function createCrewDeps({
     checkScope: ({ dir, flag }) => checkScope({ dir, flag, run }),
     runTests: ({ dir }) => runTests({ dir, run }),
     commitAndPush: ({ dir, flag, message }) => commitAndPush({ dir, flag, message, run }),
-    waitForBranchAnalysis: ({ branch, revision, timeoutMs, signal }) => waitForBranchAnalysis({ projectKey, branch, revision, timeoutMs, signal }),
+    // Only the pull request's own run counts: it has the pull request scan. The push run's branch scan is
+    // refused by SonarQube Cloud's free plan.
     waitForBranchChecks: ({ branch, sha, timeoutMs, signal }) =>
-      waitForBranchChecks({ owner, repo, branch, sha, timeoutMs, signal, ...(githubToken ? { token: githubToken } : {}) }),
-    readBranchGate: ({ branch }) => readBranchGate({ projectKey, branch }),
-    readBranchIssues: ({ branch, files }) => readBranchIssues({ projectKey, branch, files }),
-    mergeToMain: ({ dir }) => mergeToMain({ dir, run }),
-    updateLocalMain: ({ dir }) => updateLocalMain({ dir, run }),
-    findOrOpenPullRequest: ({ head, base, title, body }) =>
-      findOrOpenPullRequest({ owner, repo, head, base, title, body, ...(githubToken ? { token: githubToken } : {}) }),
-    mergePullRequest: ({ number, sha, title, message }) =>
-      mergePullRequest({ owner, repo, number, sha, method: "squash", title, message, ...(githubToken ? { token: githubToken } : {}) }),
-    closePullRequest: ({ number }) =>
-      closePullRequest({ owner, repo, number, ...(githubToken ? { token: githubToken } : {}) }),
-    commentOnPullRequest: ({ number, body }) =>
-      commentOnPullRequest({ owner, repo, number, body, ...(githubToken ? { token: githubToken } : {}) }),
+      waitForBranchChecks({ ...github, branch, sha, event: "pull_request", timeoutMs, signal }),
+    updateLocalMain: () => updateLocalMain({ repo: root, run }),
+    findOrOpenPullRequest: ({ head, base, title, body }) => findOrOpenPullRequest({ ...github, head, base, title, body }),
+    getPullRequest: ({ number }) => getPullRequest({ ...github, number }),
+    mergePullRequest: ({ number, sha, method, title, message }) => mergePullRequest({ ...github, number, sha, method, title, message }),
+    closePullRequest: ({ number }) => closePullRequest({ ...github, number }),
+    commentOnPullRequest: ({ number, body }) => commentOnPullRequest({ ...github, number, body }),
     waitForPullRequestAnalysis: ({ pullRequestNumber, revision, timeoutMs, signal }) =>
       waitForPullRequestAnalysis({ projectKey, pullRequestNumber, revision, timeoutMs, signal }),
     readPullRequestGate: ({ pullRequestNumber }) =>
       readPullRequestGate({ projectKey, pullRequestNumber }),
-    readPullRequestIssues: ({ pullRequestNumber, files }) =>
-      readPullRequestIssues({ projectKey, pullRequestNumber, files }),
+    readPullRequestIssues: ({ pullRequestNumber }) => readPullRequestIssues({ projectKey, pullRequestNumber }),
     closeWorkspace: ({ dir }) => closeWorkspace({ repo: root, dir, run }),
     runTirion: ({ dir, task, storePath }) => runTirion({ dir, task, tirionBin, model: tirionModel, storePath }),
     cleanupPrompt,
-    // The SonarQube janitor: open issues on main, the scope of a one-file fix, and that file's issues on its branch.
+    // The SonarQube janitor: open issues on main and the scope of a one-file fix.
     readMainIssues: () => readMainIssues({ projectKey, paths: ["sample-app/src"] }),
     checkJanitorScope: ({ dir, file }) => checkJanitorScope({ dir, file, run }),
-    readBranchFileIssues: ({ branch, file }) => readOpenIssues({ projectKey, branch, files: [file] }),
-    readPullRequestFileIssues: ({ pullRequestNumber, file }) => readPullRequestIssues({ projectKey, pullRequestNumber, files: [file] }),
     sonarFixPrompt
   };
 }

@@ -18,6 +18,11 @@ export function sonarBranchUrl(projectKey, branch) {
   return `https://sonarcloud.io/summary/new_code?id=${encode(projectKey)}&branch=${encode(branch)}`;
 }
 
+/** The SonarQube Cloud summary of a pull request. */
+export function sonarPullRequestUrl(projectKey, number) {
+  return `https://sonarcloud.io/summary/new_code?id=${encodeURIComponent(String(projectKey))}&pullRequest=${encodeURIComponent(String(number))}`;
+}
+
 function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

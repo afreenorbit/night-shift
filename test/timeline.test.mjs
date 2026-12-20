@@ -27,7 +27,10 @@ function fixtureState() {
         state: "merged", keep: true, approvedAfterMinutes: 0, queuedAt: at(0), startedAt: at(1), finishedAt: at(23),
         result: {
           outcome: "merged", branch: "night-shift/rounding_v2",
-          publish: { status: "passed", branch: "night-shift/rounding_v2", gate: { status: "passed", url: dashboard } },
+          publish: {
+            status: "passed", branch: "night-shift/rounding_v2", gate: { status: "passed", url: dashboard },
+            pr: { number: 4, url: "https://github.com/afreenorbit/night-shift/pull/4" }
+          },
           merge: { status: "merged", sha }
         }
       },
@@ -163,6 +166,7 @@ test("npm run timeline writes a self-contained, escaped timeline.html", async (c
   assert.match(html, /<span class="restart-label" style="left:33\.333%">restart 1<\/span>/);
   assert.match(html, new RegExp(`<a href="https://github\\.com/afreenorbit/night-shift/commit/${sha}">commit 0123456</a>`));
   assert.equal(html.match(/>SonarQube<\/a>/g).length, 2, "each lane links to the SonarQube dashboard");
+  assert.match(html, /<a href="https:\/\/github\.com\/afreenorbit\/night-shift\/pull\/4">PR #4<\/a>/);
   assert.match(html, /<div class="check done" style="left:0\.000%"/);
 
   // Escaping: nothing from the logs becomes markup, and only http(s) links are linked.

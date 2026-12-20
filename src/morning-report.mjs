@@ -62,6 +62,17 @@ export function commitLink(result) {
   return sha ? `[${shortSha(sha)}](${COMMIT_URL}${sha})` : "—";
 }
 
+/** The flag's or job's pull request as `{ number, url }`, or null when none was opened. */
+export function prOf(entry) {
+  return entry?.result?.publish?.pr ?? entry?.pr ?? null;
+}
+
+/** `[#3](https://github.com/o/r/pull/3)`, or a dash without a pull request. */
+export function prLink(entry) {
+  const pr = prOf(entry);
+  return pr ? `[#${pr.number}](${pr.url})` : "—";
+}
+
 function kept(entry) {
   if (typeof entry.keep !== "boolean") return "—";
   return entry.keep ? "on" : "off";
@@ -112,12 +123,12 @@ function flagProblems(entry) {
     }
     if (ciFailed) continue;
     if (entryRound.analysis?.status && entryRound.analysis.status !== "analysed") {
-      lines.push(`${name}: SonarQube did not analyse ${sha} within 25 minutes, so the branch was never judged.`);
+      lines.push(`${name}: SonarQube did not analyse ${sha} within 25 minutes, so the pull request was never judged.`);
       continue;
     }
     if (entryRound.gate && (entryRound.gate !== "passed" || (entryRound.issues ?? 0) > 0)) {
       const conditions = (entryRound.failedConditions ?? []).map((condition) => condition.metric).join(", ");
-      lines.push(`${name}: SonarQube branch gate ${entryRound.gate} with ${plural(entryRound.issues ?? 0, "open issue")} at ${sha}${conditions ? ` (${conditions})` : ""}.`);
+      lines.push(`${name}: SonarQube pull request gate ${entryRound.gate} with ${plural(entryRound.issues ?? 0, "open issue")} at ${sha}${conditions ? ` (${conditions})` : ""}.`);
     }
     if (entryRound.fix) {
       const problems = roundProblems(entryRound.fix);
@@ -132,8 +143,15 @@ function flagProblems(entry) {
   if (result.merge?.status === "failed") {
     lines.push(`${name}: the merge into main failed: ${oneLine(result.merge.reason ?? "no reason recorded")}.`);
   }
-  if (result.merge?.status === "held" && result.merge.gateRecheck && result.merge.gateRecheck !== "passed") {
+  const gateChanged = result.merge?.gateRecheck && result.merge.gateRecheck !== "passed";
+  if (result.merge?.status === "held" && (gateChanged || result.merge.refused)) {
     lines.push(`${name}: ${oneLine(result.merge.reason)}.`);
+  }
+  if (result.merge?.commentError) {
+    lines.push(`${name}: the reason could not be posted on the pull request: ${oneLine(result.merge.commentError)}.`);
+  }
+  if (result.merge?.localMainError) {
+    lines.push(`${name}: merged, but the local main could not be updated: ${oneLine(result.merge.localMainError)}.`);
   }
   if (result.closeError) lines.push(`${name}: the worktree could not be removed: ${oneLine(result.closeError)}.`);
   return lines;
@@ -176,11 +194,11 @@ function issueCount(entry) {
 function janitorSections(out, jobs) {
   if (jobs.length === 0) return;
   out.push("", "## SonarQube janitor", "");
-  out.push("| Job | File | Outcome | Commit on main | SonarQube branch gate | Issues fixed | Tirion rounds |");
-  out.push("|---|---|---|---|---|---|---|");
+  out.push("| Job | File | Outcome | Pull request | Commit on main | SonarQube PR gate | Issues fixed | Tirion rounds |");
+  out.push("|---|---|---|---|---|---|---|---|");
   for (const entry of jobs) {
     const result = entry.result ?? {};
-    out.push(`| ${code(entry.name)} | ${code(entry.file)} | ${entry.state} | ${commitLink(result)} | ${cell(branchGate(result))} | ` +
+    out.push(`| ${code(entry.name)} | ${code(entry.file)} | ${entry.state} | ${prLink(entry)} | ${commitLink(result)} | ${cell(branchGate(result))} | ` +
       `${issueCount(entry)} | ${result.build?.rounds ?? "—"} |`);
   }
   out.push("", "## SonarQube issues fixed", "");
@@ -291,11 +309,11 @@ export function renderMorningReport(state, { shiftDir, discordApprovals } = {}) 
   if (worked.length === 0) {
     out.push("No flag retirement was due during this shift.");
   } else {
-    out.push("| Flag | Kept | Outcome | Commit on main | SonarQube branch gate | Tirion rounds | SonarQube fix rounds |");
-    out.push("|---|---|---|---|---|---|---|");
+    out.push("| Flag | Kept | Outcome | Pull request | Commit on main | SonarQube PR gate | Tirion rounds | SonarQube fix rounds |");
+    out.push("|---|---|---|---|---|---|---|---|");
     for (const entry of worked) {
       const result = entry.result ?? {};
-      out.push(`| ${code(entry.name)} | ${kept(entry)} | ${entry.state} | ${commitLink(result)} | ${cell(branchGate(result))} | ` +
+      out.push(`| ${code(entry.name)} | ${kept(entry)} | ${entry.state} | ${prLink(entry)} | ${commitLink(result)} | ${cell(branchGate(result))} | ` +
         `${result.build?.rounds ?? "—"} | ${result.publish?.fixRounds ?? "—"} |`);
     }
   }
@@ -319,7 +337,8 @@ export function renderMorningReport(state, { shiftDir, discordApprovals } = {}) 
   } else {
     for (const entry of stuck) {
       const branch = entry.result?.branch ?? entry.result?.publish?.branch ?? `night-shift/${entry.name}`;
-      out.push(`- ${code(entry.name)} (${entry.state}): ${needsHumanReason(entry)}. Branch: \`${branch}\`.`);
+      const pr = prOf(entry) ? ` Pull request: ${prLink(entry)}.` : "";
+      out.push(`- ${code(entry.name)} (${entry.state}): ${needsHumanReason(entry)}. Branch: \`${branch}\`.${pr}`);
     }
   }
 

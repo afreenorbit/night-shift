@@ -87,10 +87,11 @@ async function failedJobsOf(run, get) {
  * `{ status: "passed" | "failed" | "timed_out" | "cancelled", failedJobs: [{ job, step }], url, attempts }`.
  * A failed run is reported at once, with its failed jobs and steps, without waiting for the other runs.
  * Request errors and rate limits count as "not yet", so a short GitHub outage does not end the wait.
- * `signal` stops the wait early (status "cancelled").
+ * `signal` stops the wait early (status "cancelled"). `event` limits the runs to one trigger, such as
+ * "pull_request".
  */
 export async function waitForBranchChecks({
-  owner, repo, branch, sha, timeoutMs = 25 * 60_000, intervalMs = 30_000, token,
+  owner, repo, branch, sha, event, timeoutMs = 25 * 60_000, intervalMs = 30_000, token,
   fetch: request = fetch, sleep = abortableSleep, now = Date.now, signal
 }) {
   if (!namePattern.test(String(owner ?? "")) || !namePattern.test(String(repo ?? ""))) {
@@ -100,7 +101,7 @@ export async function waitForBranchChecks({
   if (typeof sha !== "string" || !sha) throw new TypeError("waitForBranchChecks needs a commit sha");
   const deadline = now() + timeoutMs;
   const base = `${githubApi}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-  const runsUrl = `${base}/actions/runs?${new URLSearchParams({ branch, head_sha: sha, per_page: "100" })}`;
+  const runsUrl = `${base}/actions/runs?${new URLSearchParams({ branch, head_sha: sha, ...(event ? { event } : {}), per_page: "100" })}`;
   const actionsUrl = `https://github.com/${owner}/${repo}/actions?${new URLSearchParams({ query: `branch:${branch}` })}`;
   const get = (url) => getJson({ request, url, token, sleep, now, deadline, signal });
   const getJobs = (_jobsUrl, id) => get(`${base}/actions/runs/${encodeURIComponent(String(id))}/jobs?per_page=100`);

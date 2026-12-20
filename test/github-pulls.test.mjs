@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findOrOpenPullRequest, mergePullRequest, closePullRequest, commentOnPullRequest } from "../src/github-pulls.mjs";
+import {
+  closePullRequest, commentOnPullRequest, findOrOpenPullRequest, getPullRequest, mergePullRequest
+} from "../src/github-pulls.mjs";
 
 test("findOrOpenPullRequest finds existing open PR or opens a new one", async () => {
   let requestMethod;
@@ -42,11 +44,58 @@ test("closePullRequest and commentOnPullRequest work", async () => {
   const fetch = async (url, options) => {
     if (options.method === "PATCH") patched = true;
     if (options.method === "POST") commented = true;
-    return Response.json({ id: 1 });
+    return Response.json(options.method ? { id: 1 } : []);
   };
   await closePullRequest({ owner: "a", repo: "b", number: 1, fetch });
   assert.ok(patched);
 
   await commentOnPullRequest({ owner: "a", repo: "b", number: 1, body: "hold reason", fetch });
   assert.ok(commented);
+});
+
+test("the same comment is posted only once", async () => {
+  let posts = 0;
+  const fetch = async (url, options) => {
+    if (options.method === "POST") posts += 1;
+    return Response.json(options.method ? { id: 2 } : [{ id: 9, body: "hold reason" }]);
+  };
+  assert.deepEqual(await commentOnPullRequest({ owner: "a", repo: "b", number: 1, body: "hold reason", fetch }), { commented: false, id: 9 });
+  assert.equal(posts, 0);
+});
+
+test("reuses only an open pull request into the same base, and reads a pull request's state", async () => {
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    return Response.json(url.includes("?") ? [] : { number: 5, state: "closed", merged: true, head: { sha: "abc" }, merge_commit_sha: "def" });
+  };
+  assert.deepEqual(await getPullRequest({ owner: "a", repo: "b", number: 5, fetch }),
+    { number: 5, state: "closed", merged: true, headSha: "abc", mergeCommitSha: "def" });
+  await findOrOpenPullRequest({
+    owner: "a", repo: "b", head: "night-shift/x", title: "T", body: "B",
+    fetch: async (url, options) => (options.method
+      ? Response.json({ number: 6, html_url: "u", head: { sha: "abc" }, title: "T" })
+      : fetch(url))
+  });
+  assert.equal(urls.at(-1), "https://api.github.com/repos/a/b/pulls?head=a%3Anight-shift%2Fx&base=main&state=open");
+});
+
+test("rate limits wait as GitHub asks and are retried; other errors never carry the token", async () => {
+  const sleeps = [];
+  const responses = [
+    new Response(null, { status: 429, headers: { "retry-after": "120" } }),
+    new Response(null, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "90" } }),
+    Response.json({ merged: true, sha: "m" })
+  ];
+  const merged = await mergePullRequest({
+    owner: "a", repo: "b", number: 1, sha: "abc", token: "secret-token",
+    fetch: async () => responses.shift(), sleep: async (ms) => { sleeps.push(ms); }, now: () => 0
+  });
+  assert.equal(merged.sha, "m");
+  assert.deepEqual(sleeps, [120_000, 90_000]);
+
+  await assert.rejects(
+    mergePullRequest({ owner: "a", repo: "b", number: 1, sha: "abc", token: "secret-token", fetch: async () => new Response(null, { status: 409 }) }),
+    (error) => error.status === 409 && !error.message.includes("secret-token")
+  );
 });

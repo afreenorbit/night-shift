@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { agentStep, defineWorkflow, inputStep, outputStep, tool, ToolRegistry, toolStep } from "@future-agi/omega-core";
 import {
-  awaitBranchGate, buildRounds, ciBroke, ciFailureLine, ciFailures, closeMergedWorkspace, commonStepSummary, CREW_STEPS,
+  awaitPullRequestGate, buildRounds, ciBroke, ciFailureLine, ciFailures, closeMergedWorkspace, commonStepSummary, CREW_STEPS,
   crewAgents, crewSay, describeFailedJobs, json, localChecks, mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural,
-  pushBranch, runCrewWorkflow, savedOutcome, shortSha, stepLogger, tirionRound
+  prNote, pullRequestBody, pushBranch, runCrewWorkflow, savedOutcome, shortSha, stepLogger, tirionRound
 } from "./crew-kit.mjs";
 import { compareCodeUnits } from "./compare.mjs";
 import { branchFor } from "./git-workspace.mjs";
@@ -22,8 +22,8 @@ const scoutInstructions = [
 ].join(" ");
 
 const gatekeeperInstructions = [
-  "You are the Gatekeeper. You get the GitHub Actions result and the SonarQube Cloud quality gate for a branch that fixes SonarQube issues in one file,",
-  "and which of the targeted issues are gone on that branch. In at most two sentences, say whether the change may be merged",
+  "You are the Gatekeeper. You get the GitHub Actions result and the SonarQube Cloud quality gate for a pull request that fixes SonarQube issues in one file,",
+  "and which of the targeted issues are gone on that pull request. In at most two sentences, say whether the change may be merged",
   "into main and, if not, what is wrong. Use only the facts given. You do not merge anything: the merge step checks the gate itself."
 ].join(" ");
 
@@ -79,12 +79,15 @@ export function janitorStepSummary(step, content, job, file) {
         : `SonarQube janitor could not produce a clean change for ${where} in ${plural(content?.rounds ?? 0, "round")}: ${oneLine(content?.problems?.join("; "))}`;
     case "publish":
       if (content?.status === "skipped") return `nothing published for \`${job}\`: ${content.reason}`;
-      if (content?.status === "timed_out") return `no analysis of ${content.branch} at ${shortSha(content.sha)} within 25 minutes`;
-      if (content?.status === "failed" && ciBroke(content.ci)) {
-        return `${ciFailureLine(content.ci, content.branch, content.sha)} (${plural(content.fixRounds ?? 0, "fix round")})`;
+      if (content?.status === "timed_out") {
+        return `no analysis of ${content.branch} at ${shortSha(content.sha)} within 25 minutes${prNote(content.pr?.number, content.pr?.url)}`;
       }
-      return `branch gate ${content?.gate?.status ?? "unknown"}, ${content?.fixedIssues?.length ?? 0} of ` +
-        `${plural((content?.fixedIssues?.length ?? 0) + (content?.remainingIssues?.length ?? 0), "targeted issue")} gone on ${content?.branch} at ${shortSha(content?.sha)}`;
+      if (content?.status === "failed" && ciBroke(content.ci)) {
+        return `${ciFailureLine(content.ci, content.branch, content.sha)} (${plural(content.fixRounds ?? 0, "fix round")})${prNote(content.pr?.number, content.pr?.url)}`;
+      }
+      return `pull request gate ${content?.gate?.status ?? "unknown"}, ${content?.fixedIssues?.length ?? 0} of ` +
+        `${plural((content?.fixedIssues?.length ?? 0) + (content?.remainingIssues?.length ?? 0), "targeted issue")} gone on ${content?.branch} at ${shortSha(content?.sha)}` +
+        prNote(content?.pr?.number, content?.pr?.url);
     default:
       return commonStepSummary(step, content, `\`${job}\``);
   }
@@ -93,8 +96,9 @@ export function janitorStepSummary(step, content, job, file) {
 /**
  * One Omega workflow for one SonarQube janitor job: fix the given open `issues` of one sample-app/src `file`
  * without changing behaviour. Scout brief, Tirion build loop with local checks (only that file and
- * sample-app/test may change; tests pass), push, SonarQube branch gate plus a re-read of the file's issues
- * (passed only when the gate passed and every targeted issue is gone), Gatekeeper, merge (only when passed),
+ * sample-app/test may change; tests pass), push, pull request with GitHub Actions, its SonarQube gate and
+ * issues (passed only when both passed, no issue is on the pull request and every targeted issue is gone),
+ * Gatekeeper, merge (only when passed),
  * Reviewer. Checkpointed in `directory` and resumable like the flag workflow. The worktree lives in
  * `workDir`; with `fresh`, one a failed earlier attempt left there is removed first.
  */
@@ -157,20 +161,23 @@ export async function runJanitorWorkflow({
     let fixRounds = 0;
     let ci = null;
     const tirionSessions = [];
+    let pr = null;
+    const title = `SonarQube janitor: fix ${plural(targeted.length, "issue")} in ${file}`;
     const finish = (status, extra = {}) => json({
-      status, branch, sha, gate, issues: remainingIssues, fixedIssues, remainingIssues, otherIssues, ci, fixRounds,
+      status, branch, sha, pr, title, sessions: [...(built?.tirionSessions ?? []), ...tirionSessions],
+      gate, issues: remainingIssues, fixedIssues, remainingIssues, otherIssues, ci, fixRounds,
       history, tirionSessions, durationMs: Date.now() - started, ...extra
     });
     if (built?.status !== "ready") return finish("skipped", { reason: "the change never passed the local checks" });
 
-    sha = await pushBranch({
-      deps, say, dir, name: job, branch, message: `SonarQube janitor: fix ${plural(targeted.length, "issue")} in ${file}`
-    });
+    sha = await pushBranch({ deps, say, dir, name: job, branch, message: title });
     let verdict;
     let entry;
     // The janitor has no SonarQube fix rounds, but a GitHub Actions failure gets up to two, like a flag's.
     for (;;) {
-      verdict = await awaitBranchGate({ deps, say, branch, sha });
+      verdict = await awaitPullRequestGate({ deps, say, branch, sha, title, body: pullRequestBody({ brief, build: built }) });
+      pr = verdict.pr ?? pr;
+      if (!verdict.pr) return finish("failed", { reason: verdict.error });
       entry = { round: fixRounds, sha, analysis: verdict.analysis, gate: null, issues: null };
       history.push(entry);
       ci = verdict.ci ?? null;
@@ -193,30 +200,36 @@ export async function runJanitorWorkflow({
       if (!checks.ok) return finish("failed", { reason: `local checks failed after ${label}: ${checks.problems.join("; ")}` });
       sha = await pushBranch({ deps, say, dir, name: job, branch, message: `SonarQube janitor: fix GitHub Actions failures in ${file} (round ${fixRounds})` });
     }
-    if (!verdict.gate) return finish("timed_out", { reason: "SonarQube did not analyse the branch within 25 minutes" });
+    if (!verdict.gate) return finish("timed_out", { reason: verdict.error ?? "SonarQube did not analyse the pull request within 25 minutes" });
     gate = verdict.gate;
     entry.gate = gate.status;
     entry.failedConditions = gate.failedConditions ?? [];
-    let branchIssues;
+    let prIssues;
     try {
-      branchIssues = await deps.readBranchFileIssues({ branch, file });
+      prIssues = await deps.readPullRequestIssues({ pullRequestNumber: pr.number });
     } catch (error) {
-      const reason = `could not read the SonarQube issues of ${file} on ${branch}: ${error?.message ?? error}`;
+      const reason = `could not read the SonarQube issues of pull request #${pr.number}: ${error?.message ?? error}`;
       await say("SonarQube", reason, { error: true });
       return finish("failed", { reason });
     }
-    ({ fixed: fixedIssues, remaining: remainingIssues, other: otherIssues } = matchTargetedIssues(targeted, branchIssues));
+    ({ fixed: fixedIssues, remaining: remainingIssues, other: otherIssues } =
+      matchTargetedIssues(targeted, prIssues.filter((issue) => issue.file === file)));
+    otherIssues = [...otherIssues, ...prIssues.filter((issue) => issue.file !== file)];
     entry.issues = remainingIssues.length;
-    await say("SonarQube", `SonarQube janitor: branch gate ${gate.status}; ${fixedIssues.length} of ` +
+    await say("SonarQube", `SonarQube janitor: PR #${pr.number} gate ${gate.status}; ${fixedIssues.length} of ` +
       `${plural(targeted.length, "targeted issue")} gone from ${file} on ${branch} (${shortSha(sha)})`, {
-      gate: gate.status, fixed: fixedIssues.length, remaining: remainingIssues.length
+      gate: gate.status, fixed: fixedIssues.length, remaining: remainingIssues.length, prNumber: pr.number, prUrl: pr.url
     });
-    if (gate.status === "passed" && remainingIssues.length === 0) return finish("passed");
+    if (gate.status === "passed" && remainingIssues.length === 0 && otherIssues.length === 0) {
+      if (ci?.status === "passed") return finish("passed");
+      return finish("failed", { reason: `GitHub Actions did not pass on ${branch} at ${shortSha(sha)} (${ci?.status ?? "no result"})` });
+    }
     if (gate.status === "pending") {
       return finish("failed", { reason: `SonarQube analysed ${shortSha(sha)} but gave no gate verdict` });
     }
     const reasons = [];
-    if (gate.status !== "passed") reasons.push(`the branch gate is ${gate.status}`);
+    if (gate.status !== "passed") reasons.push(`the pull request gate is ${gate.status}`);
+    if (otherIssues.length > 0) reasons.push(`the pull request has ${plural(otherIssues.length, "other open SonarQube issue")}`);
     if (remainingIssues.length > 0) {
       reasons.push(`${remainingIssues.length} of the ${plural(targeted.length, "targeted issue")} ${remainingIssues.length === 1 ? "is" : "are"} still open on ${branch}`);
     }
@@ -247,8 +260,8 @@ export async function runJanitorWorkflow({
   register("scan_issues", "List the open SonarQube issues this job fixes", () => scan());
   register("open_workspace", "Open the janitor job's git worktree", () => openWorkspaceStep(deps, { dir: workDir, name: job, fresh }));
   register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
-  register("publish_branch", "Push the branch, read its SonarQube gate and the file's issues", (args) => publish(args));
-  register("merge_to_main", "Merge into main only on a passed SonarQube gate", (args) => mergeStep(deps, args));
+  register("publish_branch", "Push the branch, open its pull request and read its checks, SonarQube gate and issues", (args) => publish(args));
+  register("merge_to_main", "Merge the pull request only when GitHub Actions and its SonarQube gate passed", (args) => mergeStep(deps, args));
   register("assemble_result", "Collect the job's recorded results", (args) => result(args));
 
   const { agent, fallback } = crewAgents(model, agentRetry);
@@ -276,17 +289,20 @@ export async function runJanitorWorkflow({
         input: "SonarQube janitor job `{{input.job}}` for `{{input.file}}` on branch {{nodes.publish.content.branch}}.\n" +
           "Publishing: {{nodes.publish.content.status}} {{nodes.publish.content.reason}}\n" +
           "GitHub Actions: {{nodes.publish.content.ci}}\n" +
-          "SonarQube branch gate: {{nodes.publish.content.gate}}\n" +
-          "Targeted issues gone on the branch: {{nodes.publish.content.fixedIssues}}\n" +
-          "Targeted issues still open on the branch: {{nodes.publish.content.remainingIssues}}",
+          "Pull request: {{nodes.publish.content.pr}}\n" +
+          "SonarQube pull request gate: {{nodes.publish.content.gate}}\n" +
+          "Targeted issues gone on the pull request: {{nodes.publish.content.fixedIssues}}\n" +
+          "Targeted issues still open on the pull request: {{nodes.publish.content.remainingIssues}}\n" +
+          "Other issues on the pull request: {{nodes.publish.content.otherIssues}}",
         ...fallback("(The Gatekeeper could not comment: the model did not answer.)")
       }),
-      toolStep("merge", "merge_to_main", { arguments: { publish: "{{nodes.publish.content}}", dir } }),
+      toolStep("merge", "merge_to_main", { arguments: { publish: "{{nodes.publish.content}}" } }),
       agentStep("reviewer", reviewer, {
         input: "SonarQube janitor job `{{input.job}}` for `{{input.file}}` ({{input.issueCount}} open issues on main).\n" +
           "Build: {{nodes.build.content.status}} after {{nodes.build.content.rounds}} Tirion round(s); problems: {{nodes.build.content.problems}}\n" +
           "SonarQube: {{nodes.publish.content.status}}, gate {{nodes.publish.content.gate}}; {{nodes.publish.content.reason}}\n" +
-          "Gone on the branch: {{nodes.publish.content.fixedIssues}}\n" +
+          "Gone on the pull request: {{nodes.publish.content.fixedIssues}}\n" +
+          "Pull request: {{nodes.publish.content.pr}}\n" +
           "Merge: {{nodes.merge.content.status}} {{nodes.merge.content.sha}} {{nodes.merge.content.reason}}",
         ...fallback("(The Reviewer could not write notes: the model did not answer.)")
       }),

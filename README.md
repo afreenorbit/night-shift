@@ -1,6 +1,6 @@
 # Night Shift: feature-flag cleanup overnight
 
-Product owners approve feature-flag retirements during the day, and every approval leaves dead code behind: the `if (isEnabled(...))` checks, the branch nobody takes any more, the tests for it. Nobody wants to spend a sprint on that. Night Shift does it overnight. While the team sleeps, it removes retired flags from the `sample-app/` storefront, has Tirion write each change, and lets SonarQube decide whether the change reaches `main`. At 07:00 the team reads a short report: what merged, what got stuck and why.
+Product owners approve feature-flag retirements during the day, and every approval leaves dead code behind: the `if (isEnabled(...))` checks, the branch nobody takes any more, the tests for it. Nobody wants to spend a sprint on that. Night Shift does it overnight. While the team sleeps, it removes retired flags from the `sample-app/` storefront, has Tirion write each change, opens a pull request for it, and lets SonarQube decide whether that pull request is merged into `main`. At 07:00 the team reads a short report: what merged, what got stuck and why.
 
 ## The crew
 
@@ -11,24 +11,29 @@ Each approved flag runs through one checkpointed [Omega](https://www.npmjs.com/p
 | Supervisor | maintenance workflow (tool step) + shift loop | Every interval, reads `sample-app/flags/approvals.json` from `origin/main` and the SonarQube gate on `main`, queues newly approved flags, skips flags with overrides, unapproved flags and `guildgate_` control flags, and keeps `shift.json` and the logs. |
 | Scout | tool step `scan` + agent step `scout` | `git grep`s the flag in `sample-app/src` and `sample-app/test` and writes the brief for Tirion: which branch to keep. |
 | Tirion (Builder) | tool step `build`, worker via `SubagentSupervisor` + `CommandSubagentRunner` + `FileSubagentSessionStore` | Runs `tirion --prompt <brief> --mode build --access workspace` in a disposable git worktree on `night-shift/<flag>`. A session cut off by a restart is started again. |
-| Checks | inside `build` | The diff may only touch `sample-app/`, the flag name must be gone, and `node --test sample-app/test/*.test.mjs` must pass. On a failure Tirion gets one retry with the output. |
-| SonarQube + Gatekeeper | tool step `publish` + agent step `gatekeeper` | Commits, pushes the branch, waits up to 25 minutes for the SonarQube Cloud analysis, then reads the branch gate and the open issues in the changed files. A failing gate goes back to Tirion with the issues, up to two fix rounds. |
-| Merger | tool step `merge` | Only on a passed gate (re-read at merge time): rebases on `origin/main`, runs the tests again and pushes to `main` without force. Nothing else writes to `main`. |
+| Checks | inside `build` | The diff may only touch `sample-app/`, the flag name must be gone, and `npm test` must pass. On a failure Tirion gets one retry with the output. |
+| SonarQube + Gatekeeper | tool step `publish` + agent step `gatekeeper` | Commits, pushes the branch, opens (or reuses) its pull request, waits for GitHub Actions and up to 25 minutes for the SonarQube Cloud analysis of the pushed commit, then reads the pull request's gate and issues. A failing run or gate goes back to Tirion, up to two fix rounds pushed to the same branch. |
+| Merger | tool step `merge` | Only when GitHub Actions passed and the pull request gate passed (re-read at merge time): squash-merges the pull request through GitHub's API with the head sha, then fast-forwards the local `main`. A held pull request stays open and gets the reason as a comment. The crew never pushes to `main`. |
 | Reviewer | agent step `reviewer` | Writes the flag's notes for the morning report from the recorded results only. |
 
 ## Nothing reaches main without SonarQube
 
-1. Tirion's change is committed on `night-shift/<flag>` and pushed.
-2. `.github/workflows/quality.yml` runs the tests and the SonarQube scan on that branch (`-Dsonar.qualitygate.wait=true`).
-3. The crew reads the branch gate (`api/qualitygates/project_status?branch=`) and the open issues (`api/issues/search?branch=&resolved=false`).
-4. A failing gate or open issues go back to Tirion; it fixes them, the local checks run again and the branch is pushed again (up to two rounds, then the flag is blocked for a human).
-5. Only a passed gate with no open issues, still passing when re-read, is rebased, re-tested and fast-forwarded onto `main`.
+SonarQube Cloud's free plan analyses only `main` and pull requests, never other branches, so the crew works through pull requests.
+
+1. Tirion's change is committed on `night-shift/<flag>`, pushed, and opened as a pull request into `main` ("Retire feature flag <flag>"), or added to the one already open for that branch.
+2. `.github/workflows/quality.yml` runs the tests and the SonarQube pull request scan (`-Dsonar.qualitygate.wait=true`). The crew waits for that `pull_request` run of the pushed commit, not for the branch's push run.
+3. The crew waits until SonarQube has analysed that commit (`api/project_pull_requests/list`; if the API does not name the commit, until the GitHub Actions scan of it has finished), then reads the gate (`api/qualitygates/project_status?pullRequest=`) and the issues (`api/issues/search?pullRequest=&resolved=false`).
+4. A failed run, a failing gate or open issues go back to Tirion; it fixes them, the local checks run again and the branch is pushed again (up to two rounds, then the flag is blocked for a human).
+5. Only when GitHub Actions passed and the gate passed with no open issues, both still true when re-read, is the pull request squash-merged, passing the head sha so GitHub refuses if the branch moved.
+6. Otherwise the pull request stays open with a comment saying why.
+
+The merge does not re-run the tests on top of a `main` that moved after the branch was started; the check of the `main` gate afterwards still applies.
 
 A failing gate on `main` itself stops new flags from starting until it passes.
 
 ### SonarQube janitor
 
-When a check finds no flag due, queued or running, the supervisor reads the open SonarQube issues on `main` under `sample-app/src` and queues one janitor job per file (`sonar-<file stem>` on `night-shift/sonar-<file stem>`, `src/janitor-plan.mjs`). Each job runs the same gated crew (`src/janitor-workflow.mjs`): Tirion fixes exactly those issues without changing behaviour, the change may only touch that file and `sample-app/test`, and it merges only when the branch gate passed and the targeted issues are gone on the branch. A file is not redone once merged or blocked, and is left alone after two failed attempts. The issues on `main` were planted on purpose; see [docs/seeded-sonar-issues.md](docs/seeded-sonar-issues.md).
+When a check finds no flag due, queued or running, the supervisor reads the open SonarQube issues on `main` under `sample-app/src` and queues one janitor job per file (`sonar-<file stem>` on `night-shift/sonar-<file stem>`, `src/janitor-plan.mjs`). Each job runs the same gated crew (`src/janitor-workflow.mjs`): Tirion fixes exactly those issues without changing behaviour, the change may only touch that file and `sample-app/test`, and it merges only when GitHub Actions and the pull request gate passed, the pull request has no open issue and the targeted issues are not among them. A pull request analysis reports issues on new code only, so an issue on an untouched line is confirmed gone only by the next analysis of `main`. A file is not redone once merged or blocked, and is left alone after two failed attempts. The issues on `main` were planted on purpose; see [docs/seeded-sonar-issues.md](docs/seeded-sonar-issues.md).
 
 ## Running it
 
@@ -38,6 +43,8 @@ Needs Node.js 22.18 or later and [Tirion](https://www.tirioncode.com/reference/g
 - `OMEGA_MODEL`: the Omega model (default `anthropic:claude-haiku-5-5`).
 - `TIRION_BIN`, `TIRION_MODEL`: the Tirion executable (default `tirion`) and model (default `claude-opus-5-5`).
 - `SONAR_PROJECT_KEY`: the SonarQube Cloud project that gates `main` (required).
+- `GITHUB_TOKEN=` (required): a fine-grained GitHub token for **this repository only**, with **Contents** and **Pull requests** read and write. The crew needs it to open, comment on and merge pull requests (for a private repository it also needs Actions read). The shift refuses to start without it. It is never printed or logged, and Tirion and the local tests do not get it. Pushing the branches uses your normal git credentials.
+- `GITHUB_REPOSITORY` (optional): `owner/repo`, default `afreenorbit/night-shift`.
 - `DISCORD_WEBHOOK_URL` (optional): a `https://discord.com/api/webhooks/...` URL. The supervisor then posts short live updates to Discord (shift started, resumed after a restart, flag merged with its commit link, flag blocked or failed with the reason, `main` gate failing, shift finished) and the morning report at the end, with tables turned into bullet lists. Leave it empty to run without Discord. A failed post is logged and never stops the shift, and the URL is never logged. With a webhook, updates are colour-coded cards (green merged, amber blocked or held, red failed or restart, blue shift news and the morning report) with commit and SonarQube branch links.
 - `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID`, `DISCORD_APPROVER_IDS` (optional, all three or none; approver ids comma separated): the supervisor posts "Retire `<flag>`?" cards for flags that agree across environments with no overrides but are not approved yet (at most 2 per check, once per flag per shift). A ✅ from a listed approver makes the flag due at once; it then goes through the normal workflow and SonarQube gate, and the bot replies when it merges or is blocked. State lives in `runs/<shift>/discord-approvals.json`; the token is never logged.
 
@@ -49,7 +56,7 @@ npm test                                   # crew tests and the sample-app tests
 npm run shift -- --shift night-01 --hours 6 [--interval-minutes 10]
 ```
 
-CI needs the `SONAR_TOKEN` secret and the `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` variables. The scan runs on pushes to `main` and `night-shift/**` and on manual runs, never on pull requests.
+CI needs the `SONAR_TOKEN` secret and the `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` variables. The scan runs on pushes to `main` and `night-shift/**`, on manual runs, and on pull requests from this repository's `night-shift/**` branches.
 
 ## Pull the plug
 
@@ -62,7 +69,7 @@ Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A lock left by a
 ## Where to look
 
 - `runs/<shift>/shift-log.md`: one `HH:MM role message` line per event (`shift-log.jsonl` has the same events for machines).
-- `runs/<shift>/morning-report.md`: the headline, a table per flag (outcome, commit on `main`, branch gate, Tirion rounds), "What went wrong", "Needs a human", hours on shift and checks run. It is rewritten after every flag.
+- `runs/<shift>/morning-report.md`: the headline, a table per flag (outcome, pull request, commit on `main`, pull request gate, Tirion rounds), "What went wrong", "Needs a human", hours on shift and checks run. It is rewritten after every flag.
 - `runs/<shift>/shift.json` and `runs/<shift>/flags/<flag>/events.jsonl`: state and per-flag step events. Worktrees, checkpoints and session stores are git-ignored.
 - SonarQube: <https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main>
 

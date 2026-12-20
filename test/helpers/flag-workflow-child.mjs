@@ -14,8 +14,8 @@ const [directory, mode, kind = "flag"] = process.argv.slice(2);
 const fake = createFakeDeps({
   onCall: (name) => appendFileSync(join(directory, "calls.txt"), `${name}\n`),
   overrides: mode === "pause"
-    ? { waitForBranchAnalysis: async () => {
-      appendFileSync(join(directory, "calls.txt"), "waitForBranchAnalysis\n");
+    ? { waitForPullRequestAnalysis: async () => {
+      appendFileSync(join(directory, "calls.txt"), "waitForPullRequestAnalysis\n");
       await new Promise(() => setInterval(() => {}, 1000));
     } }
     : {}

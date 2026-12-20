@@ -99,6 +99,10 @@ test("the child env copies the host env without ANTHROPIC_BASE_URL", () => {
   assert.deepEqual(env, { PATH: "/bin", ANTHROPIC_API_KEY: "k" });
 });
 
+test("Tirion never gets the crew's GitHub token", () => {
+  assert.deepEqual(tirionEnv({ PATH: "/bin", GITHUB_TOKEN: "t", gh_token: "t" }), { PATH: "/bin" });
+});
+
 test("parses the session id and the last summary line", () => {
   const parsed = parseTirionOutput("noise\r\ntirion: session sess_ab-12\r\ntirion: incomplete x\r\nmore\r\ntirion: completed all done\r\n");
   assert.deepEqual(parsed, { sessionId: "sess_ab-12", summary: "tirion: completed all done" });
