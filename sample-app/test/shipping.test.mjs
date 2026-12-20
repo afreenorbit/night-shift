@@ -48,10 +48,3 @@ test("legacy behaviour (flag gift_wrap_option): no gift wrap delay", () => {
   assert.equal(Object.hasOwn(quote, "giftWrap"), false);
   assert.equal(quote.options.length, 2);
 });
-
-test("legacy behaviour (flag old_checkout_flow): no express option", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), old_checkout_flow: false });
-  assert.deepEqual(shippingQuote(cartOf(29.99), london, legacy).options, [
-    { id: "standard", price: 4.99, days: 3 }
-  ]);
-});

@@ -28,11 +28,9 @@ export function shippingQuote(cart, address, isEnabled) {
   }
 
   const options = [
-    { id: "standard", price: fromCents(standardCents), days: rate.standardDays }
+    { id: "standard", price: fromCents(standardCents), days: rate.standardDays },
+    { id: "express", price: fromCents(rate.expressCents), days: rate.expressDays }
   ];
-  if (isEnabled("old_checkout_flow")) {
-    options.push({ id: "express", price: fromCents(rate.expressCents), days: rate.expressDays });
-  }
 
   const quote = { country, options };
   if (isEnabled("gift_wrap_option")) {
