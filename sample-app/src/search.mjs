@@ -1,23 +1,16 @@
 // Product search for the storefront search box.
-export function searchProducts(products, query, isEnabled) {
+export function searchProducts(products, query) {
   if (!Array.isArray(products)) {
     throw new TypeError("products must be an array");
   }
   if (typeof query !== "string") {
     throw new TypeError("query must be a string");
   }
-  if (typeof isEnabled !== "function") {
-    throw new TypeError("isEnabled must be a flag reader function");
-  }
   products.forEach((product, index) => assertProduct(product, index));
 
   const needle = query.trim();
   if (needle === "") {
     return [];
-  }
-
-  if (!isEnabled("fuzzy_search")) {
-    return products.filter((product) => product.name === needle);
   }
 
   const lowered = needle.toLowerCase();
