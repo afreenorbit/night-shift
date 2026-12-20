@@ -48,10 +48,24 @@ function assertOrder(order) {
   if (typeof order.id !== "string" || order.id.trim() === "") {
     throw new TypeError("order needs an id");
   }
-  if (typeof order.customerEmail !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.customerEmail)) {
+  if (typeof order.customerEmail !== "string" || !isEmailAddress(order.customerEmail)) {
     throw new TypeError("order needs a valid customerEmail");
   }
   if (!Number.isFinite(order.total) || order.total < 0) {
     throw new RangeError("order total must be a non-negative number");
   }
+}
+
+// One "@", no whitespace, a non-empty local part and a dot inside the domain (neither its first nor last character).
+function isEmailAddress(value) {
+  if (/\s/.test(value)) {
+    return false;
+  }
+  const parts = value.split("@");
+  if (parts.length !== 2 || parts[0] === "") {
+    return false;
+  }
+  const domain = parts[1];
+  const dot = domain.indexOf(".", 1);
+  return dot !== -1 && dot < domain.length - 1;
 }

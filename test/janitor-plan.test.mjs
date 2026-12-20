@@ -12,6 +12,15 @@ test("job names are sonar-<file stem> and safe as branch names", () => {
   assert.equal(janitorJobName("sample-app/src/.mjs"), "sonar-file");
 });
 
+test("job names drop leading and trailing dashes only, in linear time", () => {
+  assert.equal(janitorJobName("sample-app/src/--a--b--.mjs"), "sonar-a--b");
+  assert.equal(janitorJobName("sample-app/src/-!-x y-!-.mjs"), "sonar-x-y");
+  assert.equal(janitorJobName("sample-app/src/---.mjs"), "sonar-file");
+  assert.equal(janitorJobName("sample-app/src/!!!.mjs"), "sonar-file");
+  const dashes = "-".repeat(100_000);
+  assert.equal(janitorJobName(`sample-app/src/a${dashes}b${dashes}.mjs`), `sonar-a${dashes}b`);
+});
+
 test("groups issues by file, files in order and issues by line", () => {
   assert.deepEqual(groupIssuesByFile([pricingReturn, checkoutImport, pricingTodo, { rule: "x" }]), [
     { file: "sample-app/src/checkout.mjs", issues: [checkoutImport] },

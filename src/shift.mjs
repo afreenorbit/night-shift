@@ -12,6 +12,7 @@ import { planJanitorJobs } from "./janitor-plan.mjs";
 import { runJanitorWorkflow as defaultRunJanitorWorkflow } from "./janitor-workflow.mjs";
 import { COMMIT_URL, commitLink, crewSignOff, localTime, needsHumanReason, writeMorningReport } from "./morning-report.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
+import { compareCodeUnits } from "./compare.mjs";
 
 export const ROLES = ["Supervisor", "Scout", "Tirion", "Checks", "SonarQube", "Gatekeeper", "Merger", "Reviewer"];
 const finishedStates = new Set(["merged", "blocked", "failed", "skipped"]);
@@ -451,7 +452,7 @@ export async function runShift({
         posted += 1;
         let files = [];
         try {
-          files = [...new Set((await deps.grepFlag({ flag: name })).map((hit) => String(hit).split(":")[0]))].sort();
+          files = [...new Set((await deps.grepFlag({ flag: name })).map((hit) => String(hit).split(":")[0]))].sort(compareCodeUnits);
         } catch {
           files = []; // the request still goes out, without the file list
         }

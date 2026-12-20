@@ -245,16 +245,20 @@ function splitRow(line) {
   if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
   const cells = [];
   let cell = "";
-  for (let index = 0; index < row.length; index += 1) {
+  let index = 0;
+  while (index < row.length) {
     if (row[index] === "\\" && row[index + 1] === "|") {
       cell += "|";
-      index += 1;
-    } else if (row[index] === "|") {
+      index += 2;
+      continue;
+    }
+    if (row[index] === "|") {
       cells.push(cell.trim());
       cell = "";
     } else {
       cell += row[index];
     }
+    index += 1;
   }
   cells.push(cell.trim());
   return cells;
@@ -283,6 +287,22 @@ function rowAsBullet(header, cells) {
   return parts.length ? `- ${parts.join(" · ")}` : null;
 }
 
+/** The table starting at `lines[index]` as bullets plus the index after its last row, or null when none starts there. */
+function tableAt(lines, index) {
+  const line = lines[index].replace(/\r$/, "");
+  if (!isTableRow(line) || index + 1 >= lines.length) return null;
+  const header = splitRow(line);
+  if (!isDelimiterRow(lines[index + 1].replace(/\r$/, ""), header.length)) return null;
+  let end = index + 2;
+  const bullets = [];
+  while (end < lines.length && isTableRow(lines[end].replace(/\r$/, ""))) {
+    const bullet = rowAsBullet(header, splitRow(lines[end].replace(/\r$/, "")));
+    if (bullet) bullets.push(bullet);
+    end += 1;
+  }
+  return end > index + 2 ? { bullets, end } : null;
+}
+
 /**
  * Discord does not render markdown tables: each table row becomes a bullet
  * (`- col1: v1 · col2: v2`). Everything else, including tables inside code fences, is left alone.
@@ -291,38 +311,24 @@ export function markdownForDiscord(markdown) {
   const lines = String(markdown ?? "").split("\n");
   const out = [];
   let fence = null;
-  for (let index = 0; index < lines.length; index += 1) {
+  let index = 0;
+  while (index < lines.length) {
     const line = lines[index].replace(/\r$/, "");
-    if (fence !== null) {
+    const table = fence === null ? tableAt(lines, index) : null;
+    if (table) {
+      out.push(...table.bullets);
+      index = table.end;
+      continue;
+    }
+    if (fence === null) {
+      const open = fenceOpen.exec(line);
+      if (open) fence = open[1];
+    } else {
       const close = fenceClose.exec(line);
       if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = null;
-      out.push(lines[index]);
-      continue;
-    }
-    const open = fenceOpen.exec(line);
-    if (open) {
-      fence = open[1];
-      out.push(lines[index]);
-      continue;
-    }
-    if (isTableRow(line) && index + 1 < lines.length) {
-      const header = splitRow(line);
-      if (isDelimiterRow(lines[index + 1].replace(/\r$/, ""), header.length)) {
-        let end = index + 2;
-        const bullets = [];
-        while (end < lines.length && isTableRow(lines[end].replace(/\r$/, ""))) {
-          const bullet = rowAsBullet(header, splitRow(lines[end].replace(/\r$/, "")));
-          if (bullet) bullets.push(bullet);
-          end += 1;
-        }
-        if (end > index + 2) {
-          out.push(...bullets);
-          index = end - 1;
-          continue;
-        }
-      }
     }
     out.push(lines[index]);
+    index += 1;
   }
   return out.join("\n");
 }

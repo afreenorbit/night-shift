@@ -5,6 +5,7 @@ import {
   localChecks, mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural, pushBranch, runCrewWorkflow, savedOutcome,
   shortSha, SONAR_WAIT_MS, STEP_ROLES, stepLogger, tirionRound
 } from "./crew-kit.mjs";
+import { compareCodeUnits } from "./compare.mjs";
 import { branchFor } from "./git-workspace.mjs";
 import { cleanupPrompt as defaultCleanupPrompt } from "./tirion-worker.mjs";
 
@@ -87,8 +88,8 @@ export async function runFlagWorkflow({
 
   async function scan() {
     const started = Date.now();
-    const hits = (await deps.grepFlag({ flag })).map(String);
-    const files = [...new Set(hits.map((hit) => hit.split(":")[0]))].sort();
+    const hits = (await deps.grepFlag({ flag })).map((hit) => String(hit));
+    const files = [...new Set(hits.map((hit) => hit.split(":")[0]))].sort(compareCodeUnits);
     return json({
       flag, keep, hitCount: hits.length, files, hits: hits.slice(0, 200),
       hitsText: hits.length > 0 ? hits.slice(0, 200).join("\n") : "(no hits)", durationMs: Date.now() - started

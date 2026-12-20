@@ -9,7 +9,7 @@ export function recommend(products, cart, isEnabled) {
   if (!Array.isArray(products)) {
     throw new TypeError("products must be an array");
   }
-  products.forEach(assertProduct);
+  products.forEach((product, index) => assertProduct(product, index));
 
   const inCart = new Set(cart.items.map((item) => item.sku));
   const candidates = products.filter((product) => !inCart.has(product.sku));

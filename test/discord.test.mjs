@@ -256,6 +256,8 @@ test("converts markdown tables into bullet lists", () => {
   ].join("\n"));
 
   assert.equal(markdownForDiscord("a | b\n--|--\n1 | 2"), "- a: 1 · b: 2");
+  assert.equal(markdownForDiscord("| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n| x\\| | \\|y |\r\nafter"), "- a: 1 · b: 2\n- a: x| · b: |y\nafter");
+  assert.equal(markdownForDiscord("```\n| a |\n```\n| c |\n|---|\n| 3 |"), "```\n| a |\n```\n- c: 3");
 });
 
 test("leaves non-table markdown and fenced tables alone", () => {

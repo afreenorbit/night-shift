@@ -7,8 +7,16 @@ const activeStates = new Set(["queued", "running"]);
 export function janitorJobName(file) {
   const base = String(file).split("/").pop() ?? "";
   const stem = base.includes(".") ? base.slice(0, base.indexOf(".")) : base;
-  const safe = stem.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  const safe = trimDashes(stem.replace(/[^A-Za-z0-9_-]+/g, "-"));
   return `sonar-${safe || "file"}`;
+}
+
+function trimDashes(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === "-") start += 1;
+  while (end > start && text[end - 1] === "-") end -= 1;
+  return text.slice(start, end);
 }
 
 /** Issues grouped by file, files in path order and each file's issues by line. */

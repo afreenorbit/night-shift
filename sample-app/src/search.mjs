@@ -9,7 +9,7 @@ export function searchProducts(products, query, isEnabled) {
   if (typeof isEnabled !== "function") {
     throw new TypeError("isEnabled must be a flag reader function");
   }
-  products.forEach(assertProduct);
+  products.forEach((product, index) => assertProduct(product, index));
 
   const needle = query.trim();
   if (needle === "") {

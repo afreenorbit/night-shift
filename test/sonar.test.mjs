@@ -206,3 +206,16 @@ test("reads one file's open issues on a branch", async () => {
   });
   assert.deepEqual(issues.map(({ key, file }) => [key, file]), [["B-1", "sample-app/src/pricing.mjs"]]);
 });
+
+test("directory paths match with or without trailing slashes", async () => {
+  const component = (file) => ({ key: file, rule: "r", severity: "MINOR", type: "CODE_SMELL", message: "m", component: `sample:${file}`, line: 1 });
+  const fetch = async () => Response.json({
+    paging: { total: 4 },
+    issues: ["sample-app/src/a.mjs", "sample-app/srcx/b.mjs", "sample-app/test/c.mjs", "docs/d.md"].map(component)
+  });
+  const keys = async (paths) => (await readOpenIssues({ projectKey: "sample", branch: "main", paths, fetch })).map(({ key }) => key);
+  assert.deepEqual(await keys(["sample-app/src"]), ["sample-app/src/a.mjs"]);
+  assert.deepEqual(await keys(["sample-app/src///", "sample-app\\test\\"]), ["sample-app/src/a.mjs", "sample-app/test/c.mjs"]);
+  assert.deepEqual(await keys([`./docs${"/".repeat(100_000)}`]), ["docs/d.md"]);
+  assert.deepEqual(await keys([`docs${"/".repeat(100_000)}x`]), []);
+});

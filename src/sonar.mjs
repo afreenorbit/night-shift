@@ -100,6 +100,12 @@ function normalisePath(file) {
   return file.replaceAll("\\", "/").replace(/^\.\//, "");
 }
 
+function withoutTrailingSlashes(path) {
+  let end = path.length;
+  while (end > 0 && path[end - 1] === "/") end -= 1;
+  return path.slice(0, end);
+}
+
 /**
  * Open issues on `branch` whose repository-relative file passes `keep`, as
  * `{ key, rule, severity, type, message, file, line }`, across up to `maxPages` pages of 100.
@@ -142,7 +148,7 @@ function requireProjectKey(projectKey) {
  * Throws when SonarQube cannot be read, so a caller never mistakes "unknown" for "no issues".
  */
 export async function readBranchIssues({ projectKey, branch, files, fetch: request = fetch, maxPages = 10 }) {
-  const wanted = new Set((files ?? []).map(normalisePath));
+  const wanted = new Set((files ?? []).map((file) => normalisePath(file)));
   const issues = await searchIssues({ projectKey, branch, keep: (file) => wanted.has(file), request, maxPages });
   return issues.map(({ rule, severity, message, file, line }) => ({ rule, severity, message, file, line }));
 }
@@ -153,8 +159,8 @@ export async function readBranchIssues({ projectKey, branch, files, fetch: reque
  */
 export async function readOpenIssues({ projectKey, branch, files = [], paths = [], fetch: request = fetch, maxPages = 10 }) {
   requireProjectKey(projectKey);
-  const wanted = new Set(files.map(normalisePath));
-  const prefixes = paths.map((path) => `${normalisePath(path).replace(/\/+$/, "")}/`);
+  const wanted = new Set(files.map((file) => normalisePath(file)));
+  const prefixes = paths.map((path) => `${withoutTrailingSlashes(normalisePath(path))}/`);
   const keep = (file) => wanted.has(file) || prefixes.some((prefix) => file.startsWith(prefix));
   return searchIssues({ projectKey, branch, keep, request, maxPages });
 }

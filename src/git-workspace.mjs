@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
+import { compareCodeUnits } from "./compare.mjs";
 
 const execute = promisify(execFile);
 const flagPattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
@@ -125,7 +126,7 @@ async function changesSince({ dir, base, remote, run }) {
   const mergeBase = (await git(run, dir, ["merge-base", "HEAD", `${remote}/${base}`])).trim();
   const tracked = lines(await git(run, dir, ["-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", mergeBase]));
   const untracked = lines(await git(run, dir, ["-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard"]));
-  return { mergeBase, changedFiles: [...new Set([...tracked, ...untracked])].sort() };
+  return { mergeBase, changedFiles: [...new Set([...tracked, ...untracked])].sort(compareCodeUnits) };
 }
 
 /**

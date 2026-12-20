@@ -29,6 +29,23 @@ test("rejects malformed orders", () => {
   assert.throws(() => orderEmail(order, undefined), TypeError);
 });
 
+test("accepts only addresses with one @ and a dot inside the domain", () => {
+  const accepts = (customerEmail) => orderEmail({ ...order, customerEmail }, isEnabled) !== null;
+  const valid = [
+    "a@b.c", "first.last@mail.example.co.uk", "a@.b.c", "a@b..", "a+tag@b.c", `${"a".repeat(100_000)}@${".".repeat(100_000)}`
+  ];
+  for (const value of valid) {
+    assert.equal(accepts(value), true, value.slice(0, 20));
+  }
+  const invalid = [
+    "", "@b.c", "a@", "a@b", "a@b.", "a@.b", "a@@b.c", "a@b@c.d", "a b@c.d", "a@b.c ", "a@b.c\n", "\ta@b.c",
+    `a@${"a".repeat(100_000)}@`, `${"a".repeat(100_000)}@${"a".repeat(100_000)}`
+  ];
+  for (const value of invalid) {
+    assert.throws(() => orderEmail({ ...order, customerEmail: value }, isEnabled), TypeError, JSON.stringify(value.slice(0, 20)));
+  }
+});
+
 test("kill switch (flag guildgate_kill_switch) suppresses the email", () => {
   const killed = createFlagReader({ ...loadProductionFlagStates(), guildgate_kill_switch: true });
   assert.equal(orderEmail(order, killed), null);

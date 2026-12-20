@@ -4,6 +4,7 @@ import {
   awaitBranchGate, buildRounds, closeMergedWorkspace, commonStepSummary, CREW_STEPS, crewAgents, crewSay, json,
   mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural, pushBranch, runCrewWorkflow, savedOutcome, shortSha, stepLogger
 } from "./crew-kit.mjs";
+import { compareCodeUnits } from "./compare.mjs";
 import { branchFor } from "./git-workspace.mjs";
 import { sonarFixPrompt as defaultSonarFixPrompt } from "./tirion-worker.mjs";
 
@@ -45,7 +46,7 @@ function issueId({ key, rule, line, message }) {
 export function matchTargetedIssues(targeted, branchIssues) {
   const pool = [...(branchIssues ?? [])];
   const take = (predicate) => {
-    const index = pool.findIndex(predicate);
+    const index = pool.findIndex((candidate) => predicate(candidate));
     return index === -1 ? false : Boolean(pool.splice(index, 1));
   };
   const open = new Set();
@@ -123,10 +124,10 @@ export async function runJanitorWorkflow({
   }
 
   function scan() {
-    const rules = [...new Set(targeted.map((issue) => issue.rule))].sort();
+    const rules = [...new Set(targeted.map((issue) => issue.rule))].sort(compareCodeUnits);
     return json({
       job, file, issueCount: targeted.length, keys: targeted.map((issue) => issue.key), rules, issues: targeted,
-      issuesText: targeted.map(issueText).join("\n"), durationMs: 0
+      issuesText: targeted.map((issue) => issueText(issue)).join("\n"), durationMs: 0
     });
   }
 
@@ -194,7 +195,7 @@ export async function runJanitorWorkflow({
     const outcome = outcomeOf(built, merged);
     // Only what reached main counts as fixed.
     const fixedIssues = outcome === "merged" ? published?.fixedIssues ?? [] : [];
-    const fixedIds = new Set(fixedIssues.map(issueId));
+    const fixedIds = new Set(fixedIssues.map((issue) => issueId(issue)));
     const remainingIssues = targeted.filter((issue) => !fixedIds.has(issueId(issue)));
     const closed = await closeMergedWorkspace(deps, { outcome, dir });
     return json({

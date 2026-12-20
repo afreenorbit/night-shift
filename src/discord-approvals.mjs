@@ -96,7 +96,7 @@ function keptText(keep) {
 }
 
 function filesText(files) {
-  const list = [...new Set((files ?? []).map(String).filter(Boolean))];
+  const list = [...new Set((files ?? []).map((file) => String(file)).filter(Boolean))];
   if (list.length === 0) return "No code mentions it on main.";
   const lines = [];
   let length = 0;

@@ -5,7 +5,7 @@ export function assertCart(cart) {
   if (cart === null || typeof cart !== "object" || !Array.isArray(cart.items)) {
     throw new TypeError("cart must be an object with an items array");
   }
-  cart.items.forEach(assertLineItem);
+  cart.items.forEach((item, index) => assertLineItem(item, index));
   return cart;
 }
 

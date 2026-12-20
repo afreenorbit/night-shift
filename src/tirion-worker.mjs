@@ -215,7 +215,7 @@ export function cleanupPrompt({ flag, keep, files = [], brief = "", failures = [
   }
   pushBriefAndFailures(parts, brief, failures);
   if (sonarIssues.length > 0) {
-    parts.push("", "## SonarQube issues to fix", "SonarQube Cloud reported these open issues in the files you changed. Fix each one:", ...sonarIssues.map(issueLine));
+    parts.push("", "## SonarQube issues to fix", "SonarQube Cloud reported these open issues in the files you changed. Fix each one:", ...sonarIssues.map((issue) => issueLine(issue)));
   }
   return `${parts.join("\n")}\n`;
 }
@@ -238,7 +238,7 @@ export function sonarFixPrompt({ file, issues = [], brief = "", failures = [] })
     "",
     "## SonarQube issues to fix",
     "SonarQube Cloud reports these open issues on main. Fix exactly these, each one:",
-    ...issues.map(issueLine),
+    ...issues.map((issue) => issueLine(issue)),
     "",
     "## Rules",
     "- This is a maintainability clean-up: the behaviour must not change. Same exports, same results, same errors for the same inputs.",

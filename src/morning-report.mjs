@@ -204,7 +204,7 @@ export function crewSignOff(state) {
   const entries = [...flagEntries(state), ...jobEntries(state)];
   return signOff({
     merged: entries.filter((entry) => entry.state === "merged").length,
-    stuck: entries.filter(isStuck).length
+    stuck: entries.filter((entry) => isStuck(entry)).length
   });
 }
 
@@ -295,7 +295,7 @@ export function renderMorningReport(state, { shiftDir, discordApprovals } = {}) 
   else for (const line of problems) out.push(`- ${line}`);
 
   out.push("", "## Needs a human", "");
-  const stuck = [...flags, ...jobs].filter(isStuck);
+  const stuck = [...flags, ...jobs].filter((entry) => isStuck(entry));
   if (stuck.length === 0) {
     out.push("Nothing is waiting for you.");
   } else {
