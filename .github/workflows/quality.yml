@@ -23,11 +23,15 @@ jobs:
 
   sonar:
     needs: tests
-    # Pushes to main and to the crew's night-shift/** branches (and manual runs on them) are scanned; pull requests,
-    # including those from forks, never get the token.
+    # Pushes to main and to the crew's night-shift/** branches (and manual runs on them) are scanned, and so are
+    # pull requests from the crew's own night-shift/** branches in this repository: SonarQube Cloud's free plan
+    # analyses only main and pull requests. Pull requests from forks never get the token.
     if: >-
-      ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      ${{ ((github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/night-shift/'))
+      || github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && startsWith(github.head_ref, 'night-shift/'))
       && vars.SONAR_PROJECT_KEY != '' && vars.SONAR_ORGANIZATION != '' }}
     runs-on: ubuntu-latest
     steps:
