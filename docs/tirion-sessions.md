@@ -2,3 +2,4 @@
 
 Every code change in this branch was written by Tirion from these prompts (see `docs/prompts/`). Sessions are listed in order.
 
+- **Tirion worker on Omega's subagent supervisor** (`docs/prompts/02c-tirion-worker.md`): completed in 4m 12s, 38 tool calls, 15 files, claude-opus-5-5, 1,752,754 input and 24,338 output tokens, $1.28, session sess_5e9cf208839778fc
