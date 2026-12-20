@@ -1,0 +1,19 @@
+[provider_profiles.groq]
+authentication = { primary = { source = "environment", name = "GROQ_API_KEY" } }
+
+[model_profiles.night-shift]
+provider_profile = "groq"
+base_model = "openai/gpt-oss-120b"
+tool_choice = "none"
+
+[roles]
+build = "night-shift"
+
+[tools]
+tool_descriptions = "compact_catalog"
+
+[memory]
+enabled = false
+
+[subagents]
+enabled = false

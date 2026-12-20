@@ -32,8 +32,6 @@ export function selectCandidate(snapshot) {
       typeof flag !== "object" ||
       flag === null ||
       typeof flag.name !== "string" ||
-      flag.type !== "boolean" ||
-      flag.retirementApproved !== true ||
       typeof flag.states !== "object" ||
       flag.states === null
     ) {
@@ -48,6 +46,15 @@ export function selectCandidate(snapshot) {
 
     if (!namePattern.test(name) || nameCounts.get(name) !== 1) {
       skipped.push({ name, reason: "invalid or duplicate flag name" });
+      continue;
+    }
+
+    if (flag.type !== "boolean") {
+      skipped.push({ name, reason: "only Boolean flags can be retired by this workflow" });
+      continue;
+    }
+    if (flag.retirementApproved !== true) {
+      skipped.push({ name, reason: "retirement has not been approved" });
       continue;
     }
 
