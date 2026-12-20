@@ -1,9 +1,11 @@
 import { writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chatCompletionsModel } from "@future-agi/omega-core";
 import { runNightShift } from "./night-shift.mjs";
 import { readMainGate } from "./sonar-gate.mjs";
+import { resolveRunDirectory } from "./run-directory.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -17,7 +19,8 @@ if (!values.directory) {
   process.exit(1);
 }
 
-const directory = resolve(values.directory);
+const runsRoot = fileURLToPath(new URL("../runs", import.meta.url));
+const directory = await resolveRunDirectory(values.directory, runsRoot);
 const model = chatCompletionsModel({
   model: process.env.OMEGA_MODEL ?? "qwen3.5:4b",
   baseUrl: process.env.OMEGA_MODEL_BASE_URL ?? "http://127.0.0.1:11434/v1",
