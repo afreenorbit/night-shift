@@ -15,13 +15,16 @@ export async function readApprovals({ repo, remote = "origin", base = "main", ru
   return JSON.parse(String(stdout));
 }
 
-/** `git grep -n <flag> -- sample-app` on `<remote>/<base>`, as `path:line:text` strings. */
+/**
+ * `git grep -n <flag> -- sample-app/src sample-app/test` on `<remote>/<base>`, as `path:line:text` strings.
+ * Only code and tests are searched: `sample-app/flags/approvals.json` names every flag and is not code to clean up.
+ */
 export async function grepFlag({ repo, flag, remote = "origin", base = "main", run = defaultRun }) {
   branchFor(flag);
   const tree = `${remote}/${base}`;
   let stdout;
   try {
-    ({ stdout } = await run("git", ["grep", "-n", "-F", "-e", flag, tree, "--", "sample-app"], { cwd: repo }));
+    ({ stdout } = await run("git", ["grep", "-n", "-F", "-e", flag, tree, "--", "sample-app/src", "sample-app/test"], { cwd: repo }));
   } catch (error) {
     if (error.code === 1) return [];
     throw error;

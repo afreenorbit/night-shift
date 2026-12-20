@@ -359,7 +359,7 @@ export async function runFlagWorkflow({
   const tools = new ToolRegistry();
   const register = (name, description, execute) =>
     tools.register(tool({ name, description, inputSchema: {}, annotations: { idempotent: true }, execute }));
-  register("scan_flag", "List git grep hits for the flag in sample-app", () => scan());
+  register("scan_flag", "List git grep hits for the flag in sample-app/src and sample-app/test", () => scan());
   register("open_workspace", "Open the flag's git worktree", () => workspace());
   register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
   register("publish_branch", "Push the branch and read its SonarQube gate, with fix rounds", (args) => publish(args));
@@ -385,7 +385,7 @@ export async function runFlagWorkflow({
       toolStep("scan", "scan_flag"),
       agentStep("scout", scout, {
         input: "Flag `{{input.flag}}` is retired as {{input.kept}}: keep the behaviour it has when {{input.kept}}.\n" +
-          "git grep -n {{input.flag}} -- sample-app:\n{{nodes.scan.content.hitsText}}",
+          "git grep -n {{input.flag}} -- sample-app/src sample-app/test:\n{{nodes.scan.content.hitsText}}",
         ...agentFallback("(The Scout could not write a brief: the model did not answer.)")
       }),
       toolStep("workspace", "open_workspace"),
