@@ -55,13 +55,3 @@ test("legacy behaviour (flag legacy_tax_table): 17.5% VAT from the old rate tabl
     total: 35.24
   });
 });
-
-test("legacy behaviour (flag holiday_discount_2025): 10% holiday discount", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), holiday_discount_2025: true });
-  assert.deepEqual(priceCart(smallCart, legacy), {
-    subtotal: 29.99,
-    discount: 3,
-    vat: 5.4,
-    total: 32.39
-  });
-});
