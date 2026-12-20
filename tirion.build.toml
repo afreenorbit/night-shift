@@ -1,9 +1,9 @@
-[provider_profiles.anthropic]
-authentication = { primary = { source = "environment", name = "ANTHROPIC_API_KEY" } }
+[provider_profiles.google]
+authentication = { primary = { source = "environment", name = "GEMINI_API_KEY" } }
 
 [model_profiles.night-shift-build]
-provider_profile = "anthropic"
-base_model = "claude-opus-5-5"
+provider_profile = "google"
+base_model = "gemini-3.5-flash-lite"
 
 [roles]
 build = "night-shift-build"
