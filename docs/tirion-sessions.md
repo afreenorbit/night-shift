@@ -1,7 +1,13 @@
 # Tirion build sessions
 
-Every code change in this branch was written by Tirion from these prompts (see `docs/prompts/`). Sessions are listed in order.
+Every code change on this branch was written by Tirion (claude-opus-5-5) from the prompts in `docs/prompts/`. Claude Code wrote the design brief and prompts, reviewed each result and made the commits. Sessions in order, including the ones that stopped early:
 
-- **Tirion worker on Omega's subagent supervisor** (`docs/prompts/02c-tirion-worker.md`): completed in 4m 12s, 38 tool calls, 15 files, claude-opus-5-5, 1,752,754 input and 24,338 output tokens, $1.28, session sess_5e9cf208839778fc
-- **Finish and review the crew** (`docs/prompts/03b-finish-crew.md`): completed in 2m 52s, 19 tool calls, 4 incomplete, 17 files, claude-opus-5-5, 750,846 input and 6,951 output tokens, $0.60, session sess_a7008e8145c58f23
-- **Discord notifier** (`docs/prompts/05a-discord-notifier.md`): completed in 2m 08s, 8 tool calls, 7 files, claude-opus-5-5, 142,013 input and 14,234 output tokens, $0.43, session sess_d530875d14242809
+- **First flag reader** (one-line prompt): completed in 10s, 2 tool calls, session sess_a1eaaa30484550e9
+- **Sample storefront app** (`01-sample-app.md`): incomplete after 5m 36s (a Windows-only symlink test outside its task kept failing), 39 tool calls, $1.03, session sess_60c4b7c251322a17
+- **Building blocks, try 1** (`02-building-blocks.md`): cancelled after 3s, an inline `node -e` command was denied, session sess_c640a82389abc201
+- **Building blocks, try 2** (`02-building-blocks.md`): cancelled after 5m 53s when it tried a `git push` (denied), 31 tool calls, $1.63, session sess_4ed984d2e17b74ce
+- **Finish git workspace** (`02b-finish-building-blocks.md`): cancelled after 50s, a `sh -c` debugging command was denied, $0.26, session sess_a907034829497d48
+- **Tirion worker on Omega's subagent supervisor** (`02c-tirion-worker.md`): completed in 4m 12s, 38 tool calls, $1.28, session sess_5e9cf208839778fc
+- **Crew workflow, shift supervisor, morning report, CLI** (`03-crew-and-shift.md`): cancelled after 14m 49s near the end, a command needed approval, 57 tool calls, $3.74, session sess_dea82150026e91da
+- **Finish and review the crew** (`03b-finish-crew.md`): completed in 2m 52s, 19 tool calls, $0.60, session sess_a7008e8145c58f23
+- **Discord notifier** (`05a-discord-notifier.md`): completed in 2m 08s, 8 tool calls, $0.43, session sess_d530875d14242809
