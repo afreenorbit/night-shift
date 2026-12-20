@@ -13,9 +13,9 @@ export function priceCart(cart, isEnabled) {
   const subtotalCents = cartSubtotalCents(cart);
   const discountRateBp = discountRate(subtotalCents, isEnabled);
 
-  const discountCents = roundCents(applyRate(subtotalCents, discountRateBp), isEnabled);
+  const discountCents = roundCents(applyRate(subtotalCents, discountRateBp));
   const taxableCents = subtotalCents - discountCents;
-  const vatCents = roundCents(applyRate(taxableCents, vatRate(isEnabled)), isEnabled);
+  const vatCents = roundCents(applyRate(taxableCents, vatRate(isEnabled)));
 
   return {
     subtotal: fromCents(subtotalCents),
@@ -39,11 +39,8 @@ function applyRate(cents, rateBp) {
 }
 
 // Rounds a fractional cent amount to whole cents (2 decimals of currency).
-function roundCents(rawCents, isEnabled) {
-  if (isEnabled("rounding_v2")) {
-    return roundHalfToEven(rawCents);
-  }
-  return Math.round(rawCents);
+function roundCents(rawCents) {
+  return roundHalfToEven(rawCents);
 }
 
 // Banker's rounding: exact halves go to the nearest even number.
