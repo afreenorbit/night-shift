@@ -96,7 +96,7 @@ test("every failure, retry, timeout and restart is listed, and stuck flags need 
   const expected = [
     /- The process stopped and was restarted at \d\d:\d\d; `rounding_v2` resumed after step build\./,
     /- Maintenance check 2 at \d\d:\d\d failed: git fetch failed\./,
-    /- `rounding_v2`: build round 1 failed: the sample-app tests failed\. Tirion got one retry with the failures\./,
+    /- `rounding_v2`: build round 1 failed: the repository tests \(npm test\) failed\. Tirion got one retry with the failures\./,
     /- `rounding_v2`: a Tirion session cut off by a restart was started again \(round 2\)\./,
     /- `fuzzy_search`: SonarQube branch gate failed with 1 open issue at 0123456 \(new_coverage\)\./,
     /- `fuzzy_search`: Tirion ran SonarQube fix round 2\./,
@@ -110,6 +110,51 @@ test("every failure, retry, timeout and restart is listed, and stuck flags need 
     /on your desk, with notes/
   ];
   for (const pattern of expected) assert.match(report, pattern);
+});
+
+test("GitHub Actions failures and their fix rounds are listed under what went wrong", () => {
+  const ciRun = "https://github.com/afreenorbit/night-shift/actions/runs/2";
+  const failedCi = { status: "failed", failedJobs: [{ job: "tests", step: "Run npm test" }], url: ciRun };
+  const fixed = mergedFlag("rounding_v2");
+  fixed.result.publish = {
+    status: "passed", branch: "night-shift/rounding_v2", sha, gate: { status: "passed" }, issues: [], fixRounds: 1,
+    ci: { status: "passed", failedJobs: [], url: ciRun },
+    history: [
+      { round: 0, sha, analysis: { status: "cancelled" }, gate: null, issues: null, ci: failedCi, fix: { kind: "ci", tirion: { status: "succeeded" }, scope: { ok: true }, tests: { ok: true } } },
+      { round: 1, sha, analysis: { status: "analysed" }, gate: "passed", issues: 0, ci: { status: "passed", failedJobs: [], url: ciRun } }
+    ]
+  };
+  const reason = "GitHub Actions failed `tests` (Run npm test) on night-shift/old_checkout_flow at 0123456 after 2 fix rounds";
+  const stuck = {
+    state: "blocked", keep: true, approvedAfterMinutes: 0,
+    result: {
+      outcome: "blocked", branch: "night-shift/old_checkout_flow",
+      build: { status: "ready", rounds: 1, problems: [], history: [] },
+      publish: {
+        status: "failed", branch: "night-shift/old_checkout_flow", sha, gate: null, issues: [], fixRounds: 2, ci: failedCi, reason,
+        history: [
+          { round: 0, sha, analysis: { status: "cancelled" }, ci: failedCi, fix: { kind: "ci", tirion: { status: "succeeded" }, scope: { ok: true }, tests: { ok: false } } },
+          { round: 1, sha, analysis: { status: "analysed" }, gate: "failed", issues: 1, ci: { ...failedCi, sonarGateOnly: true } },
+          { round: 2, sha, analysis: { status: "analysed" }, gate: "passed", issues: 0, ci: { status: "timed_out", failedJobs: [], url: null } }
+        ]
+      },
+      merge: { status: "held", reason }
+    }
+  };
+  const report = renderMorningReport(baseState({ rounding_v2: fixed, old_checkout_flow: stuck }));
+  for (const pattern of [
+    /- `rounding_v2`: GitHub Actions failed `tests` \(Run npm test\) at 0123456, so the crew stopped waiting for SonarQube \(https:\/\/github\.com\/afreenorbit\/night-shift\/actions\/runs\/2\)\./,
+    /- `rounding_v2`: Tirion ran GitHub Actions fix round 1\./,
+    /- `old_checkout_flow`: GitHub Actions fix round 1 failed: the repository tests \(npm test\) failed\./,
+    /- `old_checkout_flow`: GitHub Actions did not finish for 0123456 within 25 minutes\./,
+    /- `old_checkout_flow`: publishing failed: GitHub Actions failed `tests` \(Run npm test\) on night-shift\/old_checkout_flow at 0123456 after 2 fix rounds\./,
+    /- `old_checkout_flow` \(blocked\): GitHub Actions failed `tests`.*Branch: `night-shift\/old_checkout_flow`\./,
+    /\| `old_checkout_flow` \| on \| blocked \| — \| not analysed \(GitHub Actions failed\) \| 1 \| 2 \|/
+  ]) {
+    assert.match(report, pattern);
+  }
+  assert.doesNotMatch(report, /SonarQube did not analyse/, "a CI failure is not a SonarQube timeout");
+  assert.equal(report.match(/GitHub Actions failed `tests` \(Run npm test\) at/g).length, 2, "a SonarQube-gate-only CI failure is not a CI failure");
 });
 
 test("janitor jobs are counted in the headline, tabled, and their fixed issues listed with the commit on main", () => {

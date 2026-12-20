@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { compareCodeUnits } from "./compare.mjs";
 
@@ -172,12 +173,38 @@ export async function checkScope({ dir, flag, base = "main", remote = "origin", 
   return { ok: problems.length === 0, changedFiles, problems };
 }
 
-/** Runs the sample-app tests in the worktree. */
-export async function runTests({ dir, timeoutMs = 120_000, run = defaultRun }) {
-  const env = { ...process.env };
-  delete env.NODE_TEST_CONTEXT;
+/**
+ * How to start npm without a shell: through this Node binary and npm's own CLI script when it can be found
+ * (`npm_execpath` under npm, or the npm bundled next to Node), else the `npm` program itself.
+ */
+export function npmCommand({ env = process.env, execPath = process.execPath, platform = process.platform, exists = existsSync } = {}) {
+  const nodeDir = dirname(execPath);
+  const candidates = [
+    env.npm_execpath,
+    join(nodeDir, "node_modules", "npm", "bin", "npm-cli.js"),
+    join(nodeDir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js")
+  ];
+  const script = candidates.find((path) => typeof path === "string" && /npm-cli\.c?js$/i.test(path) && exists(path));
+  if (script) return { cmd: execPath, args: [script] };
+  return { cmd: platform === "win32" ? "npm.cmd" : "npm", args: [] };
+}
+
+/**
+ * Runs the repository's whole test suite (`npm test`) in the worktree, not only the sample-app tests, so a
+ * change that breaks any test fails here before CI sees it.
+ */
+export async function runTests({ dir, timeoutMs = 10 * 60_000, run = defaultRun }) {
+  // An outer npm's settings (npm_config_local_prefix and the like, set when the crew itself runs under npm)
+  // would point npm at the wrong package, and node:test's context would break the inner test run.
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (/^npm_/i.test(key) || key.toUpperCase() === "NODE_TEST_CONTEXT") continue;
+    env[key] = value;
+  }
+  Object.assign(env, { npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" });
+  const npm = npmCommand();
   try {
-    const { stdout, stderr } = await run(process.execPath, ["--test", "sample-app/test/*.test.mjs"], {
+    const { stdout, stderr } = await run(npm.cmd, [...npm.args, "test"], {
       cwd: dir, env, timeout: timeoutMs
     });
     return { ok: true, output: lastChars(`${stdout ?? ""}${stderr ?? ""}`.trim()) };

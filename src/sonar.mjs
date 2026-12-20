@@ -1,3 +1,5 @@
+import { abortableSleep } from "./sleep.mjs";
+
 const sonarCloud = "https://sonarcloud.io";
 const requestTimeoutMs = 10_000;
 
@@ -48,17 +50,19 @@ export async function readMainGate(projectKey, request = fetch) {
 
 /**
  * Polls the branch's analyses until one for `revision` (a git sha) exists.
- * Request errors count as "not yet" so a short SonarQube outage does not end the wait.
+ * Request errors count as "not yet" so a short SonarQube outage does not end the wait. `signal` stops the
+ * wait early (status "cancelled"), for example when GitHub Actions failed and no analysis will come.
  */
 export async function waitForBranchAnalysis({
   projectKey, branch, revision, timeoutMs = 25 * 60_000, intervalMs = 30_000,
-  fetch: request = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now
+  fetch: request = fetch, sleep = abortableSleep, now = Date.now, signal
 }) {
   const deadline = now() + timeoutMs;
   const url = apiUrl("/api/project_analyses/search", { project: projectKey, branch });
   let attempts = 0;
   let lastError;
   for (;;) {
+    if (signal?.aborted) return { status: "cancelled", attempts };
     attempts += 1;
     try {
       const { analyses = [] } = await getJson(request, url);
@@ -72,9 +76,10 @@ export async function waitForBranchAnalysis({
     if (remaining <= 0) {
       return { status: "timed_out", attempts, ...(lastError ? { reason: lastError } : {}) };
     }
-    await sleep(Math.min(intervalMs, remaining));
+    await sleep(Math.min(intervalMs, remaining), signal);
   }
 }
+
 
 export async function readBranchGate({ projectKey, branch, fetch: request = fetch }) {
   const url = dashboardUrl(projectKey, branch);

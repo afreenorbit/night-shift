@@ -93,15 +93,15 @@ export async function tirionRound(deps, { dir, task, storePath }) {
   }
 }
 
-/** Runs `checkScope()` and then the sample-app tests in `dir`, and combines them. */
+/** Runs `checkScope()` and then the repository's whole test suite (`npm test`) in `dir`, and combines them. */
 export async function localChecks(deps, { dir, checkScope }) {
   const scope = await checkScope();
   const tests = await deps.runTests({ dir });
   const problems = [...(scope.problems ?? [])];
   const failures = problems.map((problem) => `scope check: ${problem}`);
   if (!tests.ok) {
-    problems.push("sample-app tests failed");
-    failures.push(`node --test sample-app/test/*.test.mjs failed:\n${tests.output ?? ""}`);
+    problems.push("the repository tests (npm test) failed");
+    failures.push(`npm test failed:\n${tests.output ?? ""}`);
   }
   return {
     ok: Boolean(scope.ok && tests.ok),
@@ -159,26 +159,142 @@ export async function pushBranch({ deps, say, dir, name, branch, message }) {
   return sha;
 }
 
+/** `` `tests` (Run npm test), `lint` `` for a CI result's failed jobs. */
+export function describeFailedJobs(ci) {
+  return (ci?.failedJobs ?? []).map(({ job, step }) => `\`${job}\`${step ? ` (${step})` : ""}`).join(", ");
+}
+
+/** "GitHub Actions failed `tests` (Run npm test) on night-shift/x at abc1234". */
+export function ciFailureLine(ci, branch, sha) {
+  const jobs = describeFailedJobs(ci);
+  return `GitHub Actions failed ${jobs ? `${jobs} ` : ""}on ${branch} at ${shortSha(sha)}`;
+}
+
+// The SonarQube job runs the scan with `sonar.qualitygate.wait`, so a failing gate fails that job too. Such a
+// failure is the gate's verdict, not a broken build: it is read from SonarQube, which has the analysis.
+const sonarJob = /sonar|quality ?gate/i;
+
+/** True when GitHub Actions failed only in the SonarQube scan (a failing quality gate). */
+export function onlySonarGateFailed(ci) {
+  const jobs = ci?.failedJobs ?? [];
+  return jobs.length > 0 && jobs.every(({ job, step }) => sonarJob.test(job ?? "") || sonarJob.test(step ?? ""));
+}
+
+function ciRecord(result) {
+  return {
+    status: result?.status ?? "unknown",
+    failedJobs: (result?.failedJobs ?? []).map(({ job, step }) => ({ job: String(job ?? "job"), step: step ?? null })),
+    url: result?.url ?? null,
+    ...(result?.reason ? { reason: String(result.reason) } : {}),
+    ...(onlySonarGateFailed(result) ? { sonarGateOnly: true } : {})
+  };
+}
+
+/** True for a CI result that is a real build failure (not just the SonarQube gate job). */
+export function ciBroke(ci) {
+  return ci?.status === "failed" && !ci.sonarGateOnly;
+}
+
+/** How long the crew still waits for GitHub Actions once SonarQube has analysed the branch. */
+export const CI_AFTER_ANALYSIS_MS = 5 * 60_000;
+
+function within(promise, ms, onTimeout) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(onTimeout()), ms);
+    timer.unref?.();
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /**
- * Waits (up to 25 minutes) for SonarQube to analyse `sha` on `branch`, then reads the branch gate.
- * `gate` is null when no analysis arrived in time.
+ * Waits (up to 25 minutes) for SonarQube to analyse `sha` on `branch` and, at the same time, for the GitHub
+ * Actions runs of that commit (when `deps.waitForBranchChecks` exists). When GitHub Actions fails first, the
+ * SonarQube wait stops: no analysis will come. Once SonarQube has analysed the branch, the CI result is awaited
+ * a little longer. Returns `{ analysis, gate, ci }`; `gate` is null when no analysis arrived (or CI failed).
  */
 export async function awaitBranchGate({ deps, say, branch, sha }) {
   await say("SonarQube", `waiting for the analysis of ${branch} at ${shortSha(sha)} (up to 25 min)`, { sha });
-  const result = await deps.waitForBranchAnalysis({ branch, revision: sha, timeoutMs: SONAR_WAIT_MS });
+  const stop = new AbortController();
+  const sonar = deps.waitForBranchAnalysis({ branch, revision: sha, timeoutMs: SONAR_WAIT_MS, signal: stop.signal });
+  const checks = typeof deps.waitForBranchChecks === "function"
+    ? Promise.resolve()
+      .then(() => deps.waitForBranchChecks({ branch, sha, timeoutMs: SONAR_WAIT_MS, signal: stop.signal }))
+      .catch((error) => ({ status: "error", failedJobs: [], url: null, reason: error?.message ?? String(error) }))
+    : null;
+
+  let ci = null;
+  let result;
+  if (checks) {
+    const first = await Promise.race([sonar.then((value) => ({ sonar: value })), checks.then((value) => ({ ci: value }))]);
+    if (first.ci) {
+      ci = ciRecord(first.ci);
+      if (ciBroke(ci)) {
+        stop.abort();
+        await sonar.catch(() => null);
+        await say("Checks", ciFailureLine(ci, branch, sha), { ok: false, ci: ci.status, failedJobs: ci.failedJobs, url: ci.url, sha });
+        await say("SonarQube", `stopped waiting for the analysis of ${branch} at ${shortSha(sha)}: GitHub Actions failed`, { ciFailed: true, sha });
+        return { analysis: { status: "cancelled", attempts: null }, gate: null, ci };
+      }
+      result = await sonar;
+    } else {
+      result = first.sonar;
+      const late = result.status === "analysed"
+        ? await within(checks, CI_AFTER_ANALYSIS_MS, () => {
+          stop.abort();
+          return { status: "pending", failedJobs: [], url: null, reason: "GitHub Actions had not finished when SonarQube had analysed the branch" };
+        })
+        : await checks;
+      ci = ciRecord(late);
+    }
+    stop.abort();
+    if (ci.status === "passed") {
+      await say("Checks", `GitHub Actions passed on ${branch} at ${shortSha(sha)}`, { ok: true, ci: ci.status, url: ci.url, sha });
+    } else if (ciBroke(ci)) {
+      await say("Checks", ciFailureLine(ci, branch, sha), { ok: false, ci: ci.status, failedJobs: ci.failedJobs, url: ci.url, sha });
+    } else if (!ci.sonarGateOnly) {
+      await say("Checks", `GitHub Actions ${ci.status === "timed_out" ? "did not finish within 25 minutes" : `result ${ci.status}`} on ${branch} at ${shortSha(sha)}`,
+        { ci: ci.status, url: ci.url, sha });
+    }
+  } else {
+    result = await sonar;
+  }
+
   const analysis = { status: result.status, attempts: result.attempts ?? null };
   if (result.status !== "analysed") {
+    if (ciBroke(ci)) return { analysis, gate: null, ci };
     await say("SonarQube", `no analysis of ${branch} at ${shortSha(sha)} within 25 minutes`, { timedOut: true });
-    return { analysis, gate: null };
+    return { analysis, gate: null, ci };
   }
-  return { analysis, gate: await deps.readBranchGate({ branch }) };
+  return { analysis, gate: await deps.readBranchGate({ branch }), ci };
+}
+
+/**
+ * What Tirion gets after GitHub Actions failed: the failed jobs and steps, and the output of a fresh `npm test`
+ * in the worktree (or a note that it passed locally).
+ */
+export async function ciFailures(deps, { dir, ci, branch, sha }) {
+  const failures = [
+    `${ciFailureLine(ci, branch, sha)}.${ci.url ? ` Run: ${ci.url}` : ""}\n` +
+    "The repository's whole test suite (npm test) must pass, not only the sample-app tests."
+  ];
+  let tests;
+  try {
+    tests = await deps.runTests({ dir });
+  } catch (error) {
+    tests = { ok: false, output: error?.message ?? String(error) };
+  }
+  failures.push(tests.ok
+    ? `npm test passes in the worktree, so the failure is in what GitHub Actions runs differently:\n${tail(tests.output)}`
+    : `npm test in the worktree failed:\n${tail(tests.output)}`);
+  return { failures, tests: { ok: Boolean(tests.ok), output: tail(tests.output) } };
 }
 
 /** Why a change was not merged, from its publish result. */
 export function heldReason(publish) {
   if (!publish || publish.status === "skipped") return "the change never passed the local checks, so it was not published";
   if (publish.status === "timed_out") return "SonarQube did not analyse the branch within 25 minutes";
-  if (publish.status === "failed") return publish.reason ?? "the SonarQube branch gate did not pass";
+  if (publish.status === "failed") return publish.reason ?? (ciBroke(publish.ci) ? "GitHub Actions failed on the branch" : "the SonarQube branch gate did not pass");
   return `publishing ended ${publish.status}`;
 }
 

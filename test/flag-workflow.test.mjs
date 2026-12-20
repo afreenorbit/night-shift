@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { functionModel, scriptedModel } from "@future-agi/omega-core/testing";
 import { runFlagWorkflow, SONAR_WAIT_MS } from "../src/flag-workflow.mjs";
-import { createFakeDeps, failedGate, passedGate, sampleIssue } from "./helpers/fake-crew.mjs";
+import { createFakeDeps, failedChecks, failedGate, passedChecks, passedGate, sampleIssue } from "./helpers/fake-crew.mjs";
 
 async function tempDir(context) {
   const directory = await mkdtemp(join(tmpdir(), "night-shift-flag-"));
@@ -54,7 +54,7 @@ test("a clean flag goes from scan to merge, with each step recorded", async (con
 
   assert.deepEqual(fake.names(), [
     "grepFlag", "openWorkspace", "runTirion", "checkScope", "runTests", "commitAndPush",
-    "waitForBranchAnalysis", "readBranchGate", "readBranchIssues", "readBranchGate", "mergeToMain", "closeWorkspace"
+    "waitForBranchAnalysis", "waitForBranchChecks", "readBranchGate", "readBranchIssues", "readBranchGate", "mergeToMain", "closeWorkspace"
   ]);
   const call = (name) => fake.calls.find((entry) => entry.name === name).args;
   assert.equal(call("openWorkspace").dir, join(directory, "work"));
@@ -63,6 +63,9 @@ test("a clean flag goes from scan to merge, with each step recorded", async (con
   assert.match(call("runTirion").task, /- sample-app\/src\/pricing\.mjs/);
   assert.match(call("runTirion").task, /No inline code: no `node -e`/);
   assert.deepEqual(call("waitForBranchAnalysis"), { branch: "night-shift/rounding_v2", revision: "1".repeat(40), timeoutMs: SONAR_WAIT_MS });
+  assert.deepEqual(call("waitForBranchChecks"), { branch: "night-shift/rounding_v2", sha: "1".repeat(40), timeoutMs: SONAR_WAIT_MS });
+  assert.equal(result.publish.ci.status, "passed");
+  assert.match(call("runTirion").task, /The whole repository's tests must pass, not only sample-app's: run `npm test` too\./);
   assert.deepEqual(call("readBranchIssues").files, ["sample-app/src/pricing.mjs"]);
   assert.match(model.requests[0].messages.at(-1).content, /sample-app\/src\/pricing\.mjs:3/);
 
@@ -70,6 +73,8 @@ test("a clean flag goes from scan to merge, with each step recorded", async (con
   assert.ok(lines.includes("Tirion: removed `rounding_v2` in 1 file (round 1, sess_1)"), lines.join("\n"));
   assert.ok(lines.includes("Merger: merged `rounding_v2` into main as fffffff"), lines.join("\n"));
   assert.ok(lines.some((line) => line.startsWith("SonarQube: waiting for the analysis of night-shift/rounding_v2")));
+  assert.ok(lines.includes("Checks: scope ok, npm test passed (round 1)"), lines.join("\n"));
+  assert.ok(lines.includes("Checks: GitHub Actions passed on night-shift/rounding_v2 at 1111111"), lines.join("\n"));
   const finishedSteps = logs.filter(({ data }) => data.step).map(({ data }) => data.step);
   assert.deepEqual(finishedSteps, ["scan", "scout", "workspace", "build", "publish", "gatekeeper", "merge", "reviewer", "result"]);
   assert.ok(logs.every(({ data }) => data.flag === "rounding_v2"));
@@ -161,6 +166,118 @@ test("no SonarQube analysis within 25 minutes blocks the flag", async (context) 
   assert.match(result.merge.reason, /within 25 minutes/);
   assert.equal(fake.count("readBranchGate"), 0);
   assert.equal(fake.count("mergeToMain"), 0);
+});
+
+/**
+ * A SonarQube that has no analysis while CI is failing: the first `pending` waits end only when the crew stops
+ * waiting (its signal aborts); later waits find the analysis at once.
+ */
+function sonarBlockedByCi(pending = 1) {
+  const seen = [];
+  return {
+    seen,
+    waitForBranchAnalysis: async ({ revision, signal }) => {
+      seen.push(revision);
+      if (seen.length > pending) return { status: "analysed", attempts: 1 };
+      assert.ok(signal, "the SonarQube wait can be stopped");
+      await new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener("abort", resolve, { once: true })));
+      return { status: "cancelled", attempts: 3 };
+    }
+  };
+}
+
+test("GitHub Actions failing first stops the SonarQube wait and gets a fix round with the failed steps and npm test output", async (context) => {
+  const directory = await tempDir(context);
+  const sonar = sonarBlockedByCi();
+  const fake = createFakeDeps({ ci: [failedChecks, passedChecks], overrides: { waitForBranchAnalysis: sonar.waitForBranchAnalysis } });
+  const logs = [];
+  const outcome = await runFlagWorkflow({
+    directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps,
+    log: (role, message, data) => { logs.push({ role, message, data }); }
+  });
+  const result = outcome.output;
+  assert.equal(result.outcome, "merged", JSON.stringify(result.publish));
+  assert.equal(result.publish.status, "passed");
+  assert.equal(result.publish.fixRounds, 1);
+  assert.equal(result.publish.sha, "2".repeat(40));
+  assert.deepEqual(result.publish.ci, { status: "passed", failedJobs: [], url: passedChecks.url });
+  const [first, second] = result.publish.history;
+  assert.equal(first.analysis.status, "cancelled");
+  assert.equal(first.gate, null);
+  assert.deepEqual(first.ci, { status: "failed", failedJobs: [{ job: "tests", step: "Run npm test" }], url: failedChecks.url });
+  assert.equal(first.fix.kind, "ci");
+  assert.equal(first.localTests.ok, true);
+  assert.equal(second.gate, "passed");
+  assert.deepEqual(sonar.seen, ["1".repeat(40), "2".repeat(40)]);
+
+  assert.equal(fake.count("readBranchGate"), 2, "no gate is read for the commit CI failed on (one read at merge time)");
+  assert.equal(fake.count("commitAndPush"), 2);
+  assert.equal(fake.count("runTests"), 3, "the build checks, the npm test run for Tirion, and the fix round's checks");
+  const fixTask = fake.calls.filter(({ name }) => name === "runTirion")[1].args.task;
+  assert.match(fixTask, /## Previous attempt failed/);
+  assert.match(fixTask, /GitHub Actions failed `tests` \(Run npm test\) on night-shift\/rounding_v2 at 1111111\. Run: https:\/\/github\.com\/afreenorbit\/night-shift\/actions\/runs\/2/);
+  assert.match(fixTask, /npm test passes in the worktree[\s\S]*pass 9/);
+  assert.equal(fake.calls.filter(({ name }) => name === "commitAndPush")[1].args.message, "Fix GitHub Actions failures for rounding_v2 (round 1)");
+
+  const lines = logs.map(({ role, message }) => `${role}: ${message}`);
+  assert.ok(lines.includes("Checks: GitHub Actions failed `tests` (Run npm test) on night-shift/rounding_v2 at 1111111"), lines.join("\n"));
+  assert.ok(lines.includes("SonarQube: stopped waiting for the analysis of night-shift/rounding_v2 at 1111111: GitHub Actions failed"), lines.join("\n"));
+  assert.ok(lines.includes("Supervisor: GitHub Actions fix round 1 of 2: sending `tests` (Run npm test) and the npm test output to Tirion"), lines.join("\n"));
+  assert.ok(lines.includes("Checks: GitHub Actions passed on night-shift/rounding_v2 at 2222222"), lines.join("\n"));
+  assert.ok(!lines.some((line) => line.includes("no analysis of")), "a CI failure is not reported as a SonarQube timeout");
+  const failedLine = logs.find(({ message }) => message.startsWith("GitHub Actions failed"));
+  assert.equal(failedLine.data.ok, false);
+  assert.equal(failedLine.data.url, failedChecks.url);
+});
+
+test("GitHub Actions and SonarQube fix rounds count against the same two rounds", async (context) => {
+  const directory = await tempDir(context);
+  const sonar = sonarBlockedByCi(3);
+  const fake = createFakeDeps({ ci: [failedChecks], overrides: { waitForBranchAnalysis: sonar.waitForBranchAnalysis } });
+  const result = (await runFlagWorkflow({ directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps })).output;
+  assert.equal(result.outcome, "blocked");
+  assert.equal(result.publish.status, "failed");
+  assert.equal(result.publish.fixRounds, 2);
+  assert.equal(result.publish.reason, "GitHub Actions failed `tests` (Run npm test) on night-shift/rounding_v2 at 3333333 after 2 fix rounds");
+  assert.equal(result.merge.status, "held");
+  assert.equal(result.merge.reason, result.publish.reason);
+  assert.equal(fake.count("runTirion"), 3);
+  assert.equal(fake.count("commitAndPush"), 3);
+  assert.equal(fake.count("readBranchGate"), 0);
+  assert.equal(fake.count("mergeToMain"), 0);
+
+  const mixedDir = await tempDir(context);
+  const mixed = createFakeDeps({
+    ci: [failedChecks, passedChecks], gates: [failedGate], issues: [[sampleIssue]],
+    overrides: { waitForBranchAnalysis: sonarBlockedByCi(1).waitForBranchAnalysis }
+  });
+  const blocked = (await runFlagWorkflow({ directory: mixedDir, flag: "rounding_v2", keep: true, model: crewModel(), deps: mixed.deps })).output;
+  assert.equal(blocked.outcome, "blocked");
+  assert.equal(blocked.publish.fixRounds, 2);
+  assert.deepEqual(blocked.publish.history.map((entry) => entry.fix?.kind ?? null), ["ci", "sonar", null]);
+  assert.match(blocked.publish.reason, /after 2 SonarQube fix rounds/);
+  assert.equal(mixed.count("runTirion"), 3);
+});
+
+test("a GitHub Actions failure only in the SonarQube scan is the gate's verdict, read from SonarQube", async (context) => {
+  const directory = await tempDir(context);
+  const gateJob = { status: "failed", failedJobs: [{ job: "sonar", step: "Scan and wait for the quality gate" }], url: failedChecks.url };
+  const fake = createFakeDeps({
+    ci: [gateJob, passedChecks], gates: [failedGate, passedGate], issues: [[sampleIssue], []],
+    overrides: {
+      waitForBranchAnalysis: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { status: "analysed", attempts: 1 };
+      }
+    }
+  });
+  const result = (await runFlagWorkflow({ directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps })).output;
+  assert.equal(result.outcome, "merged");
+  assert.equal(result.publish.fixRounds, 1);
+  assert.equal(result.publish.history[0].ci.sonarGateOnly, true);
+  assert.equal(result.publish.history[0].gate, "failed");
+  assert.equal(result.publish.history[0].fix.kind, "sonar");
+  assert.match(fake.calls.filter(({ name }) => name === "runTirion")[1].args.task, /## SonarQube issues to fix/);
 });
 
 test("the merge step re-reads the gate and holds when it no longer passes", async (context) => {

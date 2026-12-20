@@ -189,7 +189,8 @@ test("cleanupPrompt states the flag, the kept behaviour and the rules", () => {
   assert.match(text, /node --test sample-app\/test\/\*\.test\.mjs/);
   assert.match(text, /- sample-app\/src\/checkout\.mjs/);
   assert.doesNotMatch(text, /Previous attempt|SonarQube|Scout's brief/);
-  assert.match(text, /only commands you may run are `node --test sample-app\/test\/\*\.test\.mjs` and plain `git` commands/);
+  assert.match(text, /only commands you may run are `npm test`, `node --test sample-app\/test\/\*\.test\.mjs` and plain `git` commands/);
+  assert.match(text, /The whole repository's tests must pass, not only sample-app's: run `npm test` too\./);
   assert.match(text, /No inline code: no `node -e` or `--eval`, no `\$\(\.\.\.\)` command substitution, and no piping code into an interpreter/);
   assert.match(text, /Read and edit files only with your file tools/);
 
@@ -230,7 +231,8 @@ test("sonarFixPrompt asks for exactly the listed issues, no behaviour change, in
   assert.match(text, /Leave every feature flag check/);
   assert.match(text, /make sure every test passes/);
   assert.match(text, /No inline code: no `node -e` or `--eval`, no `\$\(\.\.\.\)` command substitution/);
-  assert.match(text, /only commands you may run are `node --test sample-app\/test\/\*\.test\.mjs` and plain `git` commands/);
+  assert.match(text, /only commands you may run are `npm test`, `node --test sample-app\/test\/\*\.test\.mjs` and plain `git` commands/);
+  assert.match(text, /The whole repository's tests must pass/);
   assert.doesNotMatch(text, /Previous attempt|Scout's brief|feature flag `/);
 
   const retried = sonarFixPrompt({ file: "sample-app/src/pricing.mjs", issues, brief: "Return directly.", failures: ["not ok 2 - prices"] });

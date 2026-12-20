@@ -12,7 +12,7 @@ const owner = "333333333333333333";
 const bot = "444444444444444444";
 const reactionsUrl = `https://discord.com/api/v10/channels/${channelId}/messages/${messageId}/reactions/%E2%9C%85`;
 
-const sampleApprovals = JSON.parse(await readFile(new URL("../sample-app/flags/approvals.json", import.meta.url), "utf8"));
+const sampleApprovals = JSON.parse(await readFile(new URL("./fixtures/sample-app/flags/approvals.json", import.meta.url), "utf8"));
 const state = (enabled, overrides = 0) => ({ enabled, segmentOverrides: overrides, identityOverrides: 0 });
 const flag = (name, extra = {}) => ({
   name, type: "boolean", retirementApproved: false, approvedAfterMinutes: null,

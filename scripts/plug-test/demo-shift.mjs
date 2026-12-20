@@ -1,8 +1,9 @@
 // One offline demo shift for `npm run plug-test`: the real supervisor (`runShift`) with the real git
 // workspace operations on a temporary repository, the fake Tirion in ./fake-tirion.mjs, a fake SonarQube
-// that passes every gate after a short delay, and a scripted Omega model. Nothing here reaches the network.
+// that passes every gate after a short delay, GitHub Actions checks that pass, and a scripted Omega model.
+// Nothing here reaches the network.
 // Usage: node scripts/plug-test/demo-shift.mjs <work-directory>
-//   <work-directory>/repo   a clone of a local bare remote holding a copy of sample-app/
+//   <work-directory>/repo   a clone of a local bare remote holding a copy of test/fixtures/sample-app/
 //   <work-directory>/crew   where runs/<shift>/ is written
 // Running it again with the same directory resumes the shift, exactly like `npm run shift`.
 import { join } from "node:path";
@@ -16,6 +17,7 @@ const DEMO_HOURS = 0.5;
 const DEMO_INTERVAL_MINUTES = 10;
 const SONAR_DELAY_MS = 4_000;
 const SONAR_DASHBOARD = "https://sonarcloud.io/dashboard?id=night-shift-plug-test";
+const GITHUB_ACTIONS = "https://github.com/night-shift/plug-test/actions";
 
 const fakeTirion = fileURLToPath(new URL("./fake-tirion.mjs", import.meta.url));
 
@@ -23,7 +25,7 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** The crew's deps: real git in `repo`, the fake Tirion, and a SonarQube that always passes. */
+/** The crew's deps: real git in `repo`, the fake Tirion, and a SonarQube and GitHub Actions that always pass. */
 function demoDeps(repo) {
   const real = createCrewDeps({ root: repo, projectKey: "night-shift-plug-test", tirionBin: fakeTirion, tirionModel: "fake-tirion" });
   const passed = { status: "passed", failedConditions: [], url: SONAR_DASHBOARD };
@@ -34,6 +36,7 @@ function demoDeps(repo) {
       await delay(SONAR_DELAY_MS);
       return { status: "analysed", attempts: 1 };
     },
+    waitForBranchChecks: async () => ({ status: "passed", failedJobs: [], url: GITHUB_ACTIONS, attempts: 1 }),
     readBranchGate: async () => ({ ...passed }),
     readBranchIssues: async () => []
   };

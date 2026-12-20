@@ -51,6 +51,7 @@ function branchGate(result) {
   const publish = result?.publish;
   if (!publish) return "—";
   if (publish.gate?.status) return publish.gate.status;
+  if (publish.ci?.status === "failed" && !publish.ci.sonarGateOnly) return "not analysed (GitHub Actions failed)";
   if (publish.status === "timed_out") return "no analysis (timed out)";
   if (publish.status === "skipped") return "not published";
   return publish.status ?? "—";
@@ -72,7 +73,7 @@ function roundProblems(round) {
     problems.push(`Tirion ended ${round.tirion.status}${round.tirion.summary ? ` (${oneLine(round.tirion.summary, 160)})` : ""}`);
   }
   if (round.scope && !round.scope.ok) problems.push(`scope check: ${(round.scope.problems ?? []).join("; ")}`);
-  if (round.tests && !round.tests.ok) problems.push("the sample-app tests failed");
+  if (round.tests && !round.tests.ok) problems.push("the repository tests (npm test) failed");
   return problems;
 }
 
@@ -93,6 +94,23 @@ function flagProblems(entry) {
   }
   for (const entryRound of result.publish?.history ?? []) {
     const sha = shortSha(entryRound.sha);
+    const ci = entryRound.ci;
+    const ciFailed = ci?.status === "failed" && !ci.sonarGateOnly;
+    if (ciFailed) {
+      const jobs = (ci.failedJobs ?? []).map(({ job, step }) => `${code(job)}${step ? ` (${step})` : ""}`).join(", ");
+      lines.push(`${name}: GitHub Actions failed ${jobs ? `${jobs} ` : ""}at ${sha}, so the crew stopped waiting for SonarQube` +
+        `${ci.url ? ` (${ci.url})` : ""}.`);
+    } else if (ci?.status === "timed_out") {
+      lines.push(`${name}: GitHub Actions did not finish for ${sha} within 25 minutes.`);
+    }
+    if (entryRound.fix && ciFailed) {
+      const problems = roundProblems(entryRound.fix);
+      lines.push(problems.length > 0
+        ? `${name}: GitHub Actions fix round ${entryRound.round + 1} failed: ${problems.join("; ")}.`
+        : `${name}: Tirion ran GitHub Actions fix round ${entryRound.round + 1}.`);
+      continue;
+    }
+    if (ciFailed) continue;
     if (entryRound.analysis?.status && entryRound.analysis.status !== "analysed") {
       lines.push(`${name}: SonarQube did not analyse ${sha} within 25 minutes, so the branch was never judged.`);
       continue;

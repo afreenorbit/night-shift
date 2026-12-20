@@ -1,20 +1,30 @@
 // `npm run plug-test`: the pull-the-plug test in one command.
 // It runs a short, fully offline demo shift in a temporary folder (a throwaway git repository with a local
-// bare remote holding a copy of sample-app/, the real supervisor and git operations, a fake Tirion, a fake
-// SonarQube and a scripted model), kills the shift process hard once the first flag's build step has
+// bare remote holding a copy of the frozen fixture test/fixtures/sample-app/ (never the live sample-app/, which
+// the crew changes), the real supervisor and git operations, a fake Tirion, a fake SonarQube and GitHub Actions,
+// and a scripted model), kills the shift process hard once the first flag's build step has
 // finished, runs the same command again and checks from the logs that the shift picked up where it stopped
 // and that no finished step ran twice. Prints PASS (exit 0) or FAIL and why (exit 1).
 // `--keep` leaves the temporary folder in place for a closer look.
 import { spawn, spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { FileOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { FLAG_STEPS } from "../src/flag-workflow.mjs";
 import { defaultRun } from "../src/git-workspace.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+/**
+ * The storefront the demo shift works on: a frozen copy, so the test does not depend on which flags the crew
+ * has already retired from the live sample-app/.
+ */
+export const SAMPLE_APP_SOURCE = fileURLToPath(new URL("../test/fixtures/sample-app", import.meta.url));
+/** The demo repository's package.json: its `npm test` (the crew's local check) runs the storefront's tests. */
+export const DEMO_PACKAGE_JSON = {
+  name: "night-shift-plug-test", private: true, scripts: { test: "node --test sample-app/test/*.test.mjs" }
+};
 const shiftScript = fileURLToPath(new URL("./plug-test/demo-shift.mjs", import.meta.url));
 const SHIFT_ID = "plug-test";
 const TIME_LIMIT_MS = 115_000;
@@ -82,8 +92,9 @@ async function setUpRepository(work, env) {
   const seed = join(work, "seed");
   await git(work, "init", "--bare", "-b", "main", remote);
   await git(work, "init", "-b", "main", seed);
-  await cp(join(root, "sample-app"), join(seed, "sample-app"), { recursive: true });
-  await writeFile(join(seed, "README.md"), "# Night Shift plug test\n\nA throwaway copy of sample-app/.\n");
+  await cp(SAMPLE_APP_SOURCE, join(seed, "sample-app"), { recursive: true });
+  await writeFile(join(seed, "README.md"), "# Night Shift plug test\n\nA throwaway copy of test/fixtures/sample-app/.\n");
+  await writeFile(join(seed, "package.json"), `${JSON.stringify(DEMO_PACKAGE_JSON, null, 2)}\n`);
   await git(seed, "add", "-A");
   await git(seed, "commit", "-q", "-m", "Copy of sample-app for the plug test");
   await git(seed, "remote", "add", "origin", remote);
@@ -238,9 +249,9 @@ async function main() {
   let checks = [];
   try {
     say("Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.");
-    say("Everything runs offline in a temporary folder: fake Tirion, fake SonarQube, scripted model, local git remote.");
+    say("Everything runs offline in a temporary folder: fake Tirion, fake SonarQube and GitHub Actions, scripted model, local git remote.");
     say();
-    say(`1. Setting up a throwaway repository with a copy of sample-app/ in ${work}`);
+    say(`1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in ${work}`);
     const { remote, git } = await setUpRepository(work, env);
 
     say("2. Starting the shift (npm run shift, with the fakes)");
@@ -308,4 +319,4 @@ async function main() {
   }
 }
 
-await main();
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await main();

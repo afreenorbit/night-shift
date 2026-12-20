@@ -63,7 +63,7 @@ test("reads approvals and flag mentions from origin/main, not from the local che
   assert.deepEqual(await deps.grepFlag({ flag: "fuzzy_search" }), []);
   for (const name of [
     "grepFlag", "readApprovals", "readMainGate", "openWorkspace", "checkScope", "runTests", "commitAndPush",
-    "waitForBranchAnalysis", "readBranchGate", "readBranchIssues", "mergeToMain", "closeWorkspace", "runTirion", "cleanupPrompt",
+    "waitForBranchAnalysis", "waitForBranchChecks", "readBranchGate", "readBranchIssues", "mergeToMain", "closeWorkspace", "runTirion", "cleanupPrompt",
     "readMainIssues", "checkJanitorScope", "readBranchFileIssues", "sonarFixPrompt"
   ]) {
     assert.equal(typeof deps[name], "function", name);

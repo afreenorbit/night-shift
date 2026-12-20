@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests
+  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, npmCommand, openWorkspace, runTests
 } from "../src/git-workspace.mjs";
 
 // Commits in the temporary repositories need an identity; set it for this test process only.
@@ -30,6 +30,15 @@ import { route } from "../src/app.mjs";
 test("routes to the new page", () => assert.equal(route(), "/new"));
 `;
 
+// The worktree's `npm test` runs the sample-app tests and one repository-level test outside sample-app/.
+const packageJson = `${JSON.stringify({
+  name: "demo", private: true, scripts: { test: "node --test sample-app/test/*.test.mjs test/*.test.mjs" }
+})}\n`;
+const repoTest = `import assert from "node:assert/strict";
+import { test } from "node:test";
+test("the repository is fine", () => assert.ok(true));
+`;
+
 async function git(cwd, ...args) {
   return String((await defaultRun("git", args, { cwd })).stdout).trim();
 }
@@ -52,10 +61,12 @@ async function makeRepo(context) {
   await git(root, "init", "-b", "main", seed);
   await writeFiles(seed, {
     "README.md": "# demo\n",
+    "package.json": packageJson,
     "sample-app/flags/approvals.json": JSON.stringify({ flags: [{ name: "old_flow" }, { name: "keep_me" }] }),
     "sample-app/src/app.mjs": appSource,
     "sample-app/src/flags.mjs": flagsSource({ old_flow: true, keep_me: false }),
-    "sample-app/test/app.test.mjs": appTest
+    "sample-app/test/app.test.mjs": appTest,
+    "test/repo.test.mjs": repoTest
   });
   await git(seed, "add", "-A");
   await git(seed, "commit", "-m", "seed");
@@ -166,19 +177,35 @@ test("the janitor scope allows only the target file and sample-app/test, with no
   await assert.rejects(checkJanitorScope({ dir, file: "src/shift.mjs" }), /only changes files under sample-app\/src/);
 });
 
-test("runs the sample-app tests in the worktree", async (context) => {
+test("runs the repository's whole npm test in the worktree, not only the sample-app tests", async (context) => {
   const { repo, dir } = await makeRepo(context);
   await openWorkspace({ repo, dir, flag: "old_flow" });
   await removeOldFlow(dir);
   const passing = await runTests({ dir });
   assert.equal(passing.ok, true, passing.output);
-  assert.match(passing.output, /pass 1/);
+  assert.match(passing.output, /pass 2/);
 
   await writeFile(join(dir, "sample-app", "src", "app.mjs"), 'export function route() { return "/old"; }\n');
   const failing = await runTests({ dir });
   assert.equal(failing.ok, false);
   assert.match(failing.output, /fail 1/);
   assert.ok(failing.output.length <= 4000);
+
+  // A test outside sample-app/ fails the local checks too.
+  await removeOldFlow(dir);
+  await writeFile(join(dir, "test", "repo.test.mjs"), repoTest.replace("assert.ok(true)", "assert.ok(false)"));
+  const outside = await runTests({ dir });
+  assert.equal(outside.ok, false, outside.output);
+  assert.match(outside.output, /the repository is fine/);
+});
+
+test("npm is started through Node and npm's own script when it can be found, without a shell", () => {
+  const execPath = join("/opt", "node", "bin", "node");
+  const unixNpm = join("/opt", "node", "bin", "..", "lib", "node_modules", "npm", "bin", "npm-cli.js");
+  assert.deepEqual(npmCommand({ env: { npm_execpath: "/x/npm-cli.js" }, execPath, exists: () => true }), { cmd: execPath, args: ["/x/npm-cli.js"] });
+  assert.deepEqual(npmCommand({ env: {}, execPath, exists: (path) => path === unixNpm }), { cmd: execPath, args: [unixNpm] });
+  assert.deepEqual(npmCommand({ env: { npm_execpath: "/x/yarn.js" }, execPath, platform: "linux", exists: () => false }), { cmd: "npm", args: [] });
+  assert.deepEqual(npmCommand({ env: {}, execPath, platform: "win32", exists: () => false }), { cmd: "npm.cmd", args: [] });
 });
 
 test("pushes the flag branch, then rebases onto a moved main and merges it", async (context) => {

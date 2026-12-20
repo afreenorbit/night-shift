@@ -5,6 +5,7 @@ import { createProviderFromModel } from "@future-agi/omega-core";
 import { createCrewDeps } from "./crew-deps.mjs";
 import { createDiscordNotifier } from "./discord.mjs";
 import { createDiscordApprovals } from "./discord-approvals.mjs";
+import { DEFAULT_GITHUB_REPOSITORY, parseRepository } from "./github-checks.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 import { createShiftLog, runShift } from "./shift.mjs";
 
@@ -82,11 +83,21 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 const model = createProviderFromModel(process.env.OMEGA_MODEL ?? "anthropic:claude-haiku-5-5", {
   providerDefaults: { serverTools: false }
 });
+// GitHub Actions runs on the pushed branches are read from the public API; GITHUB_TOKEN, when set, only raises
+// the rate limit. It is a secret: it is never printed or logged.
+const githubRepository = process.env.GITHUB_REPOSITORY || DEFAULT_GITHUB_REPOSITORY;
+try {
+  parseRepository(githubRepository);
+} catch (error) {
+  fail(`GITHUB_REPOSITORY is not usable: ${error.message}.`);
+}
 const deps = createCrewDeps({
   root,
   projectKey,
   tirionBin: process.env.TIRION_BIN || "tirion",
-  tirionModel: process.env.TIRION_MODEL || "claude-opus-5-5"
+  tirionModel: process.env.TIRION_MODEL || "claude-opus-5-5",
+  githubRepository,
+  githubToken: process.env.GITHUB_TOKEN || undefined
 });
 
 try {

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { planFlags } from "../src/flag-plan.mjs";
 
-const approvals = JSON.parse(await readFile(new URL("../sample-app/flags/approvals.json", import.meta.url), "utf8"));
+const approvals = JSON.parse(await readFile(new URL("./fixtures/sample-app/flags/approvals.json", import.meta.url), "utf8"));
 const state = (enabled) => ({ enabled, segmentOverrides: 0, identityOverrides: 0 });
 const envelope = (flags) => ({ environments: ["staging", "production"], flags });
 const flag = (name, approvedAfterMinutes, enabled = true) => ({

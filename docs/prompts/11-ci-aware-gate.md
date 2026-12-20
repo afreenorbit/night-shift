@@ -1,0 +1,19 @@
+Read docs/design.md, src/crew-kit.mjs, src/flag-workflow.mjs, src/janitor-workflow.mjs, src/sonar.mjs, src/git-workspace.mjs, scripts/plug-test.mjs, scripts/plug-test/*, and the tests.
+
+What happened on the first real shift: Tirion correctly removed `old_checkout_flow` from sample-app and the sample-app tests passed, but GitHub Actions failed `npm test` on the branch because `npm run plug-test` (test/plug-test.test.mjs) copies the LIVE sample-app and expects `old_checkout_flow` to still exist. CI failed, so SonarQube never analysed the branch, and the crew waited the full 25 minutes.
+
+Fix both causes:
+
+1. The crew's own tests and tools must not depend on the live sample-app. Add a frozen copy at `test/fixtures/sample-app/` (copy the current sample-app: src, test, flags) and make scripts/plug-test.mjs and any other test under test/ or scripts/ that reads sample-app use the fixture instead. Make sure `sonar-project.properties` excludes `test/fixtures/**` from sources and duplication (`sonar.exclusions`, `sonar.cpd.exclusions`) and that `npm test` does not run the fixture's own tests (the test glob is test/*.test.mjs, so files under test/fixtures/ must not match; keep it that way). Add a test that proves the crew tests pass when a flag has been removed from the live sample-app (e.g. run plug-test against a temp copy where old_checkout_flow is already gone... or simply assert plug-test never reads the live sample-app path).
+
+2. CI-aware gatekeeping. Add `waitForBranchChecks({ owner, repo, branch, sha, timeoutMs, intervalMs, fetch, sleep })` in a new `src/github-checks.mjs` using GitHub's public REST API without a token (`GET https://api.github.com/repos/{owner}/{repo}/actions/runs?branch=<branch>&head_sha=<sha>`, then `/actions/runs/{id}/jobs`). Return `{ status: "passed" | "failed" | "timed_out", failedJobs: [{ job, step }], url }`. Use GITHUB_TOKEN from the environment as a Bearer token only if the caller passes one (optional), never log it. Respect rate limits (on 403/429 wait and retry a few times).
+   In the publish step (crew-kit / both workflows), run this in parallel with `waitForBranchAnalysis`: if CI fails first, stop waiting for SonarQube and treat it as a failed round: give Tirion the failing jobs/steps (and the last test output from a local full `npm test` run in the worktree, see below), let it fix, re-run checks, push again — counting against the same max 2 fix rounds. Log it as `SonarQube`/`Checks` lines like "GitHub Actions failed `tests` (Run npm test) on night-shift/<flag> at <sha>". Record CI results in the publish output and show them in the morning report's "What went wrong" and timeline.
+   Also make the local Checks step run the repository's full `npm test` in the worktree (not just sample-app tests) before pushing, so this kind of failure is caught before CI. Note in cleanupPrompt that the whole repository's tests must pass.
+
+owner/repo come from config (default `afreenorbit/night-shift`, overridable via the CLI env `GITHUB_REPOSITORY`).
+
+Tests with fakes for everything (no network).
+
+Working rules: nobody can approve commands. Do not open, read or edit any `.env*` file. No inline code or wrapper shells (`node -e`, `--eval`, `$(...)`, `sh -c`, `cmd /c`, `powershell -Command`); run commands directly. No env or git-config inspection, no `git push`, no network calls. `git push` to temporary bare repos in tests may fail in your sandbox; do not debug that. Use file tools and plain commands: `npm test`, `node --test <file>`, `git status`, `git diff`. Finish with the suite green except tests that need git push in your sandbox.
+
+Start by reading files with your file tools (read, grep, list); do not use the shell to explore. Use the shell only for `npm test`, `node --test <file>`, `git status` and `git diff`, each as a single plain command with no pipes.

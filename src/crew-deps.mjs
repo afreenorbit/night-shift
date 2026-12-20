@@ -4,6 +4,7 @@ import {
 import {
   readBranchGate, readBranchIssues, readMainGate, readMainIssues, readOpenIssues, waitForBranchAnalysis
 } from "./sonar.mjs";
+import { DEFAULT_GITHUB_REPOSITORY, parseRepository, waitForBranchChecks } from "./github-checks.mjs";
 import { cleanupPrompt, runTirion, sonarFixPrompt } from "./tirion-worker.mjs";
 
 function lines(text) {
@@ -35,8 +36,14 @@ export async function grepFlag({ repo, flag, remote = "origin", base = "main", r
   return lines(stdout).map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : line));
 }
 
-/** The real side effects of the crew: git in `root`, SonarQube Cloud for `projectKey`, and Tirion. */
-export function createCrewDeps({ root, projectKey, tirionBin, tirionModel, run = defaultRun }) {
+/**
+ * The real side effects of the crew: git in `root`, SonarQube Cloud for `projectKey`, GitHub Actions for
+ * `githubRepository` (`owner/repo`; `githubToken` is optional and only ever sent to GitHub), and Tirion.
+ */
+export function createCrewDeps({
+  root, projectKey, tirionBin, tirionModel, githubRepository = DEFAULT_GITHUB_REPOSITORY, githubToken, run = defaultRun
+}) {
+  const { owner, repo } = parseRepository(githubRepository);
   return {
     grepFlag: ({ flag }) => grepFlag({ repo: root, flag, run }),
     readApprovals: () => readApprovals({ repo: root, run }),
@@ -45,7 +52,9 @@ export function createCrewDeps({ root, projectKey, tirionBin, tirionModel, run =
     checkScope: ({ dir, flag }) => checkScope({ dir, flag, run }),
     runTests: ({ dir }) => runTests({ dir, run }),
     commitAndPush: ({ dir, flag, message }) => commitAndPush({ dir, flag, message, run }),
-    waitForBranchAnalysis: ({ branch, revision, timeoutMs }) => waitForBranchAnalysis({ projectKey, branch, revision, timeoutMs }),
+    waitForBranchAnalysis: ({ branch, revision, timeoutMs, signal }) => waitForBranchAnalysis({ projectKey, branch, revision, timeoutMs, signal }),
+    waitForBranchChecks: ({ branch, sha, timeoutMs, signal }) =>
+      waitForBranchChecks({ owner, repo, branch, sha, timeoutMs, signal, ...(githubToken ? { token: githubToken } : {}) }),
     readBranchGate: ({ branch }) => readBranchGate({ projectKey, branch }),
     readBranchIssues: ({ branch, files }) => readBranchIssues({ projectKey, branch, files }),
     mergeToMain: ({ dir }) => mergeToMain({ dir, run }),

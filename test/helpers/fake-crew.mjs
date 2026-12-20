@@ -10,6 +10,11 @@ export const failedGate = {
   status: "failed", failedConditions: [{ metric: "new_coverage", actual: "61.0", threshold: "80" }],
   url: "https://sonarcloud.io/summary/overall?id=x"
 };
+export const passedChecks = { status: "passed", failedJobs: [], url: "https://github.com/afreenorbit/night-shift/actions/runs/1", attempts: 1 };
+export const failedChecks = {
+  status: "failed", failedJobs: [{ job: "tests", step: "Run npm test" }],
+  url: "https://github.com/afreenorbit/night-shift/actions/runs/2", attempts: 2
+};
 export const sampleIssue = {
   rule: "javascript:S1481", severity: "MINOR", message: "Remove unused variable", file: "sample-app/src/pricing.mjs", line: 12
 };
@@ -27,6 +32,7 @@ export function createFakeDeps({
   gates = [passedGate],
   issues = [[]],
   analysis = { status: "analysed", attempts: 1 },
+  ci = [passedChecks],
   merge = { status: "merged", sha: "f".repeat(40), attempts: 1 },
   approvals,
   mainGate = { status: "passed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main" },
@@ -48,6 +54,7 @@ export function createFakeDeps({
   const nextMainIssues = player(openOnMain);
   const nextJanitorScope = janitorScopes ? player(janitorScopes) : null;
   const nextFileIssues = player(fileIssues);
+  const nextChecks = player(ci);
   let sessions = 0;
   let commits = 0;
   const deps = {
@@ -77,9 +84,13 @@ export function createFakeDeps({
       commits += 1;
       return String(commits).repeat(40);
     },
-    waitForBranchAnalysis: async (args) => {
+    waitForBranchAnalysis: async ({ signal, ...args }) => {
       record("waitForBranchAnalysis", args);
       return structuredClone(analysis);
+    },
+    waitForBranchChecks: async ({ signal, ...args }) => {
+      record("waitForBranchChecks", args);
+      return nextChecks();
     },
     readBranchGate: async ({ branch }) => {
       record("readBranchGate", { branch });

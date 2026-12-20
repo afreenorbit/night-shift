@@ -159,9 +159,13 @@ const commandRules = [
   "## Commands",
   "Nobody can approve commands during this run, so anything that needs approval fails.",
   "- Read and edit files only with your file tools.",
-  "- The only commands you may run are `node --test sample-app/test/*.test.mjs` and plain `git` commands such as `git status` or `git diff`.",
+  "- The only commands you may run are `npm test`, `node --test sample-app/test/*.test.mjs` and plain `git` commands such as `git status` or `git diff`.",
   "- No inline code: no `node -e` or `--eval`, no `$(...)` command substitution, and no piping code into an interpreter."
 ];
+
+// The crew runs the whole suite before it pushes, and GitHub Actions runs it on the branch.
+const wholeSuiteRule = "- The whole repository's tests must pass, not only sample-app's: run `npm test` too. " +
+  "If a failing test outside sample-app/ can only be fixed outside sample-app/, change nothing there and say so in your summary.";
 
 function failureList(failures) {
   return (Array.isArray(failures) ? failures : [failures])
@@ -207,6 +211,7 @@ export function cleanupPrompt({ flag, keep, files = [], brief = "", failures = [
     "- Touch nothing outside sample-app/.",
     "- Do not commit, push or switch branches; leave the changes in the working tree.",
     "- Run `node --test sample-app/test/*.test.mjs` and make sure every test passes before you finish.",
+    wholeSuiteRule,
     "",
     ...commandRules
   ];
@@ -247,6 +252,7 @@ export function sonarFixPrompt({ file, issues = [], brief = "", failures = [] })
     "- Leave every feature flag check and sample-app/flags/approvals.json as they are.",
     "- Do not commit, push or switch branches; leave the changes in the working tree.",
     "- Run `node --test sample-app/test/*.test.mjs` and make sure every test passes before you finish.",
+    wholeSuiteRule,
     "",
     ...commandRules
   ];
