@@ -5,13 +5,12 @@ import { assertFlagReader, cartSubtotalCents, fromCents } from "./cart.mjs";
 const VAT_RATE_BP = 2000;
 const BULK_DISCOUNT_BP = 500;
 const BULK_DISCOUNT_FROM_CENTS = 10000;
-const HOLIDAY_DISCOUNT_BP = 1000;
 
 // Prices a cart: subtotal, discount, VAT on the discounted amount, and total.
 export function priceCart(cart, isEnabled) {
   assertFlagReader(isEnabled);
   const subtotalCents = cartSubtotalCents(cart);
-  const discountRateBp = discountRate(subtotalCents, isEnabled);
+  const discountRateBp = discountRate(subtotalCents);
 
   const discountCents = roundCents(applyRate(subtotalCents, discountRateBp));
   const taxableCents = subtotalCents - discountCents;
@@ -25,12 +24,8 @@ export function priceCart(cart, isEnabled) {
   };
 }
 
-function discountRate(subtotalCents, isEnabled) {
-  let rateBp = subtotalCents >= BULK_DISCOUNT_FROM_CENTS ? BULK_DISCOUNT_BP : 0;
-  if (isEnabled("holiday_discount_2025")) {
-    rateBp += HOLIDAY_DISCOUNT_BP;
-  }
-  return rateBp;
+function discountRate(subtotalCents) {
+  return subtotalCents >= BULK_DISCOUNT_FROM_CENTS ? BULK_DISCOUNT_BP : 0;
 }
 
 function applyRate(cents, rateBp) {
