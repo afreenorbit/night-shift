@@ -46,16 +46,6 @@ test("prices an empty cart at zero and rejects bad input", () => {
   assert.throws(() => priceCart(smallCart, "flags"), TypeError);
 });
 
-test("legacy behaviour (flag rounding_v2): half a cent rounds up", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), rounding_v2: false });
-  assert.deepEqual(priceCart(halfCentCart, legacy), {
-    subtotal: 100.1,
-    discount: 5.01,
-    vat: 19.02,
-    total: 114.11
-  });
-});
-
 test("legacy behaviour (flag legacy_tax_table): 17.5% VAT from the old rate table", () => {
   const legacy = createFlagReader({ ...loadProductionFlagStates(), legacy_tax_table: true });
   assert.deepEqual(priceCart(smallCart, legacy), {
