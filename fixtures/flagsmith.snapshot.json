@@ -1,0 +1,32 @@
+{
+  "environments": ["staging", "production"],
+  "flags": [
+    {
+      "name": "old_checkout_flow",
+      "type": "boolean",
+      "retirementApproved": true,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "checkout_v2",
+      "type": "boolean",
+      "retirementApproved": false,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 1, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "guildgate_kill_switch",
+      "type": "boolean",
+      "retirementApproved": false,
+      "states": {
+        "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    }
+  ]
+}
