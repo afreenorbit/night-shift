@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { createProviderFromModel } from "@future-agi/omega-core";
 import { createCrewDeps } from "./crew-deps.mjs";
 import { createDiscordNotifier } from "./discord.mjs";
+import { createDiscordApprovals } from "./discord-approvals.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 import { createShiftLog, runShift } from "./shift.mjs";
 
@@ -42,6 +43,19 @@ try {
   fail(`DISCORD_WEBHOOK_URL is not usable: ${error.message}. Leave it empty to run without Discord.`);
 }
 
+// Optional ✅ approvals in Discord: only when the bot token, the channel and the approvers are all set.
+// The token is a secret: it is never printed or logged.
+let discordApprovals;
+try {
+  discordApprovals = createDiscordApprovals({
+    token: process.env.DISCORD_BOT_TOKEN,
+    channelId: process.env.DISCORD_CHANNEL_ID,
+    approverIds: process.env.DISCORD_APPROVER_IDS
+  });
+} catch (error) {
+  fail(`Discord approvals are not usable: ${error.message}. Leave DISCORD_BOT_TOKEN empty to run without them.`);
+}
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 let shiftDir;
 try {
@@ -77,7 +91,7 @@ const deps = createCrewDeps({
 
 try {
   await runShift({
-    root, shiftId: values.shift, hours, intervalMinutes, deps, model, notifier,
+    root, shiftId: values.shift, hours, intervalMinutes, deps, model, notifier, discordApprovals, sonarProjectKey: projectKey,
     print: (line) => console.log(line)
   });
   console.log(`Morning report: ${join(shiftDir, "morning-report.md")}`);

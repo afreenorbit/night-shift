@@ -15,7 +15,7 @@ export function priceCart(cart, isEnabled) {
 
   const discountCents = roundCents(applyRate(subtotalCents, discountRateBp), isEnabled);
   const taxableCents = subtotalCents - discountCents;
-  const vatCents = roundCents(applyRate(taxableCents, VAT_RATE_BP), isEnabled);
+  const vatCents = roundCents(applyRate(taxableCents, vatRate(isEnabled)), isEnabled);
 
   return {
     subtotal: fromCents(subtotalCents),
@@ -57,4 +57,14 @@ function roundHalfToEven(value) {
     return floor;
   }
   return floor % 2 === 0 ? floor : floor + 1;
+}
+
+// The VAT rates in force before the standard rate rose to 20%, in basis points.
+const LEGACY_VAT_RATES_BP = { standard: 1750, reduced: 500 };
+
+function vatRate(isEnabled) {
+  if (isEnabled("legacy_tax_table")) {
+    return LEGACY_VAT_RATES_BP.standard;
+  }
+  return VAT_RATE_BP;
 }

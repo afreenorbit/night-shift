@@ -195,8 +195,48 @@ function signOff({ merged, stuck }) {
   return "Quiet night. We kept watch anyway. — the night crew";
 }
 
-/** The morning report as Markdown, from shift.json only. */
-export function renderMorningReport(state, { shiftDir } = {}) {
+function isStuck(entry) {
+  return entry.state === "blocked" || entry.state === "failed";
+}
+
+/** The crew's closing line for the morning report, from the recorded outcomes only. */
+export function crewSignOff(state) {
+  const entries = [...flagEntries(state), ...jobEntries(state)];
+  return signOff({
+    merged: entries.filter((entry) => entry.state === "merged").length,
+    stuck: entries.filter(isStuck).length
+  });
+}
+
+function discordOutcome(entry) {
+  if (!entry) return "not started: it is no longer a retirement candidate";
+  if (entry.state === "merged") return `merged (${commitLink(entry.result)})`;
+  if (entry.state === "queued" || entry.state === "running") return `${entry.state}, not finished`;
+  return entry.state;
+}
+
+/** Flags approved with a ✅ in Discord, and requests still waiting for one (from discord-approvals.json). */
+function discordSection(out, state, discordApprovals) {
+  const requests = Object.entries(discordApprovals?.requests ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  const viaDiscord = Object.entries(state.flags ?? {})
+    .filter(([name, entry]) => entry.approvedVia === "discord" && !requests.some(([other]) => other === name));
+  if (requests.length === 0 && viaDiscord.length === 0) return;
+  out.push("", "## Approved in Discord", "");
+  const approved = [
+    ...requests.filter(([, request]) => request.status === "approved"),
+    ...viaDiscord.map(([name, entry]) => [name, { approvedBy: entry.approvedBy, approvedAt: entry.queuedAt }])
+  ];
+  for (const [name, request] of approved) {
+    out.push(`- ${code(name)}: ✅ from ${request.approvedBy ?? "an approver"} at ${localTime(request.approvedAt)}; ${discordOutcome(state.flags?.[name])}.`);
+  }
+  for (const [name, request] of requests) {
+    if (request.status === "pending") out.push(`- ${code(name)}: asked at ${localTime(request.requestedAt)}, no ✅ from an approver yet.`);
+    if (request.status === "unposted") out.push(`- ${code(name)}: the approval request could not be posted: ${oneLine(request.error ?? "no reason recorded", 200)}.`);
+  }
+}
+
+/** The morning report as Markdown, from shift.json and, when given, discord-approvals.json. */
+export function renderMorningReport(state, { shiftDir, discordApprovals } = {}) {
   const flags = flagEntries(state);
   const jobs = jobEntries(state);
   const count = (name) => flags.filter((entry) => entry.state === name).length;
@@ -246,6 +286,7 @@ export function renderMorningReport(state, { shiftDir } = {}) {
     out.push("", "Skipped, never touched:", "");
     for (const entry of skippedFlags) out.push(`- ${code(entry.name)}: ${entry.reason ?? "no reason recorded"}`);
   }
+  discordSection(out, state, discordApprovals);
   janitorSections(out, jobs);
 
   out.push("", "## What went wrong", "");
@@ -254,7 +295,7 @@ export function renderMorningReport(state, { shiftDir } = {}) {
   else for (const line of problems) out.push(`- ${line}`);
 
   out.push("", "## Needs a human", "");
-  const stuck = [...flags, ...jobs].filter((entry) => entry.state === "blocked" || entry.state === "failed");
+  const stuck = [...flags, ...jobs].filter(isStuck);
   if (stuck.length === 0) {
     out.push("Nothing is waiting for you.");
   } else {
@@ -270,14 +311,22 @@ export function renderMorningReport(state, { shiftDir } = {}) {
     for (const entry of notes) out.push(`- ${code(entry.name)}: ${oneLine(entry.result.notes, 800)}`);
   }
 
-  out.push("", `_${signOff({ merged: merged + jobCount("merged"), stuck: stuck.length })}_`, "");
+  out.push("", `_${crewSignOff(state)}_`, "");
   return out.join("\n");
 }
 
-/** Reads `shift.json` in `shiftDir` and (re)writes `morning-report.md` next to it. */
+async function readDiscordApprovals(shiftDir) {
+  try {
+    return JSON.parse(await readFile(join(shiftDir, "discord-approvals.json"), "utf8"));
+  } catch {
+    return null; // no Discord approvals this shift (or an unreadable file, which the report can do without)
+  }
+}
+
+/** Reads `shift.json` (and `discord-approvals.json`, if any) in `shiftDir` and (re)writes `morning-report.md`. */
 export async function writeMorningReport(shiftDir) {
   const state = JSON.parse(await readFile(join(shiftDir, "shift.json"), "utf8"));
-  const text = renderMorningReport(state, { shiftDir });
+  const text = renderMorningReport(state, { shiftDir, discordApprovals: await readDiscordApprovals(shiftDir) });
   const path = join(shiftDir, "morning-report.md");
   const temporary = `${path}.${process.pid}.tmp`;
   await writeFile(temporary, text);

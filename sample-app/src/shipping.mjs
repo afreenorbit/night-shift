@@ -1,6 +1,8 @@
 import { assertFlagReader, cartItemCount, cartSubtotalCents, fromCents } from "./cart.mjs";
 
 const FREE_SHIPPING_OVER_CENTS = 5000;
+// Gift-wrapped parcels are packed by hand and leave the warehouse a day later.
+const GIFT_WRAP_EXTRA_DAYS = 1;
 
 // Prices per destination country, in cents.
 const RATES = {
@@ -32,7 +34,11 @@ export function shippingQuote(cart, address, isEnabled) {
     options.push({ id: "express", price: fromCents(rate.expressCents), days: rate.expressDays });
   }
 
-  return { country, options };
+  const quote = { country, options };
+  if (isEnabled("gift_wrap_option")) {
+    quote.giftWrap = { extraDays: GIFT_WRAP_EXTRA_DAYS };
+  }
+  return quote;
 }
 
 function assertAddress(address) {

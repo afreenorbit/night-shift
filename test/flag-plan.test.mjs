@@ -35,6 +35,8 @@ test("overrides, missing approvals and control flags are skipped at any time", (
   const { skipped } = planFlags(approvals, { minutesSinceStart: 360 });
   assert.deepEqual(skipped, [
     { name: "ml_recommendations", reason: "inconsistent or invalid environment states" },
+    { name: "legacy_tax_table", reason: "retirement has not been approved" },
+    { name: "gift_wrap_option", reason: "retirement has not been approved" },
     { name: "checkout_v2", reason: "retirement has not been approved" },
     { name: "guildgate_kill_switch", reason: "excluded control flag" }
   ]);

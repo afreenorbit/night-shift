@@ -26,7 +26,8 @@ test("order summary lists lines, totals and the next step", () => {
     ],
     itemCount: 3,
     subtotal: 29.99,
-    nextStep: "/checkout/review"
+    nextStep: "/checkout/review",
+    giftWrap: { price: 3.5 }
   });
 });
 
@@ -43,4 +44,11 @@ test("legacy behaviour (flag old_checkout_flow): checkout goes to the legacy bas
   const summary = buildOrderSummary(cart, legacy);
   assert.equal(summary.heading, "Your basket");
   assert.equal(summary.nextStep, "/basket/legacy");
+});
+
+test("legacy behaviour (flag gift_wrap_option): no gift wrap is offered", () => {
+  const legacy = createFlagReader({ ...loadProductionFlagStates(), gift_wrap_option: false });
+  const summary = buildOrderSummary(cart, legacy);
+  assert.equal(Object.hasOwn(summary, "giftWrap"), false);
+  assert.equal(summary.heading, "Review your order");
 });

@@ -15,7 +15,8 @@ test("quotes standard and express delivery", () => {
     options: [
       { id: "standard", price: 4.99, days: 3 },
       { id: "express", price: 9.99, days: 1 }
-    ]
+    ],
+    giftWrap: { extraDays: 1 }
   });
 });
 
@@ -39,6 +40,13 @@ test("rejects empty carts and unknown destinations", () => {
 test("legacy behaviour (flag free_shipping_threshold): standard delivery is always charged", () => {
   const legacy = createFlagReader({ ...loadProductionFlagStates(), free_shipping_threshold: false });
   assert.equal(shippingQuote(cartOf(80), london, legacy).options[0].price, 4.99);
+});
+
+test("legacy behaviour (flag gift_wrap_option): no gift wrap delay", () => {
+  const legacy = createFlagReader({ ...loadProductionFlagStates(), gift_wrap_option: false });
+  const quote = shippingQuote(cartOf(29.99), london, legacy);
+  assert.equal(Object.hasOwn(quote, "giftWrap"), false);
+  assert.equal(quote.options.length, 2);
 });
 
 test("legacy behaviour (flag old_checkout_flow): no express option", () => {

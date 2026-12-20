@@ -16,3 +16,4 @@ Every code change on this branch was written by Tirion (claude-opus-5-5) from th
 - **Plug-test command and shift timeline** (`07-plug-test-and-timeline.md`, in a parallel worktree): cancelled after 6m 05s with the plug-test working, $1.75, session sess_e9d38d7df3855724
 - **Finish plug-test wiring and timeline page** (`07b-finish-tools.md`): completed in 5m 10s, 15 tool calls, $1.21, session sess_af835f5c39f66d1e
 - **Finish and review the SonarQube janitor**, two tries (`06b-finish-janitor.md`): cancelled after 40s (a `cmd /c` wrapper was denied), then completed in 3m 46s, 31 tool calls; $1.22 in total, sessions sess_79b9bd50a0dc7261, sess_af2a46f907358c48
+- **Discord approvals and colour-coded cards** (`08-discord-approvals.md`): incomplete after 17m 52s (work done and tested; some tool calls were denied), 44 tool calls, $2.89, session sess_a362c33964df26f5

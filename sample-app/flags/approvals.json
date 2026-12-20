@@ -72,6 +72,26 @@
       }
     },
     {
+      "name": "legacy_tax_table",
+      "type": "boolean",
+      "retirementApproved": false,
+      "approvedAfterMinutes": null,
+      "states": {
+        "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "gift_wrap_option",
+      "type": "boolean",
+      "retirementApproved": false,
+      "approvedAfterMinutes": null,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
       "name": "checkout_v2",
       "type": "boolean",
       "retirementApproved": false,

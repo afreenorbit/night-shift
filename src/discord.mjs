@@ -6,6 +6,18 @@ const username = "Night Shift";
 const webhookHosts = new Set(["discord.com", "discordapp.com"]);
 const webhookPath = /^\/api\/webhooks\/[^/]+\/[^/]+\/?$/;
 
+/** Card colours: green merged, amber blocked or held, red failed or restarted, blue shift news and the morning report. */
+export const COLORS = Object.freeze({ merged: 0x2ecc71, held: 0xf1c40f, failed: 0xe74c3c, info: 0x3498db });
+
+// Discord's embed limits (https://discord.com/developers/docs/resources/message#embed-object-embed-limits).
+const embedLimits = { title: 256, description: 4096, fields: 25, fieldName: 256, fieldValue: 1024, footer: 2048, total: 6000 };
+
+/** The SonarQube Cloud new-code summary of `branch`. */
+export function sonarBranchUrl(projectKey, branch) {
+  const encode = (value) => encodeURIComponent(String(value)).replaceAll("%2F", "/");
+  return `https://sonarcloud.io/summary/new_code?id=${encode(projectKey)}&branch=${encode(branch)}`;
+}
+
 function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -63,7 +75,7 @@ function splitMessage(text, limit = maxMessageLength) {
   return chunks.filter((chunk) => chunk.trim() !== "");
 }
 
-async function discardBody(response) {
+export async function discardBody(response) {
   try {
     await response.body?.cancel();
   } catch {
@@ -71,7 +83,8 @@ async function discardBody(response) {
   }
 }
 
-async function retryAfterMs(response) {
+/** How long Discord asks us to wait after a 429, from `retry_after` (seconds) in the body or the header. */
+export async function retryAfterMs(response) {
   let seconds;
   try {
     seconds = Number((await response.json())?.retry_after);
@@ -82,13 +95,75 @@ async function retryAfterMs(response) {
   return Math.min(seconds, maxRetryAfterSeconds) * 1000;
 }
 
+/** `text` cut to `limit` characters with an ellipsis, never between the halves of a surrogate pair. */
+export function clip(text, limit) {
+  const flat = String(text ?? "");
+  return flat.length > limit ? `${hardSplit(flat, limit - 1)[0]}…` : flat;
+}
+
+function isLinkUrl(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function embedSize(embed) {
+  return (embed.title?.length ?? 0) + (embed.description?.length ?? 0) + (embed.footer?.text.length ?? 0) +
+    (embed.fields ?? []).reduce((sum, field) => sum + field.name.length + field.value.length, 0);
+}
+
+/**
+ * Turns one card into Discord embeds within Discord's limits: a description over 4096 characters is split
+ * over several embeds (the title and link on the first; the fields and footer on the last, or on one more
+ * embed when they would not fit). Bad colours and links are left out. Returns [] when there is nothing to show.
+ */
+export function buildEmbeds({ title, description, color, fields, url, footer } = {}) {
+  const head = {};
+  const cleanTitle = clip(String(title ?? "").trim(), embedLimits.title);
+  if (cleanTitle) head.title = cleanTitle;
+  if (isLinkUrl(url)) head.url = url;
+  const colour = Number.isInteger(color) && color >= 0 && color <= 0xffffff ? { color } : {};
+  const cleanFields = (Array.isArray(fields) ? fields : [])
+    .filter((field) => field && String(field.name ?? "").trim() && String(field.value ?? "").trim())
+    .slice(0, embedLimits.fields)
+    .map((field) => ({
+      name: clip(String(field.name).trim(), embedLimits.fieldName),
+      value: clip(String(field.value).trim(), embedLimits.fieldValue),
+      ...(field.inline ? { inline: true } : {})
+    }));
+  const footerText = clip(String(footer ?? "").trim(), embedLimits.footer);
+  const chunks = String(description ?? "").trim() === "" ? [] : splitMessage(String(description), embedLimits.description);
+
+  const embeds = chunks.map((chunk, index) => ({ ...(index === 0 ? head : {}), ...colour, description: chunk }));
+  if (embeds.length === 0 && (head.title || cleanFields.length || footerText)) embeds.push({ ...head, ...colour });
+  if (embeds.length === 0) return [];
+  const tail = {};
+  if (cleanFields.length) tail.fields = cleanFields;
+  if (footerText) tail.footer = { text: footerText };
+  const last = embeds.at(-1);
+  if (embedSize({ ...last, ...tail }) <= embedLimits.total) {
+    Object.assign(last, tail);
+  } else {
+    const extra = { ...colour, ...tail };
+    while (extra.fields?.length && embedSize(extra) > embedLimits.total) extra.fields.pop();
+    if (extra.fields?.length === 0) delete extra.fields;
+    if (extra.fields || extra.footer) embeds.push(extra);
+  }
+  return embeds;
+}
+
 /**
  * Posts to a Discord webhook. Disabled when no URL is configured.
  * `post` never throws, and no returned reason or thrown message contains the webhook URL (a secret).
  */
 export function createDiscordNotifier({ webhookUrl, fetch: request = globalThis.fetch, sleep = defaultSleep } = {}) {
   if (webhookUrl === undefined || webhookUrl === null || (typeof webhookUrl === "string" && webhookUrl.trim() === "")) {
-    return { enabled: false, post: async () => ({ ok: true, skipped: true }) };
+    const skipped = async () => ({ ok: true, skipped: true });
+    return { enabled: false, post: skipped, postEmbed: skipped };
   }
   if (!isWebhookUrl(webhookUrl)) {
     throw new TypeError(
@@ -96,14 +171,14 @@ export function createDiscordNotifier({ webhookUrl, fetch: request = globalThis.
     );
   }
 
-  async function postOne(content) {
+  async function postOne(payload) {
     for (let attempt = 0; ; attempt += 1) {
       let response;
       try {
         response = await request(webhookUrl, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ username, content }),
+          body: JSON.stringify({ username, ...payload }),
           signal: AbortSignal.timeout(requestTimeoutMs)
         });
       } catch {
@@ -134,7 +209,7 @@ export function createDiscordNotifier({ webhookUrl, fetch: request = globalThis.
       const messages = splitMessage(text);
       if (messages.length === 0 || text.trim() === "") return { ok: false, reason: "Nothing to post" };
       for (let index = 0; index < messages.length; index += 1) {
-        const result = await postOne(messages[index]);
+        const result = await postOne({ content: messages[index] });
         if (!result.ok) return { ...result, sent: index };
       }
       return { ok: true, messages: messages.length };
@@ -143,7 +218,25 @@ export function createDiscordNotifier({ webhookUrl, fetch: request = globalThis.
     }
   }
 
-  return { enabled: true, post };
+  /**
+   * Posts a card: `{ title, description, color, fields: [{ name, value, inline }], url, footer }`. A long
+   * description becomes several cards, one message each. Never throws, like `post`.
+   */
+  async function postEmbed(card) {
+    try {
+      const embeds = buildEmbeds(card);
+      if (embeds.length === 0) return { ok: false, reason: "Nothing to post" };
+      for (let index = 0; index < embeds.length; index += 1) {
+        const result = await postOne({ embeds: [embeds[index]] });
+        if (!result.ok) return { ...result, sent: index };
+      }
+      return { ok: true, messages: embeds.length };
+    } catch {
+      return { ok: false, reason: "Posting to Discord failed" };
+    }
+  }
+
+  return { enabled: true, post, postEmbed };
 }
 
 function splitRow(line) {

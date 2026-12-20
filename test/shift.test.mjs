@@ -512,6 +512,71 @@ test("a restart resumes the running janitor job and never redoes a finished one"
   assert.match(report, /\| `javascript:S3863` \| .* \| \[bbbbbbb\]/);
 });
 
+test("Discord approvals: two requests per check, once per flag; a ✅ queues the flag at once and gets a reply; cards are colour-coded", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({ approvals: approvalsFor({ alpha_flow: [0, true], gift_flag: null, tax_flag: null, zed_flag: null, guildgate_brake: null }) });
+  const requested = [];
+  const replies = [];
+  const discordApprovals = {
+    enabled: true,
+    request: async ({ flag, keep, files }) => { requested.push({ flag, keep, files }); return `m-${flag}`; },
+    read: async (messageId) => (messageId === "m-gift_flag" && clock.now >= start + minutes(10)
+      ? { approved: true, approvedBy: "333" } : { approved: false, approvedBy: null }),
+    reply: async (messageId, content) => { replies.push({ messageId, content }); return { ok: true }; }
+  };
+  const cards = [];
+  const notifier = { enabled: true, post: async () => ({ ok: true }), postEmbed: async (card) => { cards.push(card); return { ok: true }; } };
+  const state = await runShift({
+    root, shiftId: "thumbs", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier, discordApprovals, sonarProjectKey: "proj"
+  });
+  const shiftDir = join(root, "runs", "thumbs");
+
+  assert.deepEqual(requested.map(({ flag }) => flag), ["gift_flag", "tax_flag", "zed_flag"]);
+  assert.deepEqual(requested[0].files, ["sample-app/src/pricing.mjs", "sample-app/test/pricing.test.mjs"]);
+  const gift = state.flags.gift_flag;
+  assert.equal(gift.state, "merged");
+  assert.equal(gift.approvedVia, "discord");
+  assert.equal(gift.approvedBy, "333");
+  assert.equal(gift.approvedAfterMinutes, 10);
+  assert.equal(state.flags.tax_flag, undefined, "waiting for Discord, not skipped");
+  assert.equal(state.flags.guildgate_brake.state, "skipped");
+  assert.equal(state.checks[0].waiting, 3);
+  assert.deepEqual(replies.map(({ messageId }) => messageId), ["m-gift_flag"]);
+  assert.match(replies[0].content, /^✅ `gift_flag` is retired: merged into main as \[/);
+
+  const saved = JSON.parse(await readFile(join(shiftDir, "discord-approvals.json"), "utf8"));
+  assert.equal(saved.requests.gift_flag.status, "approved");
+  assert.equal(saved.requests.gift_flag.reply.outcome, "merged");
+  assert.equal(saved.requests.tax_flag.status, "pending");
+  const log = await readFile(join(shiftDir, "shift-log.jsonl"), "utf8");
+  assert.match(log, /"role":"Supervisor","message":"Discord ✅ from 333 approved retiring gift_flag"/);
+  const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
+  assert.match(report, /## Approved in Discord\n\n- `gift_flag`: ✅ from 333 at \d\d:\d\d; merged/);
+  assert.match(report, /- `tax_flag`: asked at \d\d:\d\d, no ✅ from an approver yet\./);
+
+  // A restart neither re-posts nor loses the approvals.
+  const again = await runShift({
+    root, shiftId: "thumbs", hours: 1, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier, discordApprovals
+  });
+  assert.equal(requested.length, 3);
+  assert.equal(replies.length, 1);
+  assert.equal(again.flags.gift_flag.state, "merged");
+
+  const merged = cards.find((card) => card.title === "✅ alpha_flow merged into main");
+  assert.equal(merged.color, 0x2ecc71);
+  assert.match(merged.url, /\/commit\/f{40}$/);
+  assert.ok(merged.fields.some((field) => field.value.includes("https://sonarcloud.io/summary/new_code?id=proj&branch=night-shift/alpha_flow")));
+  assert.equal(cards[0].color, 0x3498db);
+  const morning = cards.find((card) => card.title === "☀️ Morning report: shift thumbs");
+  assert.equal(morning.color, 0x3498db);
+  assert.match(morning.footer, /the night crew/);
+  assert.doesNotMatch(morning.description, /\|---\|/);
+  assert.ok(cards.some((card) => card.title.startsWith("🔁") && card.color === 0xe74c3c), "a restart is red");
+});
+
 test("a disabled notifier is never asked to post", async (context) => {
   const root = await makeRoot(context);
   const clock = fakeClock();

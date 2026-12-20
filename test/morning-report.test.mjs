@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { renderMorningReport, writeMorningReport } from "../src/morning-report.mjs";
+import { crewSignOff, renderMorningReport, writeMorningReport } from "../src/morning-report.mjs";
 
 const at = (minutes) => new Date(Date.parse("2026-01-10T21:00:00.000Z") + minutes * 60_000).toISOString();
 const sha = "0123456789abcdef0123456789abcdef01234567";
@@ -134,6 +134,32 @@ test("janitor jobs are counted in the headline, tabled, and their fixed issues l
   assert.match(report, /\| `javascript:S1488` \| Immediately return this expression \\\| not a cell break \| `sample-app\/src\/pricing\.mjs:38` \|/);
   assert.match(report, /- `sonar-pricing`: Both issues fixed\./);
   assert.match(report, /Coffee's on us/);
+});
+
+test("flags approved in Discord get a short section, with requests still waiting for a ✅", async (context) => {
+  const viaDiscord = { ...mergedFlag("gift_wrap_option"), approvedAfterMinutes: 42, approvedVia: "discord", approvedBy: "333" };
+  const state = baseState({ rounding_v2: mergedFlag("rounding_v2"), gift_wrap_option: viaDiscord });
+  const discordApprovals = {
+    requests: {
+      gift_wrap_option: { status: "approved", messageId: "9", approvedBy: "333", approvedAt: at(42), requestedAt: at(0) },
+      legacy_tax_table: { status: "pending", messageId: "8", approvedBy: null, requestedAt: at(0) },
+      odd_flag: { status: "unposted", attempts: 1, error: "the approval request was not posted: Discord returned HTTP 403" }
+    }
+  };
+  const report = renderMorningReport(state, { discordApprovals });
+  assert.match(report, /## Approved in Discord\n\n- `gift_wrap_option`: ✅ from 333 at \d\d:\d\d; merged \(\[0123456\]\([^)]+\)\)\.\n/);
+  assert.match(report, /- `legacy_tax_table`: asked at \d\d:\d\d, no ✅ from an approver yet\./);
+  assert.match(report, /- `odd_flag`: the approval request could not be posted: .*HTTP 403\./);
+  assert.ok(report.indexOf("## Approved in Discord") > report.indexOf("## Flags"));
+  assert.doesNotMatch(renderMorningReport(state), /Approved in Discord\n\n- `legacy_tax_table`/);
+  assert.doesNotMatch(renderMorningReport(baseState({ rounding_v2: mergedFlag("rounding_v2") })), /Approved in Discord/);
+  assert.ok(report.trimEnd().endsWith(`_${crewSignOff(state)}_`));
+
+  const dir = await mkdtemp(join(tmpdir(), "night-shift-report-"));
+  context.after(() => rm(dir, { force: true, recursive: true }));
+  await writeFile(join(dir, "shift.json"), JSON.stringify(state));
+  await writeFile(join(dir, "discord-approvals.json"), JSON.stringify(discordApprovals));
+  assert.match((await writeMorningReport(dir)).text, /- `legacy_tax_table`: asked at/);
 });
 
 test("writeMorningReport writes morning-report.md next to shift.json", async (context) => {

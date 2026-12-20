@@ -8,6 +8,7 @@ import { fromCents, lineTotalCents } from "./cart.mjs";
 
 const REVIEW_PATH = "/checkout/review";
 const LEGACY_BASKET_PATH = "/basket/legacy";
+const GIFT_WRAP_CENTS = 350;
 
 // Where the "Checkout" button sends the shopper.
 export function checkoutDestination(isEnabled) {
@@ -38,11 +39,15 @@ export function buildOrderSummary(cart, isEnabled) {
     heading = "Review your order";
   }
 
-  return {
+  const summary = {
     heading,
     lines,
     itemCount: cartItemCount(cart),
     subtotal: fromCents(cartSubtotalCents(cart)),
     nextStep: checkoutDestination(isEnabled)
   };
+  if (isEnabled("gift_wrap_option")) {
+    summary.giftWrap = { price: fromCents(GIFT_WRAP_CENTS) };
+  }
+  return summary;
 }

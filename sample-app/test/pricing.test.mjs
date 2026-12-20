@@ -56,6 +56,16 @@ test("legacy behaviour (flag rounding_v2): half a cent rounds up", () => {
   });
 });
 
+test("legacy behaviour (flag legacy_tax_table): 17.5% VAT from the old rate table", () => {
+  const legacy = createFlagReader({ ...loadProductionFlagStates(), legacy_tax_table: true });
+  assert.deepEqual(priceCart(smallCart, legacy), {
+    subtotal: 29.99,
+    discount: 0,
+    vat: 5.25,
+    total: 35.24
+  });
+});
+
 test("legacy behaviour (flag holiday_discount_2025): 10% holiday discount", () => {
   const legacy = createFlagReader({ ...loadProductionFlagStates(), holiday_discount_2025: true });
   assert.deepEqual(priceCart(smallCart, legacy), {
