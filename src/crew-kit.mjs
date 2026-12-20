@@ -1,12 +1,12 @@
 // Pieces shared by the crew's Omega workflows (flag retirement and the SonarQube janitor): Tirion rounds with
-// local checks, the worktree, pushing and waiting for the SonarQube branch gate, the merge, and running a
-// checkpointed workflow that saves its result once.
+// local checks, the worktree, pushing, the pull request with its GitHub Actions runs and SonarQube gate, the
+// merge, and running a checkpointed workflow that saves its result once.
 import { access, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { OmegaRuntime, ProviderRegistry } from "@future-agi/omega-core";
 import { runCheckpointed } from "./run-checkpointed.mjs";
 
-/** How long the crew waits for SonarQube to analyse a pushed branch. */
+/** How long the crew waits for SonarQube to analyse a pull request. */
 export const SONAR_WAIT_MS = 25 * 60_000;
 /** The workflows' working steps, in order (the input and output steps are left out). */
 export const CREW_STEPS = ["scan", "scout", "workspace", "build", "publish", "gatekeeper", "merge", "reviewer", "result"];
@@ -195,7 +195,12 @@ export function ciBroke(ci) {
   return ci?.status === "failed" && !ci.sonarGateOnly;
 }
 
-/** How long the crew still waits for GitHub Actions once SonarQube has analysed the branch. */
+/** True when the GitHub Actions scan of the commit ran to its end, so SonarQube's verdict is that commit's. */
+function scanFinished(ci) {
+  return ci?.status === "passed" || Boolean(ci?.sonarGateOnly);
+}
+
+/** How long the crew still waits for GitHub Actions once SonarQube has analysed the pull request. */
 export const CI_AFTER_ANALYSIS_MS = 5 * 60_000;
 
 function within(promise, ms, onTimeout) {
@@ -207,66 +212,102 @@ function within(promise, ms, onTimeout) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-/**
- * Waits (up to 25 minutes) for SonarQube to analyse `sha` on `branch` and, at the same time, for the GitHub
- * Actions runs of that commit (when `deps.waitForBranchChecks` exists). When GitHub Actions fails first, the
- * SonarQube wait stops: no analysis will come. Once SonarQube has analysed the branch, the CI result is awaited
- * a little longer. Returns `{ analysis, gate, ci }`; `gate` is null when no analysis arrived (or CI failed).
- */
-export async function awaitBranchGate({ deps, say, branch, sha }) {
-  await say("SonarQube", `waiting for the analysis of ${branch} at ${shortSha(sha)} (up to 25 min)`, { sha });
-  const stop = new AbortController();
-  const sonar = deps.waitForBranchAnalysis({ branch, revision: sha, timeoutMs: SONAR_WAIT_MS, signal: stop.signal });
-  const checks = typeof deps.waitForBranchChecks === "function"
-    ? Promise.resolve()
-      .then(() => deps.waitForBranchChecks({ branch, sha, timeoutMs: SONAR_WAIT_MS, signal: stop.signal }))
-      .catch((error) => ({ status: "error", failedJobs: [], url: null, reason: error?.message ?? String(error) }))
-    : null;
+/** The pull request's description: the Scout's brief, what Tirion changed and in which session. */
+export function pullRequestBody({ brief, build }) {
+  const summary = build?.history?.at(-1)?.tirion?.summary;
+  const files = build?.changedFiles ?? [];
+  const sessions = build?.tirionSessions ?? [];
+  return [
+    "## Scout brief", "", String(brief ?? "").trim().slice(0, 3000) || "(no brief)", "",
+    "## What Tirion changed", "",
+    ...files.map((file) => `- \`${file}\``),
+    ...(summary ? ["", oneLine(summary, 1000)] : []), "",
+    `Tirion session: ${sessions.join(", ") || "no session id"}`, "",
+    "Opened by the Night Shift crew"
+  ].join("\n");
+}
 
-  let ci = null;
+async function openPullRequest({ deps, say, branch, sha, title, body }) {
+  let found;
+  try {
+    found = await deps.findOrOpenPullRequest({ head: branch, base: "main", title, body });
+  } catch (error) {
+    const reason = `could not open the pull request for ${branch}: ${error?.message ?? error}`;
+    await say("Supervisor", reason, { error: true, sha });
+    return { pr: null, error: reason };
+  }
+  const pr = { number: found.number, url: found.html_url };
+  await say("Supervisor", `pull request #${pr.number} for ${branch}: ${pr.url}`, { sha, prNumber: pr.number, prUrl: pr.url });
+  return { pr, error: null };
+}
+
+/**
+ * Opens (or reuses) the pull request of `branch`, then waits (up to 25 minutes) for SonarQube to analyse `sha`
+ * in it and, at the same time, for the GitHub Actions runs of that commit. When GitHub Actions fails first, the
+ * SonarQube wait stops: no analysis will come. Once SonarQube has analysed the pull request, the CI result is
+ * awaited a little longer; when SonarQube does not say which commit it analysed, CI is awaited to its end and
+ * the gate counts only if the scan of `sha` finished. Returns `{ pr, analysis, gate, ci, error }`; `gate` is
+ * null when there is no verdict for `sha`.
+ */
+export async function awaitPullRequestGate({ deps, say, branch, sha, title, body }) {
+  const { pr, error } = await openPullRequest({ deps, say, branch, sha, title, body });
+  if (!pr) return { pr, analysis: { status: "cancelled", attempts: null }, gate: null, ci: null, error };
+  const data = { sha, prNumber: pr.number, prUrl: pr.url };
+  const where = `${branch} at ${shortSha(sha)} in PR #${pr.number}`;
+
+  await say("SonarQube", `waiting for the analysis of ${where} (up to 25 min)`, data);
+  const stop = new AbortController();
+  const sonar = deps.waitForPullRequestAnalysis({ pullRequestNumber: pr.number, revision: sha, timeoutMs: SONAR_WAIT_MS, signal: stop.signal });
+  const checks = Promise.resolve()
+    .then(() => deps.waitForBranchChecks({ branch, sha, timeoutMs: SONAR_WAIT_MS, signal: stop.signal }))
+    .catch((failure) => ({ status: "error", failedJobs: [], url: null, reason: failure?.message ?? String(failure) }));
+
+  let ci;
   let result;
-  if (checks !== null) {
-    const first = await Promise.race([sonar.then((value) => ({ sonar: value })), checks.then((value) => ({ ci: value }))]);
-    if (first.ci) {
-      ci = ciRecord(first.ci);
-      if (ciBroke(ci)) {
-        stop.abort();
-        await sonar.catch(() => null);
-        await say("Checks", ciFailureLine(ci, branch, sha), { ok: false, ci: ci.status, failedJobs: ci.failedJobs, url: ci.url, sha });
-        await say("SonarQube", `stopped waiting for the analysis of ${branch} at ${shortSha(sha)}: GitHub Actions failed`, { ciFailed: true, sha });
-        return { analysis: { status: "cancelled", attempts: null }, gate: null, ci };
-      }
-      result = await sonar;
-    } else {
-      result = first.sonar;
-      const late = result.status === "analysed"
-        ? await within(checks, CI_AFTER_ANALYSIS_MS, () => {
-          stop.abort();
-          return { status: "pending", failedJobs: [], url: null, reason: "GitHub Actions had not finished when SonarQube had analysed the branch" };
-        })
-        : await checks;
-      ci = ciRecord(late);
-    }
-    stop.abort();
-    if (ci.status === "passed") {
-      await say("Checks", `GitHub Actions passed on ${branch} at ${shortSha(sha)}`, { ok: true, ci: ci.status, url: ci.url, sha });
-    } else if (ciBroke(ci)) {
+  const first = await Promise.race([sonar.then((value) => ({ sonar: value })), checks.then((value) => ({ ci: value }))]);
+  if (first.ci) {
+    ci = ciRecord(first.ci);
+    if (ciBroke(ci)) {
+      stop.abort();
+      await sonar.catch(() => null);
       await say("Checks", ciFailureLine(ci, branch, sha), { ok: false, ci: ci.status, failedJobs: ci.failedJobs, url: ci.url, sha });
-    } else if (!ci.sonarGateOnly) {
-      await say("Checks", `GitHub Actions ${ci.status === "timed_out" ? "did not finish within 25 minutes" : `result ${ci.status}`} on ${branch} at ${shortSha(sha)}`,
-        { ci: ci.status, url: ci.url, sha });
+      await say("SonarQube", `stopped waiting for the analysis of ${where}: GitHub Actions failed`, { ciFailed: true, ...data });
+      return { pr, analysis: { status: "cancelled", attempts: null }, gate: null, ci };
     }
-  } else {
     result = await sonar;
+  } else {
+    result = first.sonar;
+    const unverified = result.revisionVerified === false;
+    const late = result.status === "analysed" && !unverified
+      ? await within(checks, CI_AFTER_ANALYSIS_MS, () => {
+        stop.abort();
+        return { status: "pending", failedJobs: [], url: null, reason: "GitHub Actions had not finished when SonarQube had analysed the pull request" };
+      })
+      : await checks;
+    ci = ciRecord(late);
+  }
+  stop.abort();
+  if (ci.status === "passed") {
+    await say("Checks", `GitHub Actions passed on ${branch} at ${shortSha(sha)}`, { ok: true, ci: ci.status, url: ci.url, sha });
+  } else if (ciBroke(ci)) {
+    await say("Checks", ciFailureLine(ci, branch, sha), { ok: false, ci: ci.status, failedJobs: ci.failedJobs, url: ci.url, sha });
+  } else if (!ci.sonarGateOnly) {
+    await say("Checks", `GitHub Actions ${ci.status === "timed_out" ? "did not finish within 25 minutes" : `result ${ci.status}`} on ${branch} at ${shortSha(sha)}`,
+      { ci: ci.status, url: ci.url, sha });
   }
 
   const analysis = { status: result.status, attempts: result.attempts ?? null };
   if (result.status !== "analysed") {
-    if (ciBroke(ci)) return { analysis, gate: null, ci };
-    await say("SonarQube", `no analysis of ${branch} at ${shortSha(sha)} within 25 minutes`, { timedOut: true });
-    return { analysis, gate: null, ci };
+    if (!ciBroke(ci)) await say("SonarQube", `no analysis of ${where} within 25 minutes`, { timedOut: true, ...data });
+    return { pr, analysis, gate: null, ci };
   }
-  return { analysis, gate: await deps.readBranchGate({ branch }), ci };
+  if (result.revisionVerified === false && !scanFinished(ci)) {
+    const reason = `could not tell whether SonarQube had analysed ${shortSha(sha)}: GitHub Actions did not finish its scan`;
+    if (!ciBroke(ci)) await say("SonarQube", `no analysis of ${where}: ${reason}`, { timedOut: true, ...data });
+    return { pr, analysis: { ...analysis, status: "unverified" }, gate: null, ci, error: reason };
+  }
+  const gate = await deps.readPullRequestGate({ pullRequestNumber: pr.number });
+  return { pr, analysis, gate, ci };
 }
 
 /**
@@ -293,28 +334,93 @@ export async function ciFailures(deps, { dir, ci, branch, sha }) {
 /** Why a change was not merged, from its publish result. */
 export function heldReason(publish) {
   if (!publish || publish.status === "skipped") return "the change never passed the local checks, so it was not published";
-  if (publish.status === "timed_out") return "SonarQube did not analyse the branch within 25 minutes";
-  if (publish.status === "failed") return publish.reason ?? (ciBroke(publish.ci) ? "GitHub Actions failed on the branch" : "the SonarQube branch gate did not pass");
+  if (publish.status === "timed_out") return publish.reason ?? "SonarQube did not analyse the pull request within 25 minutes";
+  if (publish.status === "failed") return publish.reason ?? (ciBroke(publish.ci) ? "GitHub Actions failed on the branch" : "the SonarQube pull request gate did not pass");
   return `publishing ended ${publish.status}`;
 }
 
+/** True when the pull request was already merged at `sha` (a kill can cut the step off right after the merge). */
+async function mergedAlready(deps, { number, sha }) {
+  try {
+    const current = await deps.getPullRequest({ number });
+    return current?.merged && current.headSha === sha ? current : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The only step that writes to main: only on a recorded passed publish whose branch gate still reads
- * passed now; otherwise the change is held.
+ * The only step that writes to main, by merging the pull request: only on a recorded passed publish, with
+ * GitHub Actions passed, whose SonarQube gate and issues still read passed now; otherwise the change is held,
+ * the pull request stays open and gets the reason as a comment.
  */
-export async function mergeStep(deps, { publish: published, dir }) {
+export async function mergeStep(deps, { publish: published }) {
   const started = Date.now();
-  const hold = (reason, extra = {}) => json({ status: "held", reason, durationMs: Date.now() - started, ...extra });
-  if (published?.status !== "passed") return hold(heldReason(published));
-  if (published.gate?.status !== "passed") return hold(`the SonarQube branch gate is ${published.gate?.status ?? "unknown"}`);
-  const recheck = await deps.readBranchGate({ branch: published.branch });
-  if (recheck.status !== "passed") return hold(`the SonarQube branch gate reads ${recheck.status} at merge time`, { gateRecheck: recheck.status });
-  const merged = await deps.mergeToMain({ dir });
-  return json({
-    status: merged.status === "merged" ? "merged" : "failed",
-    sha: merged.sha ?? null, reason: merged.reason ?? null, attempts: merged.attempts ?? null,
-    gateRecheck: recheck.status, durationMs: Date.now() - started
+  const pr = published?.pr ?? null;
+  const done = (status, extra) => json({
+    status, prNumber: pr?.number ?? null, prUrl: pr?.url ?? null, ...extra, durationMs: Date.now() - started
   });
+  const hold = async (reason, extra = {}) => {
+    let commentError;
+    if (pr) {
+      try {
+        await deps.commentOnPullRequest({ number: pr.number, body: `The Night Shift crew held this pull request: ${reason}.` });
+      } catch (error) {
+        commentError = error?.message ?? String(error);
+      }
+    }
+    return done("held", { reason, ...extra, commentError });
+  };
+
+  if (published?.status !== "passed" || !pr) return hold(heldReason(published));
+  if (published.ci?.status !== "passed") return hold(`GitHub Actions did not pass on the pull request (${published.ci?.status ?? "no result"})`);
+  if (published.gate?.status !== "passed") return hold(`the SonarQube pull request gate is ${published.gate?.status ?? "unknown"}`);
+
+  const finish = async (sha, extra) => {
+    let localMainError;
+    try {
+      const local = await deps.updateLocalMain();
+      if (local?.updated === false) localMainError = local.reason;
+    } catch (error) {
+      localMainError = error?.message ?? String(error);
+    }
+    return done("merged", { sha, ...extra, localMainError });
+  };
+
+  const earlier = await mergedAlready(deps, { number: pr.number, sha: published.sha });
+  if (earlier) return finish(earlier.mergeCommitSha, {});
+
+  const recheck = await deps.readPullRequestGate({ pullRequestNumber: pr.number });
+  if (recheck.status !== "passed") return hold(`the SonarQube pull request gate reads ${recheck.status} at merge time`, { gateRecheck: recheck.status });
+  let openIssues;
+  try {
+    openIssues = await deps.readPullRequestIssues({ pullRequestNumber: pr.number });
+  } catch (error) {
+    return hold(`could not re-read the SonarQube issues at merge time: ${error?.message ?? error}`, { gateRecheck: "unknown" });
+  }
+  if (openIssues.length > 0) {
+    return hold(`the pull request has ${plural(openIssues.length, "open SonarQube issue")} at merge time`, { gateRecheck: "failed" });
+  }
+
+  const title = `${published.title} (#${pr.number})`;
+  const sessions = published.sessions?.join(", ") || "no session id";
+  let merged;
+  try {
+    merged = await deps.mergePullRequest({
+      number: pr.number, sha: published.sha, method: "squash", title,
+      message: `Tirion session: ${sessions}\nMerged by the Night Shift crew: ${pr.url}`
+    });
+  } catch (error) {
+    // The answer can be lost although GitHub merged.
+    const landed = await mergedAlready(deps, { number: pr.number, sha: published.sha });
+    if (landed) return finish(landed.mergeCommitSha, { gateRecheck: recheck.status });
+    const moved = error?.status === 409 ? " (the branch moved since it was checked)" : "";
+    return hold(`GitHub refused to merge the pull request: ${error?.message ?? error}${moved}`, { gateRecheck: recheck.status, refused: true });
+  }
+  if (!merged.merged) {
+    return hold(`GitHub did not merge the pull request: ${merged.message ?? "no reason given"}`, { gateRecheck: recheck.status, refused: true });
+  }
+  return finish(merged.sha, { gateRecheck: recheck.status });
 }
 
 /** merged, failed (no clean change or a failed merge) or blocked (held by SonarQube). */
@@ -345,6 +451,11 @@ export function crewAgents(model, agentRetry) {
   };
 }
 
+/** " (PR #3: https://github.com/o/r/pull/3)" for a log line, or nothing without a pull request. */
+export function prNote(number, url) {
+  return number ? ` (PR #${number}: ${url})` : "";
+}
+
 /** The shift-log line for the steps both workflows share; `name` is the backticked flag or job name. */
 export function commonStepSummary(step, content, name) {
   switch (step) {
@@ -354,10 +465,12 @@ export function commonStepSummary(step, content, name) {
       return oneLine(content);
     case "workspace":
       return `${content?.reused ? "reopened" : "opened"} worktree on ${content?.branch}`;
-    case "merge":
-      if (content?.status === "merged") return `merged ${name} into main as ${shortSha(content.sha)}`;
-      if (content?.status === "held") return `held ${name}: ${content.reason}`;
-      return `merge of ${name} failed: ${content?.reason ?? "unknown reason"}`;
+    case "merge": {
+      const pr = prNote(content?.prNumber, content?.prUrl);
+      if (content?.status === "merged") return `merged ${name} into main as ${shortSha(content.sha)}${pr}`;
+      if (content?.status === "held") return `held ${name}: ${content.reason}${pr}`;
+      return `merge of ${name} failed: ${content?.reason ?? "unknown reason"}${pr}`;
+    }
     case "result":
       return `${name} finished: ${content?.outcome}`;
     default:

@@ -189,6 +189,9 @@ export function npmCommand({ env = process.env, execPath = process.execPath, pla
   return { cmd: platform === "win32" ? "npm.cmd" : "npm", args: [] };
 }
 
+/** Variables that could write to GitHub: the change's own tests must not see them. */
+const githubTokenPattern = /^(GITHUB_TOKEN|GH_TOKEN)$/i;
+
 /**
  * Runs the repository's whole test suite (`npm test`) in the worktree, not only the sample-app tests, so a
  * change that breaks any test fails here before CI sees it.
@@ -198,7 +201,7 @@ export async function runTests({ dir, timeoutMs = 10 * 60_000, run = defaultRun 
   // would point npm at the wrong package, and node:test's context would break the inner test run.
   const env = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (/^npm_/i.test(key) || key.toUpperCase() === "NODE_TEST_CONTEXT") continue;
+    if (/^npm_/i.test(key) || key.toUpperCase() === "NODE_TEST_CONTEXT" || githubTokenPattern.test(key)) continue;
     env[key] = value;
   }
   Object.assign(env, { npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" });
@@ -229,37 +232,31 @@ export async function commitAndPush({ dir, flag, message, remote = "origin", run
   return (await git(run, dir, ["rev-parse", "HEAD"])).trim();
 }
 
-async function mergeAttempt({ dir, remote, base, run, tests }) {
-  await git(run, dir, ["fetch", remote]);
-  try {
-    await git(run, dir, ["rebase", `${remote}/${base}`]);
-  } catch (error) {
-    await git(run, dir, ["rebase", "--abort"]).catch(() => {});
-    return { status: "failed", reason: `rebase onto ${remote}/${base} failed: ${lastChars(errorText(error), 1000)}` };
+/** The worktree that has `branch` checked out, or null. */
+async function worktreeOn(run, repo, branch) {
+  let worktree = null;
+  for (const line of lines(await git(run, repo, ["worktree", "list", "--porcelain"]))) {
+    if (line.startsWith("worktree ")) worktree = line.slice("worktree ".length);
+    else if (line === `branch refs/heads/${branch}`) return worktree;
   }
-  const result = await tests({ dir, run });
-  if (!result.ok) {
-    return { status: "failed", reason: `tests failed after rebasing onto ${remote}/${base}`, output: result.output };
-  }
-  try {
-    await git(run, dir, ["push", remote, `HEAD:${base}`]);
-  } catch (error) {
-    return { status: "rejected", reason: `push to ${base} was rejected: ${lastChars(errorText(error), 1000)}` };
-  }
-  return { status: "merged", sha: (await git(run, dir, ["rev-parse", "HEAD"])).trim() };
+  return null;
 }
 
 /**
- * Rebases the flag branch onto `<remote>/<base>`, re-runs the tests and pushes it to
- * `<base>` without force. A rejected push (main moved meanwhile) is retried once.
+ * Fast-forwards the local `<base>` from `<remote>`, after a pull request was merged on GitHub. It never switches
+ * branches: the worktree that has `<base>` checked out is fast-forwarded in place, else only the branch moves.
+ * The merge already happened, so a failure is reported (`{ updated: false, reason }`), never thrown.
  */
-export async function mergeToMain({ dir, remote = "origin", base = "main", run = defaultRun, tests = runTests }) {
-  let result;
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    result = await mergeAttempt({ dir, remote, base, run, tests });
-    if (result.status !== "rejected") return { ...result, attempts: attempt };
+export async function updateLocalMain({ repo, remote = "origin", base = "main", run = defaultRun }) {
+  try {
+    await git(run, repo, ["fetch", remote]);
+    const holder = await worktreeOn(run, repo, base);
+    if (holder) await git(run, holder, ["merge", "--ff-only", `${remote}/${base}`]);
+    else await git(run, repo, ["fetch", ".", `refs/remotes/${remote}/${base}:refs/heads/${base}`]);
+    return { updated: true, sha: (await git(run, repo, ["rev-parse", base])).trim() };
+  } catch (error) {
+    return { updated: false, reason: lastChars(errorText(error), 1000) };
   }
-  return { status: "failed", reason: result.reason, attempts: 2 };
 }
 
 export async function closeWorkspace({ repo, dir, run = defaultRun }) {

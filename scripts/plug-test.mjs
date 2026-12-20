@@ -1,8 +1,8 @@
 // `npm run plug-test`: the pull-the-plug test in one command.
 // It runs a short, fully offline demo shift in a temporary folder (a throwaway git repository with a local
 // bare remote holding a copy of the frozen fixture test/fixtures/sample-app/ (never the live sample-app/, which
-// the crew changes), the real supervisor and git operations, a fake Tirion, a fake SonarQube and GitHub Actions,
-// and a scripted model), kills the shift process hard once the first flag's build step has
+// the crew changes), the real supervisor and git operations, a fake Tirion, a fake GitHub pull request API, a
+// fake SonarQube and GitHub Actions, and a scripted model), kills the shift process hard once the first flag's build step has
 // finished, runs the same command again and checks from the logs that the shift picked up where it stopped
 // and that no finished step ran twice. Prints PASS (exit 0) or FAIL and why (exit 1).
 // `--keep` leaves the temporary folder in place for a closer look.
@@ -232,6 +232,11 @@ async function verdict({ work, flag, killedAfter, eventsAtKill, restartRun, remo
   check(tirionCalls.length === 1, "Tirion ran once, before the kill, and was not called again", `Tirion ran ${tirionCalls.length} times`);
 
   const entry = state?.flags?.[flag];
+  const pulls = (await readJson(join(work, "pulls.json")))?.pulls ?? [];
+  const own = pulls.filter((pr) => pr.head === `night-shift/${flag}`);
+  check(own.length === 1 && own[0].mergeCommit, `one pull request was opened for ${flag}, reused after the restart and merged`,
+    `${own.length} pull requests, ${own.filter((pr) => pr.mergeCommit).length} merged`);
+
   const sha = entry?.result?.merge?.sha;
   check(entry?.state === "merged" && sha && sha === remoteMain,
     `${flag} was merged once into main (${sha ? sha.slice(0, 7) : "no commit"})`,
@@ -249,7 +254,7 @@ async function main() {
   let checks = [];
   try {
     say("Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.");
-    say("Everything runs offline in a temporary folder: fake Tirion, fake SonarQube and GitHub Actions, scripted model, local git remote.");
+    say("Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.");
     say();
     say(`1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in ${work}`);
     const { remote, git } = await setUpRepository(work, env);

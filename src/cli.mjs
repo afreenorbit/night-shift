@@ -83,8 +83,12 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 const model = createProviderFromModel(process.env.OMEGA_MODEL ?? "anthropic:claude-haiku-5-5", {
   providerDefaults: { serverTools: false }
 });
-// GitHub Actions runs on the pushed branches are read from the public API; GITHUB_TOKEN, when set, only raises
-// the rate limit. It is a secret: it is never printed or logged.
+// The crew works through pull requests, so it needs a GitHub token (Contents and Pull requests read/write on
+// this repository). It is a secret: it is never printed or logged.
+if (!process.env.GITHUB_TOKEN?.trim()) {
+  fail("Set GITHUB_TOKEN (for example in .env) to a token with Contents and Pull requests read/write on this repository: " +
+    "the crew opens and merges pull requests.");
+}
 const githubRepository = process.env.GITHUB_REPOSITORY || DEFAULT_GITHUB_REPOSITORY;
 try {
   parseRepository(githubRepository);
@@ -97,7 +101,7 @@ const deps = createCrewDeps({
   tirionBin: process.env.TIRION_BIN || "tirion",
   tirionModel: process.env.TIRION_MODEL || "claude-opus-5-5",
   githubRepository,
-  githubToken: process.env.GITHUB_TOKEN || undefined
+  githubToken: process.env.GITHUB_TOKEN.trim()
 });
 
 try {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, npmCommand, openWorkspace, runTests
+  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, npmCommand, openWorkspace, runTests, updateLocalMain
 } from "../src/git-workspace.mjs";
 
 // Commits in the temporary repositories need an identity; set it for this test process only.
@@ -73,14 +73,7 @@ async function makeRepo(context) {
   await git(seed, "remote", "add", "origin", remote);
   await git(seed, "push", "origin", "main");
   await git(root, "clone", remote, repo);
-  const pushToMain = async (text) => {
-    await git(seed, "pull", "--ff-only", "origin", "main");
-    await writeFile(join(seed, "README.md"), text);
-    await git(seed, "commit", "-am", `readme: ${text.trim()}`);
-    await git(seed, "push", "origin", "main");
-    return git(seed, "rev-parse", "HEAD");
-  };
-  return { root, remote, seed, repo, dir, pushToMain };
+  return { root, remote, seed, repo, dir };
 }
 
 async function removeOldFlow(dir) {
@@ -199,6 +192,19 @@ test("runs the repository's whole npm test in the worktree, not only the sample-
   assert.match(outside.output, /the repository is fine/);
 });
 
+test("the change's tests never get the crew's GitHub token", async () => {
+  let env;
+  const before = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = "secret";
+  try {
+    await runTests({ dir: ".", run: async (_cmd, _args, options) => { env = options.env; return { stdout: "" }; } });
+  } finally {
+    if (before === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = before;
+  }
+  assert.deepEqual(Object.keys(env).filter((key) => /^(GITHUB|GH)_TOKEN$/i.test(key)), []);
+});
+
 test("npm is started through Node and npm's own script when it can be found, without a shell", () => {
   const execPath = join("/opt", "node", "bin", "node");
   const unixNpm = join("/opt", "node", "bin", "..", "lib", "node_modules", "npm", "bin", "npm-cli.js");
@@ -208,8 +214,9 @@ test("npm is started through Node and npm's own script when it can be found, wit
   assert.deepEqual(npmCommand({ env: {}, execPath, platform: "win32", exists: () => false }), { cmd: "npm.cmd", args: [] });
 });
 
-test("pushes the flag branch, then rebases onto a moved main and merges it", async (context) => {
-  const { repo, dir, remote, pushToMain } = await makeRepo(context);
+test("pushes the flag branch, never main, and removes the worktree", async (context) => {
+  const { repo, dir, remote } = await makeRepo(context);
+  const before = await git(remote, "rev-parse", "refs/heads/main");
   await openWorkspace({ repo, dir, flag: "old_flow" });
   await removeOldFlow(dir);
   const sha = await commitAndPush({ dir, flag: "old_flow", message: "Remove flag old_flow" });
@@ -217,59 +224,39 @@ test("pushes the flag branch, then rebases onto a moved main and merges it", asy
   assert.equal(await git(dir, "log", "-1", "--format=%an %s"), "Night Shift Test Remove flag old_flow");
   assert.equal(await commitAndPush({ dir, flag: "old_flow", message: "again" }), sha, "nothing new to commit");
 
-  const moved = await pushToMain("# moved on\n");
-  const merged = await mergeToMain({ dir });
-  assert.equal(merged.status, "merged", merged.reason);
-  assert.equal(merged.attempts, 1);
-  assert.equal(await git(remote, "rev-parse", "refs/heads/main"), merged.sha);
-  assert.equal(await git(remote, "rev-parse", `${merged.sha}^`), moved);
-  assert.equal(await git(remote, "show", `${merged.sha}:sample-app/src/app.mjs`), cleanedSource.trim());
+  assert.equal(await git(remote, "rev-parse", "refs/heads/main"), before);
 
   await closeWorkspace({ repo, dir });
   await assert.rejects(access(dir));
   assert.ok(!(await git(repo, "worktree", "list")).includes("night-shift/old_flow"));
 });
 
-test("a push rejected because main moved is retried once", async (context) => {
-  const { repo, dir, remote, pushToMain } = await makeRepo(context);
-  await openWorkspace({ repo, dir, flag: "old_flow" });
-  await removeOldFlow(dir);
-  await commitAndPush({ dir, flag: "old_flow", message: "Remove flag old_flow" });
-
-  let races = 1;
-  const racingRun = async (cmd, args, options) => {
-    if (cmd === "git" && args[0] === "push" && args.includes("HEAD:main") && races > 0) {
-      races -= 1;
-      await pushToMain(`# race ${races}\n`);
-    }
-    return defaultRun(cmd, args, options);
+/** A git stand-in for updateLocalMain: records every call and answers `worktree list` with `porcelain`. */
+function fakeGit(porcelain, failOn) {
+  const calls = [];
+  const run = async (_cmd, args, { cwd }) => {
+    calls.push([cwd, args.join(" ")]);
+    if (args[0] === failOn) throw Object.assign(new Error("failed"), { stderr: "fatal: Not possible to fast-forward" });
+    if (args[0] === "worktree") return { stdout: porcelain };
+    return { stdout: args[0] === "rev-parse" ? "abc123\n" : "" };
   };
-  const merged = await mergeToMain({ dir, run: racingRun });
-  assert.equal(merged.status, "merged", merged.reason);
-  assert.equal(merged.attempts, 2);
-  assert.equal(await git(remote, "rev-parse", "refs/heads/main"), merged.sha);
+  return { calls, run };
+}
 
-  races = 2;
-  await writeFile(join(dir, "sample-app", "src", "extra.mjs"), "export const extra = 1;\n");
-  await commitAndPush({ dir, flag: "old_flow", message: "extra" });
-  const before = await git(remote, "rev-parse", "refs/heads/main");
-  const rejected = await mergeToMain({ dir, run: racingRun });
-  assert.equal(rejected.status, "failed");
-  assert.match(rejected.reason, /rejected/);
-  assert.equal(rejected.attempts, 2);
-  assert.notEqual(await git(remote, "rev-parse", "refs/heads/main"), before, "only the racing commits landed");
-  assert.equal(await git(remote, "cat-file", "-e", "refs/heads/main:sample-app/src/extra.mjs").catch(() => "missing"), "missing");
-});
+test("updating local main fast-forwards it from origin without switching any branch", async () => {
+  const held = fakeGit("worktree /repo\nHEAD 1\nbranch refs/heads/main\n\nworktree /work\nHEAD 2\nbranch refs/heads/night-shift/x\n");
+  assert.deepEqual(await updateLocalMain({ repo: "/repo", run: held.run }), { updated: true, sha: "abc123" });
+  assert.deepEqual(held.calls.map(([, args]) => args), [
+    "fetch origin", "worktree list --porcelain", "merge --ff-only origin/main", "rev-parse main"
+  ]);
 
-test("nothing reaches main when the tests fail after the rebase", async (context) => {
-  const { repo, dir, remote } = await makeRepo(context);
-  await openWorkspace({ repo, dir, flag: "old_flow" });
-  await removeOldFlow(dir);
-  await commitAndPush({ dir, flag: "old_flow", message: "Remove flag old_flow" });
-  const before = await git(remote, "rev-parse", "refs/heads/main");
-  const result = await mergeToMain({ dir, tests: async () => ({ ok: false, output: "1 failing" }) });
-  assert.equal(result.status, "failed");
-  assert.match(result.reason, /tests failed/);
-  assert.equal(result.output, "1 failing");
-  assert.equal(await git(remote, "rev-parse", "refs/heads/main"), before);
+  const free = fakeGit("worktree /repo\nHEAD 1\nbranch refs/heads/develop\n");
+  await updateLocalMain({ repo: "/repo", run: free.run });
+  assert.equal(free.calls[2][1], "fetch . refs/remotes/origin/main:refs/heads/main");
+  for (const { calls } of [held, free]) assert.ok(calls.every(([, args]) => !/^(checkout|switch|push|reset)\b/.test(args)));
+
+  const diverged = fakeGit("worktree /repo\nbranch refs/heads/main\n", "merge");
+  const result = await updateLocalMain({ repo: "/repo", run: diverged.run });
+  assert.equal(result.updated, false);
+  assert.match(result.reason, /fast-forward/);
 });

@@ -4,13 +4,16 @@ import {
   AgentWorkflowRunner, defineWorkflow, inputStep, InMemoryOmegaDurableTaskJournalStore, OmegaRuntime,
   outputStep, tool, ToolRegistry, toolStep
 } from "@future-agi/omega-core";
+import { prNote } from "./crew-kit.mjs";
 import { planFlags } from "./flag-plan.mjs";
 import { FLAG_STEPS, runFlagWorkflow as defaultRunFlagWorkflow, shortSha } from "./flag-workflow.mjs";
-import { COLORS, markdownForDiscord, sonarBranchUrl } from "./discord.mjs";
+import { COLORS, markdownForDiscord, sonarBranchUrl, sonarPullRequestUrl } from "./discord.mjs";
 import { findRetirementCandidates } from "./discord-approvals.mjs";
 import { planJanitorJobs } from "./janitor-plan.mjs";
 import { runJanitorWorkflow as defaultRunJanitorWorkflow } from "./janitor-workflow.mjs";
-import { COMMIT_URL, commitLink, crewSignOff, localTime, needsHumanReason, writeMorningReport } from "./morning-report.mjs";
+import {
+  COMMIT_URL, commitLink, crewSignOff, localTime, needsHumanReason, prLink, prOf, writeMorningReport
+} from "./morning-report.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 import { compareCodeUnits } from "./compare.mjs";
 
@@ -186,6 +189,11 @@ function janitorCounts(jobs) {
   return `SonarQube janitor: ${count("merged")} merged, ${count("blocked")} blocked, ${count("failed")} failed`;
 }
 
+/** " (PR [#3](url))" for a Discord message, or nothing without a pull request. */
+function prMention(entry) {
+  return prOf(entry) ? ` (PR ${prLink(entry)})` : "";
+}
+
 /** The morning report as a blue Discord card: its heading as the title and the crew's sign-off as the footer. */
 export function morningReportCard(markdown, state) {
   const lines = String(markdown ?? "").split("\n");
@@ -209,6 +217,7 @@ export function morningReportCard(markdown, state) {
  * are consistent but not yet approved (see findRetirementCandidates), at most two new requests per check
  * and once per flag per shift; a ✅ from a listed approver makes the flag due at once, and the request gets
  * a reply when the flag merges or is blocked. Requests and results live in `discord-approvals.json`.
+ * Every flag and job with a pull request records it as `pr` (`{ number, url }`) as soon as it is opened.
  */
 export async function runShift({
   root, shiftId, hours = 6, intervalMinutes = 10, now = Date.now, sleep = defaultSleep,
@@ -257,15 +266,27 @@ export async function runShift({
       }
     };
     const sonarLink = (branch) => (sonarProjectKey ? sonarBranchUrl(sonarProjectKey, branch) : null);
-    const linkFields = (result, branch) => [
-      ...(result?.merge?.status === "merged" && result.merge.sha ? [{ name: "Commit on main", value: commitLink(result), inline: true }] : []),
-      { name: "Branch", value: `\`${branch}\``, inline: true },
-      ...(sonarLink(branch) ? [{ name: "SonarQube", value: `[${branch} gate](${sonarLink(branch)})`, inline: true }] : [])
-    ];
+    const linkFields = (entry, branch) => {
+      const { result } = entry;
+      const pr = prOf(entry);
+      return [
+        ...(result?.merge?.status === "merged" && result.merge.sha ? [{ name: "Commit on main", value: commitLink(result), inline: true }] : []),
+        ...(pr ? [{ name: "Pull request", value: prLink(entry), inline: true }] : []),
+        { name: "Branch", value: `\`${branch}\``, inline: true },
+        ...(pr && sonarProjectKey
+          ? [{ name: "SonarQube", value: `[PR #${pr.number} gate](${sonarPullRequestUrl(sonarProjectKey, pr.number)})`, inline: true }]
+          : [])
+      ];
+    };
+    // The shift log, which also notes the pull request on the flag or job as soon as the crew opens it.
+    const logFor = (entry) => (role, message, data) => {
+      if (data?.prNumber) entry.pr = { number: data.prNumber, url: data.prUrl };
+      return log(role, message, data);
+    };
     const outcomeCard = ({ title, description, entry, branch }) => {
       const sha = entry.result?.merge?.status === "merged" ? entry.result.merge.sha : null;
       const color = { merged: COLORS.merged, blocked: COLORS.held }[entry.state] ?? COLORS.failed;
-      return { title, description, color, url: sha ? `${COMMIT_URL}${sha}` : undefined, fields: linkFields(entry.result, branch) };
+      return { title, description, color, url: sha ? `${COMMIT_URL}${sha}` : prOf(entry)?.url, fields: linkFields(entry, branch) };
     };
 
     // Discord approvals: requests and results survive a restart in discord-approvals.json.
@@ -487,8 +508,8 @@ export async function runShift({
       if (!["merged", "blocked", "failed"].includes(entry.state)) return;
       const branch = entry.result?.branch ?? `night-shift/${name}`;
       const content = entry.state === "merged"
-        ? `✅ \`${name}\` is retired: merged into main as ${commitLink(entry.result)}. Thanks for the approval.`
-        : `⚠️ \`${name}\` is ${entry.state}: ${needsHumanReason({ name, ...entry })}. It needs a human; branch \`${branch}\`.`;
+        ? `✅ \`${name}\` is retired: merged into main as ${commitLink(entry.result)}${prMention(entry)}. Thanks for the approval.`
+        : `⚠️ \`${name}\` is ${entry.state}: ${needsHumanReason({ name, ...entry })}. It needs a human; branch \`${branch}\`${prMention(entry)}.`;
       let result;
       try {
         result = await discordApprovals.reply(request.messageId, content);
@@ -562,7 +583,7 @@ export async function runShift({
       if (!resume) await log("Supervisor", `starting \`${name}\` (keep ${kept(entry.keep)})`, { flag: name });
       let outcome;
       try {
-        outcome = await runFlagWorkflow({ directory: flagDir(name), flag: name, keep: entry.keep, model, deps, resume, log });
+        outcome = await runFlagWorkflow({ directory: flagDir(name), flag: name, keep: entry.keep, model, deps, resume, log: logFor(entry) });
       } catch (error) {
         outcome = { status: "failed", error: error.message, step: null };
       }
@@ -577,16 +598,17 @@ export async function runShift({
       await save();
       const sha = entry.result?.merge?.sha;
       await log("Supervisor", `\`${name}\` is ${entry.state}${entry.state === "merged" ? ` (${shortSha(sha)} on main)` : ""}` +
-        `${entry.result?.error ? `: ${entry.result.error}` : ""}`, { flag: name, outcome: entry.state, sha: sha ?? null });
+        `${entry.result?.error ? `: ${entry.result.error}` : ""}${prNote(prOf(entry)?.number, prOf(entry)?.url)}`,
+      { flag: name, outcome: entry.state, sha: sha ?? null });
       await report();
       const branch = entry.result?.branch ?? `night-shift/${name}`;
       if (entry.state === "merged") {
-        await notify(`✅ \`${name}\` merged into main: ${commitLink(entry.result)}`, outcomeCard({
+        await notify(`✅ \`${name}\` merged into main: ${commitLink(entry.result)}${prMention(entry)}`, outcomeCard({
           title: `✅ ${name} merged into main`, entry, branch,
           description: `Retired \`${name}\` (kept ${kept(entry.keep)})${entry.approvedVia === "discord" ? `, approved in Discord by ${entry.approvedBy}` : ""}.`
         }));
       } else if (entry.state === "blocked" || entry.state === "failed") {
-        await notify(`⚠️ \`${name}\` ${entry.state}: ${needsHumanReason({ name, ...entry })}.`, outcomeCard({
+        await notify(`⚠️ \`${name}\` ${entry.state}: ${needsHumanReason({ name, ...entry })}.${prMention(entry)}`, outcomeCard({
           title: `⚠️ ${name} ${entry.state}`, entry, branch, description: `${needsHumanReason({ name, ...entry })}.`
         }));
       }
@@ -607,7 +629,7 @@ export async function runShift({
       try {
         outcome = await runJanitorWorkflow({
           directory: jobDir(name, attempt), workDir: join(jobRoot(name), "work"), fresh: attempt > 1,
-          job: name, file: entry.file, issues: entry.issues, model, deps, resume, log
+          job: name, file: entry.file, issues: entry.issues, model, deps, resume, log: logFor(entry)
         });
       } catch (error) {
         outcome = { status: "failed", error: error.message, step: null };
@@ -624,16 +646,17 @@ export async function runShift({
       const sha = entry.result?.merge?.sha;
       await log("Supervisor", `SonarQube janitor: \`${name}\` is ${entry.state}` +
         `${entry.state === "merged" ? ` (${shortSha(sha)} on main, ${plural(entry.result.fixedIssues?.length ?? 0, "issue")} fixed)` : ""}` +
-        `${entry.result?.error ? `: ${entry.result.error}` : ""}`, { job: name, outcome: entry.state, sha: sha ?? null });
+        `${entry.result?.error ? `: ${entry.result.error}` : ""}${prNote(prOf(entry)?.number, prOf(entry)?.url)}`,
+      { job: name, outcome: entry.state, sha: sha ?? null });
       await report();
       const branch = entry.result?.branch ?? `night-shift/${name}`;
       if (entry.state === "merged") {
         const fixed = `${plural(entry.result.fixedIssues?.length ?? 0, "issue")} fixed in \`${entry.file}\``;
-        await notify(`🧹 SonarQube janitor merged \`${name}\` (${fixed}): ${commitLink(entry.result)}`, outcomeCard({
+        await notify(`🧹 SonarQube janitor merged \`${name}\` (${fixed}): ${commitLink(entry.result)}${prMention(entry)}`, outcomeCard({
           title: `🧹 SonarQube janitor merged ${name}`, entry, branch, description: `${fixed}.`
         }));
       } else if (entry.state === "blocked" || entry.state === "failed") {
-        await notify(`⚠️ SonarQube janitor \`${name}\` ${entry.state}: ${needsHumanReason({ name, ...entry })}.`, outcomeCard({
+        await notify(`⚠️ SonarQube janitor \`${name}\` ${entry.state}: ${needsHumanReason({ name, ...entry })}.${prMention(entry)}`, outcomeCard({
           title: `⚠️ SonarQube janitor ${name} ${entry.state}`, entry, branch, description: `${needsHumanReason({ name, ...entry })}.`
         }));
       }

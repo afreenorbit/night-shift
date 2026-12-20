@@ -38,7 +38,7 @@ async function waitForSonarWait(directory, child) {
   const deadline = Date.now() + 45_000;
   while (Date.now() < deadline && child.exitCode === null) {
     const text = await readFile(join(directory, "calls.txt"), "utf8").catch(() => "");
-    if (text.includes("waitForBranchAnalysis")) return;
+    if (text.includes("waitForPullRequestAnalysis")) return;
     await setTimeout(50);
   }
   assert.fail("The flag workflow never reached the SonarQube wait");
@@ -73,8 +73,8 @@ test("a flag workflow killed mid-way resumes without repeating finished steps", 
   assert.equal(counts.runTests, 1);
   // The publish step was cut off, so it ran again; everything after it ran once.
   assert.equal(counts.commitAndPush, 2);
-  assert.equal(counts.waitForBranchAnalysis, 2);
-  assert.equal(counts.mergeToMain, 1);
+  assert.equal(counts.waitForPullRequestAnalysis, 2);
+  assert.equal(counts.mergePullRequest, 1);
   assert.equal(counts.closeWorkspace, 1);
 
   const events = await readEvents(directory);
@@ -109,9 +109,10 @@ test("a SonarQube janitor job killed mid-way resumes without repeating finished 
 
   const counts = {};
   for (const name of await calls(directory)) counts[name] = (counts[name] ?? 0) + 1;
-  for (const name of ["openWorkspace", "runTirion", "checkJanitorScope", "runTests", "readBranchFileIssues", "mergeToMain", "closeWorkspace"]) {
+  for (const name of ["openWorkspace", "runTirion", "checkJanitorScope", "runTests", "mergePullRequest", "closeWorkspace"]) {
     assert.equal(counts[name], 1, name);
   }
+  assert.equal(counts.readPullRequestIssues, 2, "once when publishing, once again before the merge");
   assert.equal(counts.commitAndPush, 2, "the cut-off publish step ran again");
   const saved = JSON.parse(await readFile(join(directory, "result.json"), "utf8"));
   assert.equal(saved.output.outcome, "merged");

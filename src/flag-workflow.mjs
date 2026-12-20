@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { agentStep, defineWorkflow, inputStep, outputStep, tool, ToolRegistry, toolStep } from "@future-agi/omega-core";
 import {
-  awaitBranchGate, buildRounds, ciBroke, ciFailureLine, ciFailures, closeMergedWorkspace, commonStepSummary, CREW_STEPS,
+  awaitPullRequestGate, buildRounds, ciBroke, ciFailureLine, ciFailures, closeMergedWorkspace, commonStepSummary, CREW_STEPS,
   crewAgents, crewSay, describeFailedJobs, json, localChecks, mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural,
-  pushBranch, runCrewWorkflow, savedOutcome, shortSha, SONAR_WAIT_MS, STEP_ROLES, stepLogger, tirionRound
+  prNote, pullRequestBody, pushBranch, runCrewWorkflow, savedOutcome, shortSha, SONAR_WAIT_MS, STEP_ROLES, stepLogger, tirionRound
 } from "./crew-kit.mjs";
 import { compareCodeUnits } from "./compare.mjs";
 import { branchFor } from "./git-workspace.mjs";
@@ -23,7 +23,7 @@ const scoutInstructions = [
 ].join(" ");
 
 const gatekeeperInstructions = [
-  "You are the Gatekeeper. You get the GitHub Actions result, the SonarQube Cloud quality gate and the open issues for a branch that removes one feature flag.",
+  "You are the Gatekeeper. You get the GitHub Actions result, the SonarQube Cloud quality gate and the open issues for a pull request that removes one feature flag.",
   "In at most two sentences, say whether the change may be merged into main and, if not, what Tirion must fix.",
   "Use only the facts given. You do not merge anything: the merge step checks the gate status itself."
 ].join(" ");
@@ -45,19 +45,22 @@ export function stepSummary(step, content, flag) {
         : `could not produce a clean change for ${name} in ${plural(content?.rounds ?? 0, "round")}: ${oneLine(content?.problems?.join("; "))}`;
     case "publish":
       if (content?.status === "skipped") return `nothing published for ${name}: ${content.reason}`;
-      if (content?.status === "timed_out") return `no analysis of ${content.branch} at ${shortSha(content.sha)} within 25 minutes`;
-      if (content?.status === "failed" && ciBroke(content.ci)) {
-        return `${ciFailureLine(content.ci, content.branch, content.sha)} (${plural(content.fixRounds ?? 0, "fix round")})`;
+      if (content?.status === "timed_out") {
+        return `no analysis of ${content.branch} at ${shortSha(content.sha)} within 25 minutes${prNote(content.pr?.number, content.pr?.url)}`;
       }
-      return `branch gate ${content?.gate?.status ?? "unknown"}, ${plural(content?.issues?.length ?? 0, "open issue")} on ${content?.branch} at ${shortSha(content?.sha)} (${plural(content?.fixRounds ?? 0, "fix round")})`;
+      if (content?.status === "failed" && ciBroke(content.ci)) {
+        return `${ciFailureLine(content.ci, content.branch, content.sha)} (${plural(content.fixRounds ?? 0, "fix round")})${prNote(content.pr?.number, content.pr?.url)}`;
+      }
+      return `pull request gate ${content?.gate?.status ?? "unknown"}, ${plural(content?.issues?.length ?? 0, "open issue")} on ${content?.branch} at ${shortSha(content?.sha)} (${plural(content?.fixRounds ?? 0, "fix round")})${prNote(content?.pr?.number, content?.pr?.url)}`;
     default:
       return commonStepSummary(step, content, name);
   }
 }
 
 /**
- * One Omega workflow that retires one flag: Scout brief, Tirion build loop with local checks, SonarQube
- * branch gate with fix rounds, Gatekeeper, merge (only on a passed gate) and Reviewer. It is checkpointed
+ * One Omega workflow that retires one flag: Scout brief, Tirion build loop with local checks, pull request
+ * with GitHub Actions and the SonarQube gate (and fix rounds), Gatekeeper, merge (only when both passed) and
+ * Reviewer. It is checkpointed
  * in `directory`, so after a kill `resume: true` continues at the first unfinished step; finished tool
  * steps are not repeated. `log(role, message, data)`, when given, hears progress as it happens.
  */
@@ -116,12 +119,14 @@ export async function runFlagWorkflow({
     let gate = null;
     let issues = [];
     let ci = null;
+    let pr = null;
+    const title = `Retire feature flag ${flag}`;
     const finish = (status, extra = {}) => json({
-      status, branch, sha, gate, issues, ci, fixRounds, history, tirionSessions, durationMs: Date.now() - started, ...extra
+      status, branch, sha, pr, title, sessions: [...(built?.tirionSessions ?? []), ...tirionSessions],
+      gate, issues, ci, fixRounds, history, tirionSessions, durationMs: Date.now() - started, ...extra
     });
     if (built?.status !== "ready") return finish("skipped", { reason: "the change never passed the local checks" });
 
-    let changedFiles = built.changedFiles ?? [];
     // One fix round (SonarQube findings or a GitHub Actions failure): Tirion, the local checks, and a new push.
     async function fixRound(entry, { kind, failures, sonarIssues = [], commit }) {
       const label = `${kind === "ci" ? "GitHub Actions" : "SonarQube"} fix round ${fixRounds}`;
@@ -132,14 +137,15 @@ export async function runFlagWorkflow({
       entry.fix = { kind, tirion, scope: checks.scope, tests: checks.tests };
       await reportRound(label, tirion, checks);
       if (!checks.ok) return `local checks failed after ${label}: ${checks.problems.join("; ")}`;
-      changedFiles = checks.changedFiles;
       sha = await pushBranch({ deps, say, dir, name: flag, branch, message: commit });
       return null;
     }
 
     sha = await pushBranch({ deps, say, dir, name: flag, branch, message: `Retire feature flag ${flag}` });
     for (;;) {
-      const verdict = await awaitBranchGate({ deps, say, branch, sha });
+      const verdict = await awaitPullRequestGate({ deps, say, branch, sha, title, body: pullRequestBody({ brief, build: built }) });
+      pr = verdict.pr ?? pr;
+      if (!verdict.pr) return finish("failed", { reason: verdict.error });
       const entry = { round: fixRounds, sha, analysis: verdict.analysis, gate: null, issues: null };
       history.push(entry);
       ci = verdict.ci ?? null;
@@ -159,13 +165,13 @@ export async function runFlagWorkflow({
         continue;
       }
       if (!verdict.gate) {
-        return finish("timed_out", { reason: "SonarQube did not analyse the branch within 25 minutes" });
+        return finish("timed_out", { reason: verdict.error ?? "SonarQube did not analyse the pull request within 25 minutes" });
       }
       gate = verdict.gate;
       entry.gate = gate.status;
       entry.failedConditions = gate.failedConditions ?? [];
       try {
-        issues = await deps.readBranchIssues({ branch, files: changedFiles });
+        issues = await deps.readPullRequestIssues({ pullRequestNumber: pr.number });
       } catch (error) {
         issues = [];
         const reason = `could not read the SonarQube issues: ${error?.message ?? error}`;
@@ -173,16 +179,19 @@ export async function runFlagWorkflow({
         return finish("failed", { reason });
       }
       entry.issues = issues.length;
-      await say("SonarQube", `branch gate ${gate.status}, ${plural(issues.length, "open issue")} in the changed files (${shortSha(sha)})`, {
-        gate: gate.status, issues: issues.length
+      await say("SonarQube", `PR #${pr.number} gate ${gate.status}, ${plural(issues.length, "open issue")} on the pull request (${shortSha(sha)})`, {
+        gate: gate.status, issues: issues.length, prNumber: pr.number, prUrl: pr.url
       });
-      if (gate.status === "passed" && issues.length === 0) return finish("passed");
+      if (gate.status === "passed" && issues.length === 0) {
+        if (ci?.status === "passed") return finish("passed");
+        return finish("failed", { reason: `GitHub Actions did not pass on ${branch} at ${shortSha(sha)} (${ci?.status ?? "no result"})` });
+      }
       if (gate.status === "pending") {
         return finish("failed", { reason: `SonarQube analysed ${shortSha(sha)} but gave no gate verdict` });
       }
       if (fixRounds >= MAX_SONAR_FIX_ROUNDS) {
         return finish("failed", {
-          reason: `the branch gate is ${gate.status} with ${plural(issues.length, "open issue")} after ${plural(fixRounds, "SonarQube fix round")}`
+          reason: `the pull request gate is ${gate.status} with ${plural(issues.length, "open issue")} after ${plural(fixRounds, "SonarQube fix round")}`
         });
       }
       fixRounds += 1;
@@ -217,8 +226,8 @@ export async function runFlagWorkflow({
   register("scan_flag", "List git grep hits for the flag in sample-app/src and sample-app/test", () => scan());
   register("open_workspace", "Open the flag's git worktree", () => openWorkspaceStep(deps, { dir: join(directory, "work"), name: flag }));
   register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
-  register("publish_branch", "Push the branch and read its SonarQube gate, with fix rounds", (args) => publish(args));
-  register("merge_to_main", "Merge into main only on a passed SonarQube gate", (args) => mergeStep(deps, args));
+  register("publish_branch", "Push the branch, open its pull request and read its checks and SonarQube gate, with fix rounds", (args) => publish(args));
+  register("merge_to_main", "Merge the pull request only when GitHub Actions and its SonarQube gate passed", (args) => mergeStep(deps, args));
   register("assemble_result", "Collect the flag's recorded results", (args) => result(args));
 
   const { agent, fallback } = crewAgents(model, agentRetry);
@@ -249,16 +258,18 @@ export async function runFlagWorkflow({
         input: "Flag `{{input.flag}}` on branch {{nodes.publish.content.branch}}.\n" +
           "Publishing: {{nodes.publish.content.status}} {{nodes.publish.content.reason}}\n" +
           "GitHub Actions: {{nodes.publish.content.ci}}\n" +
-          "SonarQube branch gate: {{nodes.publish.content.gate}}\n" +
-          "Open issues in the changed files: {{nodes.publish.content.issues}}",
+          "Pull request: {{nodes.publish.content.pr}}\n" +
+          "SonarQube pull request gate: {{nodes.publish.content.gate}}\n" +
+          "Open issues on the pull request: {{nodes.publish.content.issues}}",
         ...fallback("(The Gatekeeper could not comment: the model did not answer.)")
       }),
-      toolStep("merge", "merge_to_main", { arguments: { publish: "{{nodes.publish.content}}", dir } }),
+      toolStep("merge", "merge_to_main", { arguments: { publish: "{{nodes.publish.content}}" } }),
       agentStep("reviewer", reviewer, {
         input: "Flag `{{input.flag}}`, retired as {{input.kept}}.\n" +
           "Build: {{nodes.build.content.status}} after {{nodes.build.content.rounds}} Tirion round(s); problems: {{nodes.build.content.problems}}\n" +
           "SonarQube: {{nodes.publish.content.status}}, gate {{nodes.publish.content.gate}}, " +
           "{{nodes.publish.content.fixRounds}} fix round(s); {{nodes.publish.content.reason}}\n" +
+          "Pull request: {{nodes.publish.content.pr}}\n" +
           "Merge: {{nodes.merge.content.status}} {{nodes.merge.content.sha}} {{nodes.merge.content.reason}}",
         ...fallback("(The Reviewer could not write notes: the model did not answer.)")
       }),

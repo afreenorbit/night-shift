@@ -3,14 +3,14 @@
 // the shift's duration, checks, restarts, merged/blocked counts and the main gate, then one lane per flag with
 // its steps (Scout, Tirion, Checks, SonarQube, Gatekeeper, Merge, Reviewer) as blocks placed by time (green
 // done, amber held, red failed; GitHub Actions results show as Checks blocks), restarts as vertical lines, and
-// links to the commit on GitHub, to the SonarQube dashboard and to the branch's GitHub Actions run. Inline CSS only: no scripts, fonts or other external assets. Every text from the logs
+// links to the pull request and the commit on GitHub, to the SonarQube dashboard and to the branch's GitHub Actions run. Inline CSS only: no scripts, fonts or other external assets. Every text from the logs
 // is escaped.
 // `--runs-dir <folder>` reads another runs folder, for example the one `npm run plug-test -- --keep` leaves.
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { COMMIT_URL } from "../src/morning-report.mjs";
+import { COMMIT_URL, prOf } from "../src/morning-report.mjs";
 import { resolveRunDirectory } from "../src/run-directory.mjs";
 
 /** The steps of a flag lane, in workflow order. */
@@ -297,11 +297,14 @@ export function renderTimeline(state, log = []) {
     const sha = result.merge?.status === "merged" ? result.merge.sha : null;
     const sonarUrl = safeUrl(result.publish?.gate?.url) ?? mainGateUrl;
     const ciUrl = safeUrl(result.publish?.ci?.url);
+    const pr = prOf(flag);
+    const prUrl = safeUrl(pr?.url);
     const started = time(flag.startedAt);
     const finished = time(flag.finishedAt);
     const outcome = flag.state ?? "unknown";
     const outcomeClass = outcome === "merged" ? "done" : outcome === "failed" ? "failed" : "held";
     const links = [
+      prUrl ? link(prUrl, `PR #${pr.number}`) : "",
       sha && commitUrl(sha) ? link(commitUrl(sha), `commit ${sha.slice(0, 7)}`) : "",
       sonarUrl ? link(sonarUrl, "SonarQube") : "",
       ciUrl ? link(ciUrl, `GitHub Actions ${result.publish.ci.status ?? ""}`.trim()) : ""
