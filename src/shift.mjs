@@ -19,6 +19,8 @@ const reservedLogKeys = new Set(["at", "role", "message"]);
 // Discord approval requests posted per check, and attempts at posting one before giving up on the flag.
 const maxApprovalRequestsPerCheck = 2;
 const maxApprovalPostAttempts = 3;
+/** Why a due flag with no git grep hits on origin/main is skipped instead of started. */
+export const ALREADY_REMOVED = "already removed from the code";
 
 function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -352,9 +354,10 @@ export async function runShift({
         };
         queued.push(name);
       }
-      // Approved in Discord: due at once. A flag skipped earlier as unapproved is queued now.
+      // Approved in Discord: due at once. A flag skipped earlier as unapproved is queued now; one skipped as
+      // already removed from the code stays skipped.
       for (const { name, keep, request } of discord.approved) {
-        if (state.flags[name] && state.flags[name].state !== "skipped") continue;
+        if (state.flags[name] && (state.flags[name].state !== "skipped" || state.flags[name].reason === ALREADY_REMOVED)) continue;
         state.flags[name] = {
           state: "queued", keep, approvedAfterMinutes: request.approvedAfterMinutes,
           approvedVia: "discord", approvedBy: request.approvedBy,
@@ -529,8 +532,29 @@ export async function runShift({
       });
     }
 
+    // True when git grep finds the flag nowhere under sample-app/src or sample-app/test on origin/main. A grep
+    // that fails answers false: the flag workflow then starts and records the failure itself.
+    async function alreadyRemoved(name) {
+      try {
+        return (await deps.grepFlag({ flag: name })).length === 0;
+      } catch {
+        return false;
+      }
+    }
+
     async function runFlag(name, { resume }) {
       const entry = state.flags[name];
+      // Checked when the flag is about to start, not when it was queued: an earlier flag may have removed it.
+      // A resumed flag is not checked, since its own merge may be what removed it.
+      if (!resume && await alreadyRemoved(name)) {
+        entry.state = "skipped";
+        entry.reason = ALREADY_REMOVED;
+        entry.finishedAt = iso(clock());
+        await save();
+        await log("Supervisor", `skipped \`${name}\`: ${ALREADY_REMOVED}`, { flag: name });
+        await report();
+        return;
+      }
       entry.state = "running";
       entry.startedAt ??= iso(clock());
       await save();

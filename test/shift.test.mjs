@@ -122,6 +122,112 @@ test("a short shift queues flags as approvals arrive, merges, blocks, skips and 
   assert.doesNotMatch(report, /Nothing went wrong/);
 });
 
+test("a due flag no longer in the code is skipped when it is about to start, logged once and counted in the report", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  // gone_flag was cleaned up before the shift; alpha_flow's merge removes beta_banner's last mentions too.
+  const removed = new Set(["gone_flag"]);
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true], beta_banner: [0, false], gone_flag: [0, true] }),
+    overrides: {
+      grepFlag: async ({ flag }) => (removed.has(flag) ? [] : [`sample-app/src/pricing.mjs:3:  if (isEnabled("${flag}")) {`]),
+      mergeToMain: async () => {
+        removed.add("beta_banner");
+        return { status: "merged", sha: "f".repeat(40), attempts: 1 };
+      }
+    }
+  });
+  const state = await runShift({
+    root, shiftId: "gone", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep, deps: fake.deps, model: model()
+  });
+  const shiftDir = join(root, "runs", "gone");
+
+  assert.deepEqual(state.checks[0].queued, ["alpha_flow", "beta_banner", "gone_flag"], "all three were due and queued");
+  assert.equal(state.flags.alpha_flow.state, "merged");
+  for (const name of ["beta_banner", "gone_flag"]) {
+    assert.equal(state.flags[name].state, "skipped", name);
+    assert.equal(state.flags[name].reason, "already removed from the code", name);
+    assert.equal(state.flags[name].startedAt, null, name);
+    assert.equal(state.flags[name].result, null, name);
+  }
+  assert.deepEqual(fake.calls.filter(({ name }) => name === "openWorkspace").map(({ args }) => args.flag), ["alpha_flow"],
+    "no flag workflow starts for a flag that is gone");
+
+  const jsonl = (await readLines(join(shiftDir, "shift-log.jsonl"))).map((line) => JSON.parse(line));
+  for (const name of ["beta_banner", "gone_flag"]) {
+    const lines = jsonl.filter((entry) => entry.message.includes(`\`${name}\``) && entry.message.startsWith("skipped"));
+    assert.deepEqual(lines.map((entry) => [entry.role, entry.message]), [["Supervisor", `skipped \`${name}\`: already removed from the code`]]);
+    assert.ok(!jsonl.some((entry) => entry.message.startsWith(`starting \`${name}\``)), name);
+  }
+  assert.ok(jsonl.some((entry) => entry.message.startsWith("shift over: 1 merged, 0 blocked, 0 failed, 2 skipped, 0 not started")));
+
+  const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
+  assert.match(report, /\*\*1 merged · 0 blocked · 0 failed · 2 skipped\*\*/);
+  assert.match(report, /- `beta_banner`: already removed from the code/);
+  assert.match(report, /- `gone_flag`: already removed from the code/);
+  assert.doesNotMatch(report, /\| `gone_flag` \|/, "a skipped flag is not in the table of worked flags");
+});
+
+test("a resumed flag is not checked for mentions: its own merge may have removed them", async (context) => {
+  const root = await makeRoot(context);
+  const shiftDir = join(root, "runs", "resumed-gone");
+  const startedAt = new Date(start).toISOString();
+  await mkdir(join(shiftDir, "flags", "mid_flag"), { recursive: true });
+  await writeFile(join(shiftDir, "shift.json"), JSON.stringify({
+    shiftId: "resumed-gone", startedAt, hours: 0.5, intervalMinutes: 10, updatedAt: startedAt, finishedAt: null,
+    mainGate: { status: "passed", at: startedAt, url: null, metrics: [] },
+    checks: [{ number: 1, at: startedAt, final: false, minutesSinceStart: 0, mainGate: "passed", queued: ["mid_flag"], skipped: [], waiting: 0 }],
+    restarts: [],
+    flags: { mid_flag: { state: "running", keep: true, approvedAfterMinutes: 0, queuedAt: startedAt, startedAt, finishedAt: null, result: null } }
+  }));
+  const clock = fakeClock(start + minutes(20));
+  const runs = [];
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ mid_flag: [0, true] }),
+    overrides: {
+      grepFlag: async () => [],
+      runFlagWorkflow: async ({ flag, resume }) => {
+        runs.push({ flag, resume });
+        return { status: "succeeded", output: { flag, keep: true, outcome: "merged", merge: { status: "merged", sha: "a".repeat(40) } } };
+      }
+    }
+  });
+  const state = await runShift({
+    root, shiftId: "resumed-gone", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep, deps: fake.deps, model: model()
+  });
+  assert.deepEqual(runs, [{ flag: "mid_flag", resume: true }]);
+  assert.equal(state.flags.mid_flag.state, "merged");
+  assert.equal(fake.count("grepFlag"), 0);
+});
+
+test("a flag approved in Discord but already removed from the code is skipped once and never queued again", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({ approvals: approvalsFor({ gone_flag: null }), overrides: { grepFlag: async () => [] } });
+  const discordApprovals = {
+    enabled: true,
+    request: async ({ flag }) => `m-${flag}`,
+    read: async () => ({ approved: true, approvedBy: "333" }),
+    reply: async () => ({ ok: true })
+  };
+  const state = await runShift({
+    root, shiftId: "gone-discord", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), discordApprovals
+  });
+  const shiftDir = join(root, "runs", "gone-discord");
+  const entry = state.flags.gone_flag;
+  assert.equal(entry.state, "skipped");
+  assert.equal(entry.reason, "already removed from the code");
+  assert.equal(entry.approvedVia, "discord");
+  assert.equal(fake.count("openWorkspace"), 0);
+  assert.deepEqual(state.checks.map((check) => check.queued), [[], ["gone_flag"], [], []], "queued once, at the ✅");
+  const jsonl = (await readLines(join(shiftDir, "shift-log.jsonl"))).map((line) => JSON.parse(line));
+  assert.equal(jsonl.filter((entry) => entry.message === "skipped `gone_flag`: already removed from the code").length, 1);
+  const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
+  assert.match(report, /\*\*0 merged · 0 blocked · 0 failed · 1 skipped\*\*/);
+  assert.match(report, /- `gone_flag`: ✅ from 333 at \d\d:\d\d; skipped\./);
+});
+
 test("refuses a shift whose lock holder is alive and takes over from a dead one", async (context) => {
   const root = await makeRoot(context);
   const shiftDir = join(root, "runs", "locked");
