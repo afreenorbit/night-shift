@@ -1,0 +1,95 @@
+{
+  "environments": ["staging", "production"],
+  "flags": [
+    {
+      "name": "old_checkout_flow",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 0,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "rounding_v2",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 45,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "holiday_discount_2025",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 90,
+      "states": {
+        "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "ml_recommendations",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 120,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 2, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "fuzzy_search",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 150,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "free_shipping_threshold",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 210,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "new_email_templates",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 270,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "checkout_v2",
+      "type": "boolean",
+      "retirementApproved": false,
+      "approvedAfterMinutes": null,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 1, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "guildgate_kill_switch",
+      "type": "boolean",
+      "retirementApproved": false,
+      "approvedAfterMinutes": null,
+      "states": {
+        "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    }
+  ]
+}
