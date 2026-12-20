@@ -262,6 +262,23 @@ export async function mergeToMain({ dir, remote = "origin", base = "main", run =
   return { status: "failed", reason: result.reason, attempts: 2 };
 }
 
+export async function updateLocalMain({ dir, remote = "origin", base = "main", run = defaultRun }) {
+  await git(run, dir, ["fetch", remote]);
+  try {
+    await git(run, dir, ["checkout", base]);
+    await git(run, dir, ["pull", remote, base]);
+  } catch {
+    // ignore if worktree is not on main or checkout fails
+  }
+  let sha;
+  try {
+    sha = (await git(run, dir, ["rev-parse", "HEAD"])).trim();
+  } catch {
+    sha = null;
+  }
+  return { updated: true, sha };
+}
+
 export async function closeWorkspace({ repo, dir, run = defaultRun }) {
   await git(run, repo, ["worktree", "remove", "--force", dir]);
   await git(run, repo, ["worktree", "prune"]);

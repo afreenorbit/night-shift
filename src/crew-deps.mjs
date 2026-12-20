@@ -1,10 +1,14 @@
 import {
-  branchFor, checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests
+  branchFor, checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests, updateLocalMain
 } from "./git-workspace.mjs";
 import {
-  readBranchGate, readBranchIssues, readMainGate, readMainIssues, readOpenIssues, waitForBranchAnalysis
+  readBranchGate, readBranchIssues, readMainGate, readMainIssues, readOpenIssues, waitForBranchAnalysis,
+  waitForPullRequestAnalysis, readPullRequestGate, readPullRequestIssues
 } from "./sonar.mjs";
 import { DEFAULT_GITHUB_REPOSITORY, parseRepository, waitForBranchChecks } from "./github-checks.mjs";
+import {
+  findOrOpenPullRequest, mergePullRequest, closePullRequest, commentOnPullRequest
+} from "./github-pulls.mjs";
 import { cleanupPrompt, runTirion, sonarFixPrompt } from "./tirion-worker.mjs";
 
 function lines(text) {
@@ -58,6 +62,21 @@ export function createCrewDeps({
     readBranchGate: ({ branch }) => readBranchGate({ projectKey, branch }),
     readBranchIssues: ({ branch, files }) => readBranchIssues({ projectKey, branch, files }),
     mergeToMain: ({ dir }) => mergeToMain({ dir, run }),
+    updateLocalMain: ({ dir }) => updateLocalMain({ dir, run }),
+    findOrOpenPullRequest: ({ head, base, title, body }) =>
+      findOrOpenPullRequest({ owner, repo, head, base, title, body, ...(githubToken ? { token: githubToken } : {}) }),
+    mergePullRequest: ({ number, sha, title, message }) =>
+      mergePullRequest({ owner, repo, number, sha, method: "squash", title, message, ...(githubToken ? { token: githubToken } : {}) }),
+    closePullRequest: ({ number }) =>
+      closePullRequest({ owner, repo, number, ...(githubToken ? { token: githubToken } : {}) }),
+    commentOnPullRequest: ({ number, body }) =>
+      commentOnPullRequest({ owner, repo, number, body, ...(githubToken ? { token: githubToken } : {}) }),
+    waitForPullRequestAnalysis: ({ pullRequestNumber, revision, timeoutMs, signal }) =>
+      waitForPullRequestAnalysis({ projectKey, pullRequestNumber, revision, timeoutMs, signal }),
+    readPullRequestGate: ({ pullRequestNumber }) =>
+      readPullRequestGate({ projectKey, pullRequestNumber }),
+    readPullRequestIssues: ({ pullRequestNumber, files }) =>
+      readPullRequestIssues({ projectKey, pullRequestNumber, files }),
     closeWorkspace: ({ dir }) => closeWorkspace({ repo: root, dir, run }),
     runTirion: ({ dir, task, storePath }) => runTirion({ dir, task, tirionBin, model: tirionModel, storePath }),
     cleanupPrompt,
@@ -65,6 +84,7 @@ export function createCrewDeps({
     readMainIssues: () => readMainIssues({ projectKey, paths: ["sample-app/src"] }),
     checkJanitorScope: ({ dir, file }) => checkJanitorScope({ dir, file, run }),
     readBranchFileIssues: ({ branch, file }) => readOpenIssues({ projectKey, branch, files: [file] }),
+    readPullRequestFileIssues: ({ pullRequestNumber, file }) => readPullRequestIssues({ projectKey, pullRequestNumber, files: [file] }),
     sonarFixPrompt
   };
 }

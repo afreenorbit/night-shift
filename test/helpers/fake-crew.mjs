@@ -88,6 +88,10 @@ export function createFakeDeps({
       record("waitForBranchAnalysis", args);
       return structuredClone(analysis);
     },
+    waitForPullRequestAnalysis: async ({ signal, ...args }) => {
+      record("waitForPullRequestAnalysis", args);
+      return structuredClone(analysis);
+    },
     waitForBranchChecks: async ({ signal, ...args }) => {
       record("waitForBranchChecks", args);
       return nextChecks();
@@ -96,13 +100,45 @@ export function createFakeDeps({
       record("readBranchGate", { branch });
       return nextGate();
     },
+    readPullRequestGate: async (args) => {
+      record("readPullRequestGate", args);
+      return nextGate();
+    },
     readBranchIssues: async ({ branch, files }) => {
       record("readBranchIssues", { branch, files });
       return nextIssues();
     },
+    readPullRequestIssues: async (args) => {
+      record("readPullRequestIssues", args);
+      return nextIssues();
+    },
+    readPullRequestFileIssues: async (args) => {
+      record("readPullRequestFileIssues", args);
+      return nextFileIssues();
+    },
     mergeToMain: async ({ dir }) => {
       record("mergeToMain", { dir });
       return structuredClone(merge);
+    },
+    findOrOpenPullRequest: async (args) => {
+      record("findOrOpenPullRequest", args);
+      return { number: 1, html_url: "https://github.com/afreenorbit/night-shift/pull/1", sha: "1".repeat(40), title: "PR" };
+    },
+    mergePullRequest: async (args) => {
+      record("mergePullRequest", args);
+      return { merged: true, sha: args.sha ?? "1".repeat(40) };
+    },
+    closePullRequest: async (args) => {
+      record("closePullRequest", args);
+      return { closed: true };
+    },
+    commentOnPullRequest: async (args) => {
+      record("commentOnPullRequest", args);
+      return { commented: true };
+    },
+    updateLocalMain: async (args) => {
+      record("updateLocalMain", args);
+      return { updated: true, sha: "1".repeat(40) };
     },
     closeWorkspace: async ({ dir }) => {
       record("closeWorkspace", { dir });
