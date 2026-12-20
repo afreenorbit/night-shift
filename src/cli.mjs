@@ -1,54 +1,78 @@
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { chatCompletionsModel } from "@future-agi/omega-core";
-import { runNightShift } from "./night-shift.mjs";
-import { readMainGate } from "./sonar.mjs";
+import { createProviderFromModel } from "@future-agi/omega-core";
+import { createCrewDeps } from "./crew-deps.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
+import { createShiftLog, runShift } from "./shift.mjs";
 
-const { values } = parseArgs({
-  options: {
-    directory: { type: "string" },
-    resume: { type: "boolean", default: false },
-    "pause-before-verify": { type: "boolean", default: false }
-  }
-});
-if (!values.directory) {
-  console.error("Usage: npm run shift -- --directory runs/<shift-id> [--resume | --pause-before-verify]");
+const usage = "Usage: npm run shift -- --shift <id> [--hours 6] [--interval-minutes 10]";
+
+function fail(message) {
+  console.error(message);
   process.exit(1);
 }
 
-const runsRoot = fileURLToPath(new URL("../runs", import.meta.url));
-const directory = await resolveRunDirectory(values.directory, runsRoot);
-const model = chatCompletionsModel({
-  model: process.env.OMEGA_MODEL ?? "qwen3.5:4b",
-  baseUrl: process.env.OMEGA_MODEL_BASE_URL ?? "http://127.0.0.1:11434/v1",
-  apiKey: process.env.OMEGA_MODEL_API_KEY,
-  maxOutputTokens: 300
-});
-const result = await runNightShift({
-  directory, model, tirionBin: process.env.TIRION_BIN, resume: values.resume,
-  gate: () => readMainGate(process.env.SONAR_PROJECT_KEY),
-  verify: values["pause-before-verify"] && !values.resume ? pauseForRestart : undefined
-});
-if (result.status === "succeeded") {
-  const reportPath = join(directory, "morning-report.json");
-  await writeFile(reportPath, `${JSON.stringify(result.output, null, 2)}\n`, { mode: 0o600 });
-  console.log(reportPath);
-  if (
-    result.output?.verification?.status === "failed" ||
-    result.output?.preparation?.status === "failed" ||
-    result.output?.sonarQube?.main?.status === "failed"
-  ) {
-    process.exitCode = 1;
-  }
-} else {
-  console.error(`Omega run ${result.status}. See events.jsonl in the run directory.`);
-  process.exitCode = 1;
+let values;
+try {
+  ({ values } = parseArgs({
+    options: {
+      shift: { type: "string" },
+      hours: { type: "string", default: "6" },
+      "interval-minutes": { type: "string", default: "10" }
+    }
+  }));
+} catch (error) {
+  fail(`${error.message}\n${usage}`);
+}
+const hours = Number(values.hours);
+const intervalMinutes = Number(values["interval-minutes"]);
+if (!values.shift) fail(usage);
+if (!(hours > 0)) fail(`--hours must be a positive number\n${usage}`);
+if (!(intervalMinutes > 0)) fail(`--interval-minutes must be a positive number\n${usage}`);
+const projectKey = process.env.SONAR_PROJECT_KEY;
+if (!projectKey) fail("Set SONAR_PROJECT_KEY (for example in .env) to the SonarQube Cloud project that gates main.");
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+let shiftDir;
+try {
+  shiftDir = await resolveRunDirectory(`runs/${values.shift}`, join(root, "runs"));
+} catch (error) {
+  fail(error.message);
 }
 
-function pauseForRestart() {
-  console.log("Patch saved. Stop the worker and run the same directory with --resume.");
-  return new Promise(() => setInterval(() => {}, 1000));
+// Ctrl+C or a kill: say so in the log and stop at once. The lock and checkpoints stay; the same command resumes.
+let stopping = false;
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, async () => {
+    if (stopping) process.exit(130);
+    stopping = true;
+    try {
+      await createShiftLog({ dir: shiftDir, print: (line) => console.log(line) })(
+        "Supervisor", `stop requested (${signal}); run the same command to resume`, { signal });
+    } finally {
+      process.exit(130);
+    }
+  });
+}
+
+const model = createProviderFromModel(process.env.OMEGA_MODEL ?? "anthropic:claude-haiku-5-5", {
+  providerDefaults: { serverTools: false }
+});
+const deps = createCrewDeps({
+  root,
+  projectKey,
+  tirionBin: process.env.TIRION_BIN || "tirion",
+  tirionModel: process.env.TIRION_MODEL || "claude-opus-5-5"
+});
+
+try {
+  await runShift({
+    root, shiftId: values.shift, hours, intervalMinutes, deps, model,
+    print: (line) => console.log(line)
+  });
+  console.log(`Morning report: ${join(shiftDir, "morning-report.md")}`);
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
 }

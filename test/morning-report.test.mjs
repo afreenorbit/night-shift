@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { renderMorningReport, writeMorningReport } from "../src/morning-report.mjs";
+
+const at = (minutes) => new Date(Date.parse("2026-01-10T21:00:00.000Z") + minutes * 60_000).toISOString();
+const sha = "0123456789abcdef0123456789abcdef01234567";
+
+function mergedFlag(name, extra = {}) {
+  return {
+    state: "merged", keep: true, approvedAfterMinutes: 0, queuedAt: at(0), startedAt: at(0), finishedAt: at(20),
+    result: {
+      flag: name, keep: true, outcome: "merged", branch: `night-shift/${name}`,
+      build: { status: "ready", rounds: 1, problems: [], history: [{ round: 1, tirion: { status: "succeeded" }, scope: { ok: true, problems: [] }, tests: { ok: true } }] },
+      publish: { status: "passed", branch: `night-shift/${name}`, sha, gate: { status: "passed" }, issues: [], fixRounds: 0, history: [{ round: 0, sha, analysis: { status: "analysed" }, gate: "passed", issues: 0 }] },
+      merge: { status: "merged", sha },
+      notes: "Retired cleanly in one round.",
+      workspaceClosed: true, closeError: null,
+      ...extra
+    }
+  };
+}
+
+function baseState(flags, extra = {}) {
+  return {
+    shiftId: "night-07", startedAt: at(0), hours: 6, intervalMinutes: 10, updatedAt: at(360), finishedAt: at(360),
+    mainGate: { status: "passed" },
+    checks: [{ number: 1, at: at(0), mainGate: "passed" }, { number: 2, at: at(10), mainGate: "passed" }],
+    restarts: [], flags, ...extra
+  };
+}
+
+test("a clean night says nothing went wrong and links the commit on main", () => {
+  const report = renderMorningReport(baseState({
+    rounding_v2: mergedFlag("rounding_v2"),
+    checkout_v2: { state: "skipped", reason: "retirement has not been approved", approvedAfterMinutes: null }
+  }));
+  assert.match(report, /^# Morning report: shift night-07/);
+  assert.match(report, /\*\*1 merged · 0 blocked · 0 failed · 1 skipped\*\* · SonarQube gate on main: \*\*passed\*\*/);
+  assert.match(report, /On shift 6\.0 h \(\d\d:\d\d to \d\d:\d\d\), 2 checks run, 0 restarts\. Run log: `runs\/night-07\/shift-log\.md`\./);
+  assert.match(report, /\| `rounding_v2` \| on \| merged \| \[0123456\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/commit\/0123456789abcdef0123456789abcdef01234567\) \| passed \| 1 \| 0 \|/);
+  assert.match(report, /- `checkout_v2`: retirement has not been approved/);
+  assert.match(report, /## What went wrong\n\nNothing went wrong\./);
+  assert.match(report, /## Needs a human\n\nNothing is waiting for you\./);
+  assert.match(report, /- `rounding_v2`: Retired cleanly in one round\./);
+  assert.match(report, /Coffee's on us\. — the night crew/);
+});
+
+test("every failure, retry, timeout and restart is listed, and stuck flags need a human", () => {
+  const retried = mergedFlag("rounding_v2");
+  retried.result.build = {
+    status: "ready", rounds: 2, problems: [],
+    history: [
+      { round: 1, tirion: { status: "succeeded" }, scope: { ok: true, problems: [] }, tests: { ok: false, output: "not ok 1" } },
+      { round: 2, tirion: { status: "succeeded", restarted: true }, scope: { ok: true, problems: [] }, tests: { ok: true } }
+    ]
+  };
+  const state = baseState({
+    rounding_v2: retried,
+    fuzzy_search: {
+      state: "blocked", keep: true, approvedAfterMinutes: 150,
+      result: {
+        flag: "fuzzy_search", outcome: "blocked", branch: "night-shift/fuzzy_search",
+        build: { status: "ready", rounds: 1, problems: [], history: [] },
+        publish: {
+          status: "failed", branch: "night-shift/fuzzy_search", sha, gate: { status: "failed" }, issues: [{}], fixRounds: 2,
+          reason: "the branch gate is failed with 1 open issue after 2 SonarQube fix rounds",
+          history: [
+            { round: 0, sha, analysis: { status: "analysed" }, gate: "failed", issues: 1, failedConditions: [{ metric: "new_coverage" }], fix: { tirion: { status: "succeeded" }, scope: { ok: true }, tests: { ok: true } } },
+            { round: 1, sha, analysis: { status: "analysed" }, gate: "failed", issues: 1, fix: { tirion: { status: "succeeded" }, scope: { ok: true }, tests: { ok: true } } },
+            { round: 2, sha, analysis: { status: "analysed" }, gate: "failed", issues: 1 }
+          ]
+        },
+        merge: { status: "held", reason: "the branch gate is failed with 1 open issue after 2 SonarQube fix rounds" }
+      }
+    },
+    free_shipping_threshold: {
+      state: "blocked", keep: true, approvedAfterMinutes: 210,
+      result: {
+        outcome: "blocked", branch: "night-shift/free_shipping_threshold",
+        build: { status: "ready", rounds: 1, problems: [], history: [] },
+        publish: { status: "timed_out", sha, gate: null, issues: [], fixRounds: 0, history: [{ round: 0, sha, analysis: { status: "timed_out" } }] },
+        merge: { status: "held", reason: "SonarQube did not analyse the branch within 25 minutes" }
+      }
+    },
+    new_email_templates: { state: "failed", keep: true, approvedAfterMinutes: 270, result: { error: "worktree is on another branch", step: "workspace" } }
+  }, {
+    restarts: [{ at: at(95), resumedFlag: "rounding_v2", resumedStep: "build" }],
+    checks: [{ number: 1, at: at(0), mainGate: "passed" }, { number: 2, at: at(10), error: "git fetch failed" }]
+  });
+  const report = renderMorningReport(state);
+  assert.match(report, /\*\*1 merged · 2 blocked · 1 failed · 0 skipped\*\*/);
+  assert.doesNotMatch(report, /Nothing went wrong/);
+  const expected = [
+    /- The process stopped and was restarted at \d\d:\d\d; `rounding_v2` resumed after step build\./,
+    /- Maintenance check 2 at \d\d:\d\d failed: git fetch failed\./,
+    /- `rounding_v2`: build round 1 failed: the sample-app tests failed\. Tirion got one retry with the failures\./,
+    /- `rounding_v2`: a Tirion session cut off by a restart was started again \(round 2\)\./,
+    /- `fuzzy_search`: SonarQube branch gate failed with 1 open issue at 0123456 \(new_coverage\)\./,
+    /- `fuzzy_search`: Tirion ran SonarQube fix round 2\./,
+    /- `fuzzy_search`: publishing failed: the branch gate is failed with 1 open issue after 2 SonarQube fix rounds\./,
+    /- `free_shipping_threshold`: SonarQube did not analyse 0123456 within 25 minutes/,
+    /- `new_email_templates`: the workflow stopped at step workspace: worktree is on another branch\./,
+    /- `fuzzy_search` \(blocked\): the branch gate is failed .*Branch: `night-shift\/fuzzy_search`\./,
+    /- `free_shipping_threshold` \(blocked\): SonarQube did not analyse the branch within 25 minutes\. Branch: `night-shift\/free_shipping_threshold`\./,
+    /- `new_email_templates` \(failed\): the workflow stopped at step workspace: worktree is on another branch\. Branch: `night-shift\/new_email_templates`\./,
+    /\| `free_shipping_threshold` \| on \| blocked \| — \| no analysis \(timed out\) \| 1 \| 0 \|/,
+    /on your desk, with notes/
+  ];
+  for (const pattern of expected) assert.match(report, pattern);
+});
+
+test("writeMorningReport writes morning-report.md next to shift.json", async (context) => {
+  const dir = await mkdtemp(join(tmpdir(), "night-shift-report-"));
+  context.after(() => rm(dir, { force: true, recursive: true }));
+  await writeFile(join(dir, "shift.json"), JSON.stringify(baseState({}, { finishedAt: null, updatedAt: at(30) })));
+  const { path, text } = await writeMorningReport(dir);
+  assert.equal(path, join(dir, "morning-report.md"));
+  assert.equal(await readFile(path, "utf8"), text);
+  assert.match(text, /On shift 0\.5 h \(\d\d:\d\d to \d\d:\d\d, still running\)/);
+  assert.match(text, /No flag retirement was due during this shift\./);
+  assert.match(text, /Quiet night/);
+});

@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { functionModel } from "@future-agi/omega-core/testing";
+import { ROLES, runShift } from "../src/shift.mjs";
+import { approvalsFor, createFakeDeps, failedGate, passedGate, sampleIssue } from "./helpers/fake-crew.mjs";
+
+const start = Date.parse("2026-01-10T21:00:00.000Z");
+const minutes = (count) => count * 60_000;
+
+async function makeRoot(context) {
+  const root = await mkdtemp(join(tmpdir(), "night-shift-shift-"));
+  context.after(() => rm(root, { force: true, recursive: true }));
+  return root;
+}
+
+function fakeClock(at = start) {
+  const clock = { now: at };
+  clock.read = () => clock.now;
+  clock.sleep = async (ms) => { clock.now += ms; };
+  return clock;
+}
+
+function model() {
+  return functionModel({ respond: () => "Noted from the recorded facts." });
+}
+
+async function readLines(path) {
+  return (await readFile(path, "utf8")).split("\n").filter(Boolean);
+}
+
+async function missing(path) {
+  return access(path).then(() => false, () => true);
+}
+
+test("a short shift queues flags as approvals arrive, merges, blocks, skips and reports", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true], beta_banner: [15, false], gamma_beta: null, guildgate_brake: [0, true] }),
+    overrides: {
+      // Each SonarQube wait takes five minutes of shift time.
+      waitForBranchAnalysis: async () => {
+        clock.now += minutes(5);
+        return { status: "analysed", attempts: 3 };
+      },
+      readBranchGate: async ({ branch }) => (branch.endsWith("beta_banner") ? failedGate : passedGate),
+      readBranchIssues: async ({ branch }) => (branch.endsWith("beta_banner") ? [sampleIssue] : [])
+    }
+  });
+  const printed = [];
+  const heard = [];
+  const state = await runShift({
+    root, shiftId: "night-01", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), print: (line) => printed.push(line), log: (role, message) => { heard.push(role); }
+  });
+  const shiftDir = join(root, "runs", "night-01");
+
+  assert.equal(state.flags.alpha_flow.state, "merged");
+  assert.equal(state.flags.alpha_flow.keep, true);
+  assert.equal(state.flags.alpha_flow.approvedAfterMinutes, 0);
+  assert.equal(state.flags.beta_banner.state, "blocked");
+  assert.equal(state.flags.beta_banner.keep, false);
+  assert.equal(state.flags.beta_banner.result.publish.fixRounds, 2);
+  assert.equal(state.flags.gamma_beta.state, "skipped");
+  assert.equal(state.flags.gamma_beta.reason, "retirement has not been approved");
+  assert.equal(state.flags.guildgate_brake.state, "skipped");
+  assert.equal(fake.count("mergeToMain"), 1, "only the flag with a passed gate reaches main");
+
+  // Checks at 0, 10 and 20 minutes; beta runs from 20 to 35 and passes the end; then the final check.
+  assert.deepEqual(state.checks.map((check) => [check.minutesSinceStart, check.queued, check.final]), [
+    [0, ["alpha_flow"], false], [10, [], false], [20, ["beta_banner"], false], [35, [], true]
+  ]);
+  assert.deepEqual(state.checks[0].skipped, ["gamma_beta", "guildgate_brake"]);
+  assert.equal(state.startedAt, new Date(start).toISOString());
+  assert.equal(state.finishedAt, new Date(start + minutes(35)).toISOString());
+  assert.deepEqual(state.restarts, []);
+  assert.equal(state.mainGate.status, "passed");
+  assert.deepEqual(JSON.parse(await readFile(join(shiftDir, "shift.json"), "utf8")), state);
+  assert.ok(await missing(join(shiftDir, "shift.lock")), "the lock is released");
+
+  const jsonl = (await readLines(join(shiftDir, "shift-log.jsonl"))).map((line) => JSON.parse(line));
+  for (const entry of jsonl) {
+    assert.match(entry.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    assert.ok(ROLES.includes(entry.role), entry.role);
+  }
+  for (const role of ROLES) assert.ok(jsonl.some((entry) => entry.role === role), `no ${role} line`);
+  assert.ok(jsonl.some((entry) => entry.message === "check 2: nothing new; 1 waiting for approval; main gate passed"));
+  assert.equal(jsonl.filter((entry) => entry.message.startsWith("skipped `gamma_beta`")).length, 1, "a skip is logged once");
+  assert.ok(jsonl.some((entry) => entry.role === "SonarQube" && entry.message.startsWith("waiting for the analysis of night-shift/alpha_flow")));
+  assert.equal(heard.length, jsonl.length);
+
+  const markdown = await readLines(join(shiftDir, "shift-log.md"));
+  assert.equal(markdown.length, jsonl.length);
+  assert.deepEqual(printed, markdown.map((line) => line.trimEnd()));
+  assert.ok(markdown.some((line) => /^`\d\d:\d\d` \*\*Tirion\*\* removed `alpha_flow` in 1 file \(round 1, sess_1\) {2}$/.test(line)), markdown.join("\n"));
+
+  const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
+  assert.match(report, /\*\*1 merged · 1 blocked · 0 failed · 2 skipped\*\* · SonarQube gate on main: \*\*passed\*\*/);
+  assert.match(report, /On shift 0\.6 h .* 4 checks run, 0 restarts/);
+  assert.match(report, /\[fffffff\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/commit\/f{40}\)/);
+  assert.match(report, /`beta_banner`: SonarQube branch gate failed with 1 open issue/);
+  assert.match(report, /- `beta_banner` \(blocked\): .*Branch: `night-shift\/beta_banner`\./);
+  assert.doesNotMatch(report, /Nothing went wrong/);
+});
+
+test("refuses a shift whose lock holder is alive and takes over from a dead one", async (context) => {
+  const root = await makeRoot(context);
+  const shiftDir = join(root, "runs", "locked");
+  await mkdir(shiftDir, { recursive: true });
+  const lockPath = join(shiftDir, "shift.lock");
+  const clock = fakeClock();
+  const fake = createFakeDeps({ approvals: approvalsFor({ later_flag: [600, true] }) });
+  const settings = { root, shiftId: "locked", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep, deps: fake.deps, model: model() };
+
+  await writeFile(lockPath, `${process.pid}\n`);
+  await assert.rejects(runShift(settings), /already running in process/);
+  assert.equal((await readFile(lockPath, "utf8")).trim(), String(process.pid));
+  assert.ok(await missing(join(shiftDir, "shift.json")));
+
+  const deadPid = spawnSync(process.execPath, ["--version"]).pid;
+  await writeFile(lockPath, `${deadPid}\n`);
+  const state = await runShift(settings);
+  assert.ok(state.finishedAt);
+  assert.ok(await missing(lockPath));
+  const log = await readFile(join(shiftDir, "shift-log.md"), "utf8");
+  assert.match(log, new RegExp(`took over the lock from process ${deadPid}`));
+});
+
+test("a restart resumes the running flag, keeps the start time and never redoes finished flags", async (context) => {
+  const root = await makeRoot(context);
+  const shiftDir = join(root, "runs", "restarted");
+  const startedAt = new Date(start).toISOString();
+  await mkdir(join(shiftDir, "flags", "mid_flag"), { recursive: true });
+  const previous = {
+    shiftId: "restarted", startedAt, hours: 0.5, intervalMinutes: 10, updatedAt: startedAt, finishedAt: null,
+    mainGate: { status: "passed", at: startedAt, url: null, metrics: [] },
+    checks: [{ number: 1, at: startedAt, final: false, minutesSinceStart: 0, mainGate: "passed", queued: ["done_flag", "mid_flag"], skipped: [], waiting: 0 }],
+    restarts: [],
+    flags: {
+      done_flag: { state: "merged", keep: true, approvedAfterMinutes: 0, queuedAt: startedAt, startedAt, finishedAt: startedAt, result: { outcome: "merged" } },
+      mid_flag: { state: "running", keep: false, approvedAfterMinutes: 0, queuedAt: startedAt, startedAt, finishedAt: null, result: null }
+    }
+  };
+  await writeFile(join(shiftDir, "shift.json"), JSON.stringify(previous));
+  await writeFile(join(shiftDir, "flags", "mid_flag", "events.jsonl"), [
+    { event: "workflow.step.started", step: "scan" }, { event: "workflow.step.finished", step: "scan" },
+    { event: "workflow.step.finished", step: "scout" }, { event: "workflow.step.finished", step: "workspace" },
+    { event: "workflow.step.started", step: "build" }
+  ].map((entry) => JSON.stringify(entry)).join("\n") + "\n{\"event\":\"workflow.st");
+
+  const clock = fakeClock(start + minutes(20));
+  const runs = [];
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ done_flag: [0, true], mid_flag: [0, false] }),
+    overrides: {
+      runFlagWorkflow: async ({ flag, keep, resume, directory }) => {
+        runs.push({ flag, keep, resume, directory });
+        return { status: "succeeded", output: { flag, keep, outcome: "merged", merge: { status: "merged", sha: "a".repeat(40) } } };
+      }
+    }
+  });
+  const state = await runShift({
+    root, shiftId: "restarted", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep, deps: fake.deps, model: model()
+  });
+
+  assert.deepEqual(runs, [{ flag: "mid_flag", keep: false, resume: true, directory: join(shiftDir, "flags", "mid_flag") }]);
+  assert.equal(state.startedAt, startedAt);
+  assert.deepEqual(state.restarts, [{ at: new Date(start + minutes(20)).toISOString(), resumedFlag: "mid_flag", resumedStep: "workspace" }]);
+  assert.equal(state.flags.mid_flag.state, "merged");
+  assert.equal(state.flags.done_flag.result.outcome, "merged");
+  // Restarted at 20 min of a 30 min shift: checks at 20 and 30 (the final one), plus the one from before.
+  assert.equal(state.checks.length, 3);
+  const log = await readFile(join(shiftDir, "shift-log.md"), "utf8");
+  assert.match(log, /process stopped earlier; resuming \(restart 1\): `mid_flag` after step workspace/);
+  const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
+  assert.match(report, /The process stopped and was restarted at \d\d:\d\d; `mid_flag` resumed after step workspace\./);
+  assert.match(report, /1 restart\b/);
+});
+
+test("a failed main gate keeps new flags from starting", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  let started = 0;
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true] }),
+    mainGate: { status: "failed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main", metrics: ["new_bugs"] },
+    overrides: { runFlagWorkflow: async () => { started += 1; } }
+  });
+  const state = await runShift({
+    root, shiftId: "red-main", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep, deps: fake.deps, model: model()
+  });
+  assert.equal(started, 0);
+  assert.equal(state.flags.alpha_flow.state, "queued");
+  assert.equal(state.mainGate.status, "failed");
+  const shiftDir = join(root, "runs", "red-main");
+  const log = await readFile(join(shiftDir, "shift-log.md"), "utf8");
+  assert.match(log, /\*\*SonarQube\*\* the gate on main failed \(new_bugs\); no new flags start until it passes/);
+  const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
+  assert.match(report, /SonarQube gate on main: \*\*failed\*\*/);
+  assert.match(report, /Not finished: `alpha_flow` \(queued\)\./);
+  assert.match(report, /The SonarQube gate on main read failed in 3 checks/);
+});
+
+test("a check that cannot read the approvals is logged and the shift goes on", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  let reads = 0;
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true] }),
+    overrides: {
+      readApprovals: async () => {
+        reads += 1;
+        if (reads === 1) throw new Error("git fetch failed: offline");
+        return approvalsFor({ alpha_flow: [600, true] });
+      }
+    }
+  });
+  const state = await runShift({
+    root, shiftId: "offline", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep, deps: fake.deps, model: model()
+  });
+  assert.match(state.checks[0].error, /offline/);
+  assert.equal(state.checks.length, 3);
+  const report = await readFile(join(root, "runs", "offline", "morning-report.md"), "utf8");
+  assert.match(report, /Maintenance check 1 at \d\d:\d\d failed: git fetch failed: offline\./);
+  await assert.rejects(runShift({ root, shiftId: "../escape", deps: fake.deps, model: model() }), /shift-id/);
+});

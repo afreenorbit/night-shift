@@ -154,8 +154,12 @@ function issueLine({ rule, severity, message, file, line }) {
   return `- ${where} [${severity ?? "UNKNOWN"}] ${rule ?? "rule?"}: ${message ?? ""}`.trimEnd();
 }
 
-/** The task text for Tirion: retire one flag in sample-app/, plus what the previous round got wrong. */
-export function cleanupPrompt({ flag, keep, files = [], failures = [], sonarIssues = [] }) {
+/**
+ * The task text for Tirion: retire one flag in sample-app/, plus the Scout's brief and what the previous
+ * round got wrong. Tirion runs with `--prompt-permission-mode fail-on-ask`, so the prompt keeps it to
+ * commands that need no approval.
+ */
+export function cleanupPrompt({ flag, keep, files = [], brief = "", failures = [], sonarIssues = [] }) {
   branchFor(flag);
   if (typeof keep !== "boolean") throw new TypeError(`keep must be a boolean, got ${keep}`);
   const kept = keep ? "on" : "off";
@@ -175,10 +179,20 @@ export function cleanupPrompt({ flag, keep, files = [], failures = [], sonarIssu
     "- Leave every other flag, and sample-app/flags/approvals.json, as they are.",
     "- Touch nothing outside sample-app/.",
     "- Do not commit, push or switch branches; leave the changes in the working tree.",
-    "- Run `node --test sample-app/test/*.test.mjs` and make sure every test passes before you finish."
+    "- Run `node --test sample-app/test/*.test.mjs` and make sure every test passes before you finish.",
+    "",
+    "## Commands",
+    "Nobody can approve commands during this run, so anything that needs approval fails.",
+    "- Read and edit files only with your file tools.",
+    "- The only commands you may run are `node --test sample-app/test/*.test.mjs` and plain `git` commands such as `git status` or `git diff`.",
+    "- No inline code: no `node -e` or `--eval`, no `$(...)` command substitution, and no piping code into an interpreter."
   ];
   if (files.length > 0) {
     parts.push("", `Files that mention \`${flag}\` now:`, ...files.map((file) => `- ${file}`));
+  }
+  const scoutBrief = String(brief ?? "").trim();
+  if (scoutBrief) {
+    parts.push("", "## Scout's brief", lastChars(scoutBrief, 3000));
   }
   if (failureList.length > 0) {
     parts.push("", "## Previous attempt failed", "Your previous change failed these checks. Fix the cause, not the checks:");

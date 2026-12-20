@@ -188,7 +188,13 @@ test("cleanupPrompt states the flag, the kept behaviour and the rules", () => {
   assert.match(text, /Touch nothing outside sample-app\//);
   assert.match(text, /node --test sample-app\/test\/\*\.test\.mjs/);
   assert.match(text, /- sample-app\/src\/checkout\.mjs/);
-  assert.doesNotMatch(text, /Previous attempt|SonarQube/);
+  assert.doesNotMatch(text, /Previous attempt|SonarQube|Scout's brief/);
+  assert.match(text, /only commands you may run are `node --test sample-app\/test\/\*\.test\.mjs` and plain `git` commands/);
+  assert.match(text, /No inline code: no `node -e` or `--eval`, no `\$\(\.\.\.\)` command substitution, and no piping code into an interpreter/);
+  assert.match(text, /Read and edit files only with your file tools/);
+
+  const briefed = cleanupPrompt({ flag: "new_checkout", keep: true, brief: "  checkout.mjs keeps the on branch.\n" });
+  assert.match(briefed, /## Scout's brief\ncheckout\.mjs keeps the on branch\./);
 
   assert.match(cleanupPrompt({ flag: "legacy_banner", keep: false }), /when `legacy_banner` is off/);
   assert.throws(() => cleanupPrompt({ flag: "bad flag", keep: true }), /Invalid flag name/);

@@ -2,7 +2,12 @@ import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises
 import { join } from "node:path";
 import { AgentWorkflowRunner, FileOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 
-export async function runCheckpointed({ directory, workflow, runtime, agents, input, resume }) {
+/**
+ * Runs `workflow` with its checkpoint, tool journal and event log in `directory`. With `resume`, it continues
+ * from the saved checkpoint (or starts again from the saved input when no step had finished). `onEvent`, when
+ * given, sees every workflow event after it is logged; an error it throws is ignored.
+ */
+export async function runCheckpointed({ directory, workflow, runtime, agents, input, resume, onEvent }) {
   await mkdir(directory, { recursive: true });
   const checkpointPath = join(directory, "checkpoint.json");
   const eventsPath = join(directory, "events.jsonl");
@@ -31,6 +36,13 @@ export async function runCheckpointed({ directory, workflow, runtime, agents, in
         next: event.checkpoint?.nextNodeIds
       };
       await appendFile(eventsPath, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+      if (onEvent) {
+        try {
+          await onEvent(event);
+        } catch {
+          // A broken listener must not stop the workflow.
+        }
+      }
     }
   });
 

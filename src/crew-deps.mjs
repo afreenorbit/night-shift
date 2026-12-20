@@ -1,0 +1,51 @@
+import {
+  branchFor, checkScope, closeWorkspace, commitAndPush, defaultRun, mergeToMain, openWorkspace, runTests
+} from "./git-workspace.mjs";
+import { readBranchGate, readBranchIssues, readMainGate, waitForBranchAnalysis } from "./sonar.mjs";
+import { cleanupPrompt, runTirion } from "./tirion-worker.mjs";
+
+function lines(text) {
+  return String(text).split(/\r?\n/).map((line) => line.trimEnd()).filter(Boolean);
+}
+
+/** Fetches `remote` and reads `sample-app/flags/approvals.json` as committed on `<remote>/<base>`. */
+export async function readApprovals({ repo, remote = "origin", base = "main", run = defaultRun }) {
+  await run("git", ["fetch", remote], { cwd: repo });
+  const { stdout } = await run("git", ["show", `${remote}/${base}:sample-app/flags/approvals.json`], { cwd: repo });
+  return JSON.parse(String(stdout));
+}
+
+/** `git grep -n <flag> -- sample-app` on `<remote>/<base>`, as `path:line:text` strings. */
+export async function grepFlag({ repo, flag, remote = "origin", base = "main", run = defaultRun }) {
+  branchFor(flag);
+  const tree = `${remote}/${base}`;
+  let stdout;
+  try {
+    ({ stdout } = await run("git", ["grep", "-n", "-F", "-e", flag, tree, "--", "sample-app"], { cwd: repo }));
+  } catch (error) {
+    if (error.code === 1) return [];
+    throw error;
+  }
+  const prefix = `${tree}:`;
+  return lines(stdout).map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : line));
+}
+
+/** The real side effects of the crew: git in `root`, SonarQube Cloud for `projectKey`, and Tirion. */
+export function createCrewDeps({ root, projectKey, tirionBin, tirionModel, run = defaultRun }) {
+  return {
+    grepFlag: ({ flag }) => grepFlag({ repo: root, flag, run }),
+    readApprovals: () => readApprovals({ repo: root, run }),
+    readMainGate: () => readMainGate(projectKey),
+    openWorkspace: ({ dir, flag }) => openWorkspace({ repo: root, dir, flag, run }),
+    checkScope: ({ dir, flag }) => checkScope({ dir, flag, run }),
+    runTests: ({ dir }) => runTests({ dir, run }),
+    commitAndPush: ({ dir, flag, message }) => commitAndPush({ dir, flag, message, run }),
+    waitForBranchAnalysis: ({ branch, revision, timeoutMs }) => waitForBranchAnalysis({ projectKey, branch, revision, timeoutMs }),
+    readBranchGate: ({ branch }) => readBranchGate({ projectKey, branch }),
+    readBranchIssues: ({ branch, files }) => readBranchIssues({ projectKey, branch, files }),
+    mergeToMain: ({ dir }) => mergeToMain({ dir, run }),
+    closeWorkspace: ({ dir }) => closeWorkspace({ repo: root, dir, run }),
+    runTirion: ({ dir, task, storePath }) => runTirion({ dir, task, tirionBin, model: tirionModel, storePath }),
+    cleanupPrompt
+  };
+}

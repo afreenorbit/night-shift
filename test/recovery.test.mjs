@@ -4,81 +4,47 @@ import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
+import { lastFinishedStep } from "../src/shift.mjs";
 
-const childScript = `
-  import { appendFile } from "node:fs/promises";
-  import { join } from "node:path";
-  import { OmegaRuntime, ToolRegistry, defineWorkflow, inputStep, outputStep, tool, toolStep } from "@future-agi/omega-core";
-  import { runCheckpointed } from "./src/run-checkpointed.mjs";
-
-  const [directory, mode] = process.argv.slice(1);
-  const tools = new ToolRegistry();
-  tools.register(tool({
-    name: "prepare_patch",
-    description: "Record the test patch",
-    inputSchema: {},
-    execute: async () => {
-      await appendFile(join(directory, "patch.txt"), "prepared\\n");
-      return { ready: true };
-    }
-  }));
-  tools.register(tool({
-    name: "verify_patch",
-    description: "Read the test patch without changing it",
-    annotations: { readOnly: true },
-    inputSchema: {},
-    execute: async () => {
-      if (mode === "pause") await new Promise(() => setInterval(() => {}, 1000));
-      return { passed: true };
-    }
-  }));
-  const workflow = defineWorkflow({
-    id: "recovery-test",
-    name: "Recovery test",
-    steps: [
-      inputStep(),
-      toolStep("prepare", "prepare_patch"),
-      toolStep("verify", "verify_patch"),
-      outputStep("report", { inputFrom: "nodes.verify.content" })
-    ]
-  }).workflow;
-  const result = await runCheckpointed({
-    directory, workflow, runtime: new OmegaRuntime({ tools }), input: {}, resume: mode === "resume"
-  });
-  if (result.status !== "succeeded") {
-    console.error(result);
-    process.exitCode = 1;
-  }
-`;
+const childPath = fileURLToPath(new URL("./helpers/flag-workflow-child.mjs", import.meta.url));
 
 function runChild(directory, mode) {
-  const child = spawn(process.execPath, ["--input-type=module", "-e", childScript, directory, mode]);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const child = spawn(process.execPath, [childPath, directory, mode], { env, windowsHide: true });
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
   const exited = once(child, "exit").then(([code, signal]) => ({ code, signal, stderr }));
   return { child, exited };
 }
 
-async function waitForVerification(directory, child) {
-  const deadline = Date.now() + 45_000;
-  while (Date.now() < deadline && child.exitCode === null) {
-    let log;
-    try {
-      log = await readFile(join(directory, "events.jsonl"), "utf8");
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (log?.split("\n").some((line) =>
-      line.includes('"event":"workflow.step.started"') && line.includes('"step":"verify"')
-    )) return;
-    await setTimeout(50);
+async function readEvents(directory) {
+  try {
+    return (await readFile(join(directory, "events.jsonl"), "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
   }
-  assert.fail("Worker did not reach verification");
 }
 
-test("an interrupted Omega run resumes without preparing the patch twice", async (context) => {
+async function calls(directory) {
+  return (await readFile(join(directory, "calls.txt"), "utf8")).trim().split("\n");
+}
+
+async function waitForSonarWait(directory, child) {
+  const deadline = Date.now() + 45_000;
+  while (Date.now() < deadline && child.exitCode === null) {
+    const text = await readFile(join(directory, "calls.txt"), "utf8").catch(() => "");
+    if (text.includes("waitForBranchAnalysis")) return;
+    await setTimeout(50);
+  }
+  assert.fail("The flag workflow never reached the SonarQube wait");
+}
+
+test("a flag workflow killed mid-way resumes without repeating finished steps", async (context) => {
   const directory = await mkdtemp(join(tmpdir(), "night-shift-recovery-"));
   const first = runChild(directory, "pause");
   context.after(async () => {
@@ -86,20 +52,39 @@ test("an interrupted Omega run resumes without preparing the patch twice", async
     await first.exited;
     await rm(directory, { force: true, recursive: true });
   });
-  await waitForVerification(directory, first.child);
+  await waitForSonarWait(directory, first.child);
   first.child.kill("SIGKILL");
   const interrupted = await first.exited;
   assert.notEqual(interrupted.code, 0);
+  assert.equal(await lastFinishedStep(directory), "build", "the supervisor can tell where the flag stopped");
 
   const resumed = runChild(directory, "resume");
   context.after(() => resumed.child.kill());
   const result = await resumed.exited;
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(await readFile(join(directory, "patch.txt"), "utf8"), "prepared\n");
-  const log = await readFile(join(directory, "events.jsonl"), "utf8");
-  const events = log.trim().split("\n").map((line) => JSON.parse(line));
-  const starts = events.filter(({ event }) => event === "workflow.step.started");
-  assert.equal(starts.filter(({ step }) => step === "prepare").length, 1);
-  assert.equal(starts.filter(({ step }) => step === "verify").length, 2);
+
+  const counts = {};
+  for (const name of await calls(directory)) counts[name] = (counts[name] ?? 0) + 1;
+  // Finished before the kill: exactly once.
+  assert.equal(counts.grepFlag, 1);
+  assert.equal(counts.openWorkspace, 1);
+  assert.equal(counts.runTirion, 1);
+  assert.equal(counts.checkScope, 1);
+  assert.equal(counts.runTests, 1);
+  // The publish step was cut off, so it ran again; everything after it ran once.
+  assert.equal(counts.commitAndPush, 2);
+  assert.equal(counts.waitForBranchAnalysis, 2);
+  assert.equal(counts.mergeToMain, 1);
+  assert.equal(counts.closeWorkspace, 1);
+
+  const events = await readEvents(directory);
+  const starts = (step) => events.filter((entry) => entry.event === "workflow.step.started" && entry.step === step).length;
+  for (const step of ["scan", "scout", "workspace", "build"]) assert.equal(starts(step), 1, step);
+  assert.equal(starts("publish"), 2);
+  for (const step of ["gatekeeper", "merge", "reviewer", "result"]) assert.equal(starts(step), 1, step);
   assert.equal(events.at(-1).event, "workflow.finished");
+
+  const saved = JSON.parse(await readFile(join(directory, "result.json"), "utf8"));
+  assert.equal(saved.output.outcome, "merged");
+  assert.equal(saved.output.build.rounds, 1);
 });
