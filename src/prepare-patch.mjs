@@ -24,7 +24,7 @@ async function readPreparedSource(directory) {
   }
 }
 
-export async function preparePatch({ directory, candidate, tirionBin = "tirion" }) {
+export async function preparePatch({ directory, candidate, tirionBin = "tirion", invokeTirion = execute }) {
   if (!eligibleFixture(candidate)) {
     return { status: "skipped", reason: "The snapshot has no eligible checkout fixture flag" };
   }
@@ -45,7 +45,7 @@ export async function preparePatch({ directory, candidate, tirionBin = "tirion" 
       "Use the same exported name, take no arguments, and use a single return statement.",
       original
     ].join("\n");
-    await execute(tirionBin, [
+    await invokeTirion(tirionBin, [
       "--cd", target, "--mode", "ask", "--access", "workspace",
       "--prompt-permission-mode", "fail-on-ask", "--reasoning-effort", "low",
       "--max-output-tokens", "450", "--timeout", "180", "-o", pendingSource, "--prompt", prompt
