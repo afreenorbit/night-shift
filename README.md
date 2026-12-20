@@ -26,6 +26,10 @@ Each approved flag runs through one checkpointed [Omega](https://www.npmjs.com/p
 
 A failing gate on `main` itself stops new flags from starting until it passes.
 
+### SonarQube janitor
+
+When a check finds no flag due, queued or running, the supervisor reads the open SonarQube issues on `main` under `sample-app/src` and queues one janitor job per file (`sonar-<file stem>` on `night-shift/sonar-<file stem>`, `src/janitor-plan.mjs`). Each job runs the same gated crew (`src/janitor-workflow.mjs`): Tirion fixes exactly those issues without changing behaviour, the change may only touch that file and `sample-app/test`, and it merges only when the branch gate passed and the targeted issues are gone on the branch. A file is not redone once merged or blocked, and is left alone after two failed attempts. The issues on `main` were planted on purpose; see [docs/seeded-sonar-issues.md](docs/seeded-sonar-issues.md).
+
 ## Running it
 
 Needs Node.js 22.18 or later and [Tirion](https://www.tirioncode.com/reference/getting-started/install/). Copy `.env.example` to `.env` and set:

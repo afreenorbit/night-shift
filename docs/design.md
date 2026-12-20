@@ -41,6 +41,10 @@ One Omega workflow handles one flag. It is checkpointed under `runs/<shift>/flag
 5. **Merger** (tool step): only after the gate passes, it rebases on `origin/main`, runs the tests again and pushes with a fast-forward to `main`. Nothing else in the crew writes to `main`.
 6. **Reviewer** (agent step): writes the flag's lines for the morning report from the recorded results only.
 
+## SonarQube janitor
+
+When a check finds no flag due, queued or running, the supervisor reads the open issues on `main` under `sample-app/src` (`api/issues/search?branch=main&resolved=false`) and queues one janitor job per file, named `sonar-<file stem>` on branch `night-shift/sonar-<file stem>`. A janitor job runs the same steps as a flag (`src/janitor-workflow.mjs`, checkpointed under `runs/<shift>/jobs/<job>/attempt-<n>/`): Tirion fixes exactly those issues without changing behaviour; the scope check allows only that file and `sample-app/test/**`; publish succeeds only when the branch gate passed and the targeted issues are gone on the branch. Files merged or blocked in the shift are skipped, and a file whose job failed twice is left alone. The issues on `main` are planted: see `docs/seeded-sonar-issues.md`.
+
 ## Shift supervisor
 
 `npm run shift -- --shift <id> [--hours 6] [--interval-minutes 10]`
