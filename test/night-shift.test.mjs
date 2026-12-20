@@ -28,5 +28,20 @@ test("the Scout and Reviewer hand off a selected candidate through preparation a
   assert.deepEqual(calls, [["prepare", candidate], ["verify", candidate]]);
   assert.equal(model.calls, 2);
   assert.equal(result.output.verification.status, "passed");
-  assert.equal(result.output.sonarQube, "pending");
+  assert.equal(result.output.sonarQube.main.status, "pending");
+  assert.equal(result.output.sonarQube.patch, "pending");
+});
+
+test("a failing SonarQube main gate stops the patch worker", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "night-shift-gate-"));
+  context.after(() => rm(directory, { force: true, recursive: true }));
+  const model = scriptedModel({ turns: ["A flag is eligible.", "The main gate needs attention."] });
+  let attempted = false;
+  const prepare = () => { attempted = true; };
+  const result = await runNightShift({
+    directory, model, prepare, gate: () => ({ status: "failed" })
+  });
+  assert.equal(attempted, false);
+  assert.equal(result.output.preparation.status, "skipped");
+  assert.equal(result.output.sonarQube.main.status, "failed");
 });

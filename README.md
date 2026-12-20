@@ -1,30 +1,41 @@
 # Flag Cleanup Night Shift
 
-An overnight maintenance crew that turns a fully rolled-out or abandoned feature flag into a tested code cleanup for a maintainer to review.
+An overnight maintenance crew that prepares a tested code cleanup when an approved feature flag has the same state across all environments.
 
-[Guildgate](https://github.com/afreenorbit/guildgate-flagsmith) already identifies stale flags and can propose archiving them. Night Shift takes the next step by finding where application code still reads a flag and preparing a patch that preserves the behaviour users already see.
+[Guildgate](https://github.com/afreenorbit/guildgate-flagsmith) already identifies stale flags and proposes archiving them. Night Shift handles the remaining code path. The current demo uses a synthetic Flagsmith snapshot and a small checkout fixture. The workflow publishes a local report and keeps flag changes, GitHub publishing, and merges under human control.
 
-## Workflow
+## What runs
 
-1. Read a Flagsmith scan for every environment the target code serves. Select one explicitly marked Boolean flag with a known state in every environment, identical defaults, and zero overrides. Skip active experiments and Guildgate control flags.
-2. Find the flag reference in the target code. Hand the expected behaviour and relevant paths to Tirion in a disposable copy of the codebase.
-3. Run the target tests, verify the flag reference is gone, and retain the patch and test results for review. A candidate may advance to a draft PR once its SonarQube check passes.
-4. Save each completed Omega step. Stop the process after the patch is saved, then restart at verification. The morning report lists the proposed change, check results, and flags that were skipped.
+1. A deterministic scan checks each configured environment, requires an explicit retirement approval, and excludes Guildgate control flags. The Omega Scout explains the selected flag and which behaviour should remain.
+2. Omega reads the SonarQube gate on the submission repository's `main` branch. A failing gate stops patch preparation. Otherwise, the workflow asks Tirion to generate the replacement checkout function and saves it in the disposable run directory.
+3. The verification step checks the candidate’s scope and runs the original checkout test. The Omega Reviewer summarises the result from those observed checks. The morning report shows the `main` verdict and the candidate patch's pending SonarQube analysis.
 
-The first demo uses an example flag and a local snapshot. Guildgate's existing approval workflow remains the place where a human can archive the flag.
+## Run the demo
 
-## Verify the recovery harness
+Install Node.js 22.18 or later and configure [Tirion](https://www.tirioncode.com/reference/getting-started/install/). Copy `.env.example` to `.env`, then set the Omega model endpoint and your local Tirion path. The included `tirion.example.toml` shows how to use Groq with `TIRION_SETTINGS_PATH` and `GROQ_API_KEY` supplied to the process. For Groq-backed Omega agents, set `OMEGA_MODEL_BASE_URL=https://api.groq.com/openai/v1`, `OMEGA_MODEL=openai/gpt-oss-120b`, and `OMEGA_MODEL_API_KEY` locally. Keep provider keys in your shell or ignored environment file.
 
-With Node.js 22.18 or newer, run `npm ci --ignore-scripts` and `npm test`. The recovery test starts an Omega worker, kills it during verification, and resumes from disk. It checks that patch preparation ran once and verification started twice. The patch in this test is a fixture. The test needs no model credentials or Flagsmith account.
+```powershell
+npm ci --ignore-scripts
+npm test
+npm run shift -- --directory runs/demo
+```
 
-Each run directory holds its initial input, latest Omega checkpoint, tool journal, and timestamped event log. Use one active worker per run directory and resume after the previous process has exited. Keep the run directory private and review any evidence before publishing it.
+Open `runs/demo/morning-report.json` and `runs/demo/checkout/checkout.mjs`. Each run directory holds its latest checkpoint, tool journal, and timestamped event log. Use one active worker per run directory and keep raw checkpoints private.
 
-## Connect SonarQube Cloud
+## Pull the plug
 
-Import this repository into [SonarQube Cloud](https://sonarcloud.io/) and select GitHub Actions as the analysis method. In this repository's Actions settings, set the variables `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` using the values shown by SonarQube. Store the analysis token as the `SONAR_TOKEN` Actions secret. Run **Quality** on `main` and check the project's quality gate. The workflow waits for the gate and fails if it fails.
+```powershell
+npm run shift -- --directory runs/restart-demo --pause-before-verify
+# When "Patch saved" appears, stop the worker with Ctrl+C.
+npm run shift -- --directory runs/restart-demo --resume
+```
 
-## Build status
+The resumed workflow starts verification from the saved checkpoint. The restart test also kills the worker from a separate process and asserts that the patch step ran exactly once.
 
-The local Guildgate baseline passed 24 tests covering stale-flag detection and cleanup. The offline checkout fixture and Omega recovery harness are tested. The Tirion worker, two-agent handoff, live quality gate and six-hour unattended run are pending. Codex helped set up the repository, CI configuration and Omega recovery harness.
+## Quality and submission status
 
-See the [Night Shift submission rules](https://www.wemakedevs.org/hackathons/nightshift).
+The [SonarQube Cloud project](https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main) analyses `main` in GitHub Actions and waits for the quality gate. A candidate patch still needs a separate analysis before publishing.
+
+Tirion with Groq generated the initial selector, worker, and workflow drafts and writes the checkout candidate during the demo. Codex helped set up the repository, corrected and integrated the generated code, and added the recovery and verification tests.
+
+The live fixture run and crash test are short verification runs. A live Flagsmith feed, six-hour uninterrupted run, submission video, and feedback form are still pending. See the [Night Shift submission rules](https://www.wemakedevs.org/hackathons/nightshift).

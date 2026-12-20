@@ -6,12 +6,14 @@ import {
 import { preparePatch, verifyPatch } from "./prepare-patch.mjs";
 import { runCheckpointed } from "./run-checkpointed.mjs";
 import { selectCandidate } from "./select-candidate.mjs";
+import { readMainGate } from "./sonar-gate.mjs";
 
 const snapshotUrl = new URL("../fixtures/flagsmith.snapshot.json", import.meta.url);
 const candidate = "{{nodes.scan.content.candidate}}";
 
 export async function runNightShift({
-  directory, model, tirionBin, resume = false, prepare = preparePatch, verify = verifyPatch
+  directory, model, tirionBin, resume = false, prepare = preparePatch,
+  verify = verifyPatch, gate = () => readMainGate()
 }) {
   const scout = {
     id: "scout", name: "Scout", model: model.id, tools: [],
@@ -19,9 +21,14 @@ export async function runNightShift({
   };
   const reviewer = {
     id: "reviewer", name: "Reviewer", model: model.id, tools: [],
-    instructions: "Write two sentences for the maintainer. Use only the supplied results. SonarQube is pending."
+    instructions: "Write two sentences from the supplied results. The SonarQube verdict is for main; the disposable patch awaits its own analysis."
   };
   const tools = new ToolRegistry();
+  tools.register(tool({
+    name: "read_main_gate", description: "Read the public SonarQube main-branch gate",
+    inputSchema: {}, annotations: { readOnly: true },
+    execute: () => gate()
+  }));
   tools.register(tool({
     name: "read_snapshot", description: "Select a retirement candidate from the demo snapshot",
     inputSchema: {}, annotations: { readOnly: true },
@@ -30,7 +37,9 @@ export async function runNightShift({
   tools.register(tool({
     name: "prepare_patch", description: "Ask Tirion to prepare a constrained checkout patch",
     annotations: { idempotent: true },
-    execute: (args) => prepare({ directory, tirionBin, candidate: args.candidate })
+    execute: ({ candidate, mainGate }) => mainGate === "failed"
+      ? { status: "skipped", reason: "The Night Shift main-branch quality gate failed" }
+      : prepare({ directory, tirionBin, candidate })
   }));
   tools.register(tool({
     name: "verify_patch", description: "Verify the selected flag was removed and the checkout test passes",
@@ -42,8 +51,8 @@ export async function runNightShift({
   tools.register(tool({
     name: "assemble_report", description: "Collect the observed results and the reviewer summary",
     annotations: { readOnly: true },
-    execute: ({ scan, preparation, verification, summary }) => ({
-      scan, preparation, verification, summary, sonarQube: "pending"
+    execute: ({ scan, preparation, verification, summary, mainGate }) => ({
+      scan, preparation, verification, summary, sonarQube: { main: mainGate, patch: "pending" }
     })
   }));
 
@@ -53,20 +62,24 @@ export async function runNightShift({
     steps: [
       inputStep(),
       toolStep("scan", "read_snapshot"),
+      toolStep("main_gate", "read_main_gate"),
       agentStep("scout", scout, { input: "Explain this selection: {{nodes.scan.content}}" }),
-      toolStep("patch", "prepare_patch", { arguments: { candidate } }),
+      toolStep("patch", "prepare_patch", {
+        arguments: { candidate, mainGate: "{{nodes.main_gate.content.status}}" }
+      }),
       toolStep("verify", "verify_patch", {
         arguments: { candidate, status: "{{nodes.patch.content.status}}" }
       }),
       agentStep("reviewer", reviewer, {
-        input: "Scout: {{nodes.scout.content}}. Patch: {{nodes.patch.content}}. Tests: {{nodes.verify.content}}."
+        input: "Scout: {{nodes.scout.content}}. Patch: {{nodes.patch.content}}. Tests: {{nodes.verify.content}}. Main gate: {{nodes.main_gate.content}}."
       }),
       toolStep("report", "assemble_report", {
         arguments: {
           scan: "{{nodes.scan.content}}",
           preparation: "{{nodes.patch.content}}",
           verification: "{{nodes.verify.content}}",
-          summary: "{{nodes.reviewer.content}}"
+          summary: "{{nodes.reviewer.content}}",
+          mainGate: "{{nodes.main_gate.content}}"
         }
       }),
       outputStep("final", { inputFrom: "nodes.report.content" })
