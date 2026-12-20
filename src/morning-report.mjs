@@ -50,7 +50,7 @@ function branchGate(result) {
   return publish.status ?? "—";
 }
 
-function commitLink(result) {
+export function commitLink(result) {
   const sha = result?.merge?.status === "merged" ? result.merge.sha : null;
   return sha ? `[${shortSha(sha)}](${COMMIT_URL}${sha})` : "—";
 }
@@ -134,7 +134,8 @@ function whatWentWrong(state, flags) {
   return lines;
 }
 
-function needsHumanReason(entry) {
+/** Why a blocked or failed flag needs a human, in plain words (also used for the Discord update). */
+export function needsHumanReason(entry) {
   const result = entry.result ?? {};
   if (result.error) return `the workflow stopped${result.step ? ` at step ${result.step}` : ""}: ${oneLine(result.error)}`;
   if (result.build && result.build.status !== "ready") {

@@ -6,7 +6,8 @@ import {
 } from "@future-agi/omega-core";
 import { planFlags } from "./flag-plan.mjs";
 import { FLAG_STEPS, runFlagWorkflow as defaultRunFlagWorkflow, shortSha } from "./flag-workflow.mjs";
-import { localTime, writeMorningReport } from "./morning-report.mjs";
+import { markdownForDiscord } from "./discord.mjs";
+import { commitLink, localTime, needsHumanReason, writeMorningReport } from "./morning-report.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 
 export const ROLES = ["Supervisor", "Scout", "Tirion", "Checks", "SonarQube", "Gatekeeper", "Merger", "Reviewer"];
@@ -163,10 +164,12 @@ function kept(keep) {
  * The shift supervisor. Runs maintenance checks every `intervalMinutes`, queues newly approved flags and
  * runs them one at a time with the flag workflow, for `hours` from the shift's first start. Running it
  * again with the same `shiftId` resumes the shift. State lives in `runs/<shiftId>/shift.json`.
+ * `notifier` (from `createDiscordNotifier`), when enabled, receives short live updates and the morning report
+ * at the end; a failed post is logged as a Supervisor line and never stops the shift.
  */
 export async function runShift({
   root, shiftId, hours = 6, intervalMinutes = 10, now = Date.now, sleep = defaultSleep,
-  deps, model, log: listener, print
+  deps, model, log: listener, print, notifier
 }) {
   if (!(typeof hours === "number" && hours > 0)) throw new TypeError("hours must be a positive number");
   if (!(typeof intervalMinutes === "number" && intervalMinutes > 0)) throw new TypeError("intervalMinutes must be a positive number");
@@ -186,9 +189,23 @@ export async function runShift({
     };
     const report = async () => {
       try {
-        await writeMorningReport(shiftDir);
+        return (await writeMorningReport(shiftDir)).text;
       } catch (error) {
         await log("Supervisor", `could not write the morning report: ${error.message}`, { error: true });
+        return null;
+      }
+    };
+    // Discord is a courtesy: a post that fails (or a notifier that throws) is logged once and the shift goes on.
+    const notify = async (content) => {
+      if (!notifier?.enabled) return;
+      let result;
+      try {
+        result = await notifier.post(content);
+      } catch {
+        result = { ok: false, reason: "the notifier threw an error" };
+      }
+      if (!result?.ok) {
+        await log("Supervisor", `Discord post failed: ${result?.reason ?? "no reason given"}`, { discord: "failed" });
       }
     };
 
@@ -215,6 +232,8 @@ export async function runShift({
       await log("Supervisor", `process stopped earlier; resuming (restart ${state.restarts.length}): ${what}`, {
         restart: state.restarts.length, resumedFlag: resumeFlag, resumedStep
       });
+      await notify(`🔁 Night shift **${shiftId}** is back after a restart (restart ${state.restarts.length}): ` +
+        `${resumeFlag ? `picking up ${what}` : "no flag was in progress"}. Finished flags will not be redone.`);
     } else {
       state = {
         shiftId, startedAt: iso(clock()), hours, intervalMinutes, updatedAt: null, finishedAt: null,
@@ -222,6 +241,7 @@ export async function runShift({
       };
       await save();
       await log("Supervisor", `shift ${shiftId} started: ${hours} h, a check every ${intervalMinutes} min`, { hours, intervalMinutes });
+      await notify(`🌙 Night shift **${shiftId}** started: ${hours} h on duty, checking for approved flag retirements every ${intervalMinutes} min.`);
     }
 
     const startMs = Date.parse(state.startedAt);
@@ -262,6 +282,7 @@ export async function runShift({
         skipped.push({ name, reason });
       }
       state.mainGate = { status: mainGate.status, at: iso(at), url: mainGate.url ?? null, metrics: mainGate.metrics ?? [] };
+      const gateWasBlocked = gateBlocked;
       gateBlocked = mainGate.status === "failed";
       state.checks.push({
         number, at: iso(at), final, minutesSinceStart: Math.round(minutesSinceStart), mainGate: mainGate.status,
@@ -281,6 +302,11 @@ export async function runShift({
         await log("SonarQube", `the gate on main failed${mainGate.metrics?.length ? ` (${mainGate.metrics.join(", ")})` : ""}; no new flags start until it passes`, {
           mainGate: "failed"
         });
+        // Posted when the gate turns red, not on every check while it stays red.
+        if (!gateWasBlocked) {
+          await notify(`🚦 The SonarQube gate on main is failing${mainGate.metrics?.length ? ` (${mainGate.metrics.join(", ")})` : ""}. ` +
+            "No new flags start until it passes.");
+        }
       }
     }
 
@@ -309,6 +335,11 @@ export async function runShift({
       await log("Supervisor", `\`${name}\` is ${entry.state}${entry.state === "merged" ? ` (${shortSha(sha)} on main)` : ""}` +
         `${entry.result?.error ? `: ${entry.result.error}` : ""}`, { flag: name, outcome: entry.state, sha: sha ?? null });
       await report();
+      if (entry.state === "merged") {
+        await notify(`✅ \`${name}\` merged into main: ${commitLink(entry.result)}`);
+      } else if (entry.state === "blocked" || entry.state === "failed") {
+        await notify(`⚠️ \`${name}\` ${entry.state}: ${needsHumanReason({ name, ...entry })}.`);
+      }
     }
 
     if (resumeFlag) await runFlag(resumeFlag, { resume: true });
@@ -338,7 +369,10 @@ export async function runShift({
     await log("Supervisor", `shift over: ${count("merged")} merged, ${count("blocked")} blocked, ${count("failed")} failed, ` +
       `${count("skipped")} skipped, ${flags.filter((entry) => !finishedStates.has(entry.state)).length} not started; ` +
       `${state.checks.length} checks, ${state.restarts.length} restarts`);
-    await report();
+    const morningReport = await report();
+    await notify(`☀️ Night shift **${shiftId}** finished: ${count("merged")} merged, ${count("blocked")} blocked, ` +
+      `${count("failed")} failed, ${count("skipped")} skipped. Morning report below.`);
+    if (morningReport) await notify(markdownForDiscord(morningReport));
     return state;
   } finally {
     await releaseLock(lock.path);

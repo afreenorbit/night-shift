@@ -1,41 +1,66 @@
-# Flag Cleanup Night Shift
+# Night Shift: feature-flag cleanup overnight
 
-An overnight maintenance crew that prepares a tested code cleanup when an approved feature flag has the same state across all environments.
+Product owners approve feature-flag retirements during the day, and every approval leaves dead code behind: the `if (isEnabled(...))` checks, the branch nobody takes any more, the tests for it. Nobody wants to spend a sprint on that. Night Shift does it overnight. While the team sleeps, it removes retired flags from the `sample-app/` storefront, has Tirion write each change, and lets SonarQube decide whether the change reaches `main`. At 07:00 the team reads a short report: what merged, what got stuck and why.
 
-[Guildgate](https://github.com/afreenorbit/guildgate-flagsmith) already identifies stale flags and proposes archiving them. Night Shift handles the remaining code path. The current demo uses a synthetic Flagsmith snapshot and a small checkout fixture. The workflow publishes a local report and keeps flag changes, GitHub publishing, and merges under human control.
+## The crew
 
-## What runs
+Each approved flag runs through one checkpointed [Omega](https://www.npmjs.com/package/@future-agi/omega-core) workflow (`src/flag-workflow.mjs`), one flag at a time, under the shift supervisor (`src/shift.mjs`).
 
-1. A deterministic scan checks each configured environment, requires an explicit retirement approval, and excludes Guildgate control flags. The Omega Scout explains the selected flag and which behaviour should remain.
-2. Omega reads the SonarQube gate on the submission repository's `main` branch. A failing gate stops patch preparation. Otherwise, the workflow asks Tirion to generate the replacement checkout function and saves it in the disposable run directory.
-3. The verification step checks the candidate’s scope and runs the original checkout test. The Omega Reviewer summarises the result from those observed checks. The morning report shows the `main` verdict and the candidate patch's pending SonarQube analysis.
+| Role | Omega piece | What it does |
+|---|---|---|
+| Supervisor | maintenance workflow (tool step) + shift loop | Every interval, reads `sample-app/flags/approvals.json` from `origin/main` and the SonarQube gate on `main`, queues newly approved flags, skips flags with overrides, unapproved flags and `guildgate_` control flags, and keeps `shift.json` and the logs. |
+| Scout | tool step `scan` + agent step `scout` | `git grep`s the flag in `sample-app/src` and `sample-app/test` and writes the brief for Tirion: which branch to keep. |
+| Tirion (Builder) | tool step `build`, worker via `SubagentSupervisor` + `CommandSubagentRunner` + `FileSubagentSessionStore` | Runs `tirion --prompt <brief> --mode build --access workspace` in a disposable git worktree on `night-shift/<flag>`. A session cut off by a restart is started again. |
+| Checks | inside `build` | The diff may only touch `sample-app/`, the flag name must be gone, and `node --test sample-app/test/*.test.mjs` must pass. On a failure Tirion gets one retry with the output. |
+| SonarQube + Gatekeeper | tool step `publish` + agent step `gatekeeper` | Commits, pushes the branch, waits up to 25 minutes for the SonarQube Cloud analysis, then reads the branch gate and the open issues in the changed files. A failing gate goes back to Tirion with the issues, up to two fix rounds. |
+| Merger | tool step `merge` | Only on a passed gate (re-read at merge time): rebases on `origin/main`, runs the tests again and pushes to `main` without force. Nothing else writes to `main`. |
+| Reviewer | agent step `reviewer` | Writes the flag's notes for the morning report from the recorded results only. |
 
-## Run the demo
+## Nothing reaches main without SonarQube
 
-Install Node.js 22.18 or later and configure [Tirion](https://www.tirioncode.com/reference/getting-started/install/). Copy `.env.example` to `.env`, then set the Omega model endpoint and your local Tirion path. The included `tirion.example.toml` shows how to use Groq with `TIRION_SETTINGS_PATH` and `GROQ_API_KEY` supplied to the process. For Groq-backed Omega agents, set `OMEGA_MODEL_BASE_URL=https://api.groq.com/openai/v1`, `OMEGA_MODEL=openai/gpt-oss-120b`, and `OMEGA_MODEL_API_KEY` locally. Keep provider keys in your shell or ignored environment file.
+1. Tirion's change is committed on `night-shift/<flag>` and pushed.
+2. `.github/workflows/quality.yml` runs the tests and the SonarQube scan on that branch (`-Dsonar.qualitygate.wait=true`).
+3. The crew reads the branch gate (`api/qualitygates/project_status?branch=`) and the open issues (`api/issues/search?branch=&resolved=false`).
+4. A failing gate or open issues go back to Tirion; it fixes them, the local checks run again and the branch is pushed again (up to two rounds, then the flag is blocked for a human).
+5. Only a passed gate with no open issues, still passing when re-read, is rebased, re-tested and fast-forwarded onto `main`.
+
+A failing gate on `main` itself stops new flags from starting until it passes.
+
+## Running it
+
+Needs Node.js 22.18 or later and [Tirion](https://www.tirioncode.com/reference/getting-started/install/). Copy `.env.example` to `.env` and set:
+
+- `ANTHROPIC_API_KEY`: for the Omega agent steps (and Tirion).
+- `OMEGA_MODEL`: the Omega model (default `anthropic:claude-haiku-5-5`).
+- `TIRION_BIN`, `TIRION_MODEL`: the Tirion executable (default `tirion`) and model (default `claude-opus-5-5`).
+- `SONAR_PROJECT_KEY`: the SonarQube Cloud project that gates `main` (required).
+- `DISCORD_WEBHOOK_URL` (optional): a `https://discord.com/api/webhooks/...` URL. The supervisor then posts short live updates to Discord (shift started, resumed after a restart, flag merged with its commit link, flag blocked or failed with the reason, `main` gate failing, shift finished) and the morning report at the end, with tables turned into bullet lists. Leave it empty to run without Discord. A failed post is logged and never stops the shift, and the URL is never logged.
+
+Keys come from the environment only and never appear in the logs.
 
 ```powershell
 npm ci --ignore-scripts
-npm test
-npm run shift -- --directory runs/demo
+npm test                                   # crew tests and the sample-app tests
+npm run shift -- --shift night-01 --hours 6 [--interval-minutes 10]
 ```
 
-Open `runs/demo/morning-report.json` and `runs/demo/checkout/checkout.mjs`. Each run directory holds its latest checkpoint, tool journal, and timestamped event log. Use one active worker per run directory and keep raw checkpoints private.
+CI needs the `SONAR_TOKEN` secret and the `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` variables. The scan runs on pushes to `main` and `night-shift/**` and on manual runs, never on pull requests.
 
 ## Pull the plug
 
-```powershell
-npm run shift -- --directory runs/restart-demo --pause-before-verify
-# When "Patch saved" appears, stop the worker with Ctrl+C.
-npm run shift -- --directory runs/restart-demo --resume
-```
+1. Start a shift: `npm run shift -- --shift night-01 --hours 6`.
+2. Kill it in the middle of a flag (Ctrl+C or close the window). Ctrl+C logs "stop requested ... run the same command to resume". The checkpoints stay on disk.
+3. Run the same command again. The log says `process stopped earlier; resuming (restart 1): <flag> after step <step>`. The flag continues from its Omega checkpoint, finished steps are not repeated, and merged or blocked flags are never redone. The shift keeps its original start time.
 
-The resumed workflow starts verification from the saved checkpoint. The restart test also kills the worker from a separate process and asserts that the patch step ran exactly once.
+Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A lock left by a dead process is taken over.
 
-## Quality and submission status
+## Where to look
 
-The [SonarQube Cloud project](https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main) analyses `main` in GitHub Actions and waits for the quality gate. A candidate patch still needs a separate analysis before publishing.
+- `runs/<shift>/shift-log.md`: one `HH:MM role message` line per event (`shift-log.jsonl` has the same events for machines).
+- `runs/<shift>/morning-report.md`: the headline, a table per flag (outcome, commit on `main`, branch gate, Tirion rounds), "What went wrong", "Needs a human", hours on shift and checks run. It is rewritten after every flag.
+- `runs/<shift>/shift.json` and `runs/<shift>/flags/<flag>/events.jsonl`: state and per-flag step events. Worktrees, checkpoints and session stores are git-ignored.
+- SonarQube: <https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main>
 
-Tirion with Groq generated the initial selector, worker, and workflow drafts and writes the checkout candidate during the demo. Codex helped set up the repository, corrected and integrated the generated code, and added the recovery and verification tests.
+## How it was built
 
-The live fixture run and crash test are short verification runs. A live Flagsmith feed, six-hour uninterrupted run, submission video, and feedback form are still pending. See the [Night Shift submission rules](https://www.wemakedevs.org/hackathons/nightshift).
+Tirion wrote the code from the prompts in [`docs/prompts/`](docs/prompts/). Every session, including the ones that stopped early, is listed in [`docs/tirion-sessions.md`](docs/tirion-sessions.md). Claude Code wrote the design brief ([`docs/design.md`](docs/design.md)) and the prompts and reviewed the results. Earlier, Codex helped set up the repository.

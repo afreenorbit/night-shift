@@ -3,4 +3,20 @@ node_modules/
 .env.*
 !.env.example
 .tirion/
-runs/
+coverage/
+
+# Shift runs: everything under runs/<shift>/ is ignored except the logs and the report worth committing.
+runs/*/**
+!runs/*/shift-log.md
+!runs/*/shift-log.jsonl
+!runs/*/shift.json
+!runs/*/morning-report.md
+!runs/*/flags/
+!runs/*/flags/*/
+!runs/*/flags/*/events.jsonl
+# Never commit worktrees, checkpoints, journals, session stores or the lock.
+runs/*/flags/*/work/
+runs/*/**/checkpoint.json
+runs/*/**/tools.json
+runs/*/**/subagents.json
+runs/*/shift.lock

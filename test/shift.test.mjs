@@ -36,6 +36,21 @@ async function missing(path) {
   return access(path).then(() => false, () => true);
 }
 
+/** A notifier like createDiscordNotifier's that records posts; `answer(content, index)` decides each result. */
+function fakeNotifier(answer = () => ({ ok: true })) {
+  const posts = [];
+  return {
+    posts,
+    notifier: {
+      enabled: true,
+      post: async (content) => {
+        posts.push(content);
+        return answer(content, posts.length - 1);
+      }
+    }
+  };
+}
+
 test("a short shift queues flags as approvals arrive, merges, blocks, skips and reports", async (context) => {
   const root = await makeRoot(context);
   const clock = fakeClock();
@@ -227,4 +242,129 @@ test("a check that cannot read the approvals is logged and the shift goes on", a
   const report = await readFile(join(root, "runs", "offline", "morning-report.md"), "utf8");
   assert.match(report, /Maintenance check 1 at \d\d:\d\d failed: git fetch failed: offline\./);
   await assert.rejects(runShift({ root, shiftId: "../escape", deps: fake.deps, model: model() }), /shift-id/);
+});
+
+test("Discord hears the start, each merge and block, the finish and the morning report as bullets", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true], beta_banner: [15, false] }),
+    overrides: {
+      readBranchGate: async ({ branch }) => (branch.endsWith("beta_banner") ? failedGate : passedGate),
+      readBranchIssues: async ({ branch }) => (branch.endsWith("beta_banner") ? [sampleIssue] : [])
+    }
+  });
+  const discord = fakeNotifier();
+  const state = await runShift({
+    root, shiftId: "loud", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: discord.notifier
+  });
+  assert.equal(state.flags.alpha_flow.state, "merged");
+  assert.equal(state.flags.beta_banner.state, "blocked");
+
+  const [started, merged, blocked, finished, report, ...rest] = discord.posts;
+  assert.deepEqual(rest, []);
+  assert.match(started, /^🌙 Night shift \*\*loud\*\* started: 0\.5 h on duty, checking .* every 10 min\.$/);
+  assert.equal(merged, `✅ \`alpha_flow\` merged into main: [fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)})`);
+  assert.match(blocked, /^⚠️ `beta_banner` blocked: \S.*\.$/);
+  assert.doesNotMatch(blocked, /no reason recorded/);
+  assert.match(finished, /^☀️ Night shift \*\*loud\*\* finished: 1 merged, 1 blocked, 0 failed, 0 skipped\./);
+  for (const post of discord.posts.slice(0, 4)) assert.ok(post.split("\n").length <= 2, post);
+
+  const written = await readFile(join(root, "runs", "loud", "morning-report.md"), "utf8");
+  assert.match(written, /\|---\|/);
+  assert.ok(report.startsWith("# Morning report: shift loud"));
+  assert.doesNotMatch(report, /\|---\|/, "tables become bullets for Discord");
+  assert.match(report, /^- Flag: `alpha_flow` · Kept: on · Outcome: merged · /m);
+  assert.match(report, /## Needs a human/);
+  const log = await readFile(join(root, "runs", "loud", "shift-log.md"), "utf8");
+  assert.doesNotMatch(log, /Discord post failed/);
+});
+
+test("Discord hears a restart with the flag and step it resumes from, not a fresh start", async (context) => {
+  const root = await makeRoot(context);
+  const shiftDir = join(root, "runs", "bounced");
+  const startedAt = new Date(start).toISOString();
+  await mkdir(join(shiftDir, "flags", "mid_flag"), { recursive: true });
+  await writeFile(join(shiftDir, "shift.json"), JSON.stringify({
+    shiftId: "bounced", startedAt, hours: 0.5, intervalMinutes: 10, updatedAt: startedAt, finishedAt: null,
+    mainGate: { status: "passed", at: startedAt, url: null, metrics: [] },
+    checks: [{ number: 1, at: startedAt, final: false, minutesSinceStart: 0, mainGate: "passed", queued: ["mid_flag"], skipped: [], waiting: 0 }],
+    restarts: [],
+    flags: { mid_flag: { state: "running", keep: true, approvedAfterMinutes: 0, queuedAt: startedAt, startedAt, finishedAt: null, result: null } }
+  }));
+  await writeFile(join(shiftDir, "flags", "mid_flag", "events.jsonl"),
+    `${JSON.stringify({ event: "workflow.step.finished", step: "scout" })}\n`);
+  const clock = fakeClock(start + minutes(20));
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ mid_flag: [0, true] }),
+    overrides: { runFlagWorkflow: async () => { throw new Error("the worktree vanished"); } }
+  });
+  const discord = fakeNotifier();
+  const state = await runShift({
+    root, shiftId: "bounced", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: discord.notifier
+  });
+  assert.equal(state.flags.mid_flag.state, "failed");
+  assert.match(discord.posts[0], /^🔁 Night shift \*\*bounced\*\* is back after a restart \(restart 1\): picking up `mid_flag` after step scout\./);
+  assert.equal(discord.posts[1], "⚠️ `mid_flag` failed: the workflow stopped: the worktree vanished.");
+  assert.match(discord.posts[2], /^☀️ Night shift \*\*bounced\*\* finished: 0 merged, 0 blocked, 1 failed/);
+  assert.ok(!discord.posts.some((post) => post.includes("started:")), "a restart is not announced as a new shift");
+});
+
+test("Discord hears a failing main gate once, when it turns red", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true] }),
+    mainGate: { status: "failed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main", metrics: ["new_bugs"] }
+  });
+  const discord = fakeNotifier();
+  const state = await runShift({
+    root, shiftId: "red-discord", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: discord.notifier
+  });
+  assert.equal(state.checks.length, 3);
+  const gatePosts = discord.posts.filter((post) => post.startsWith("🚦"));
+  assert.deepEqual(gatePosts, ["🚦 The SonarQube gate on main is failing (new_bugs). No new flags start until it passes."]);
+});
+
+test("a failed or throwing Discord post is logged once as a Supervisor line and the shift goes on", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({ approvals: approvalsFor({ alpha_flow: [0, true] }) });
+  const discord = fakeNotifier((content, index) => {
+    if (index === 0) throw new Error("boom with https://discord.com/api/webhooks/1/secret");
+    return { ok: false, reason: "Discord returned HTTP 500" };
+  });
+  const state = await runShift({
+    root, shiftId: "quiet-discord", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: discord.notifier
+  });
+  assert.equal(state.flags.alpha_flow.state, "merged");
+  assert.ok(state.finishedAt);
+  assert.equal(discord.posts.length, 4, "start, merge, finish and the report are each tried once");
+  const jsonl = (await readLines(join(root, "runs", "quiet-discord", "shift-log.jsonl"))).map((line) => JSON.parse(line));
+  const failures = jsonl.filter((entry) => entry.message.startsWith("Discord post failed"));
+  assert.deepEqual(failures.map((entry) => [entry.role, entry.message]), [
+    ["Supervisor", "Discord post failed: the notifier threw an error"],
+    ["Supervisor", "Discord post failed: Discord returned HTTP 500"],
+    ["Supervisor", "Discord post failed: Discord returned HTTP 500"],
+    ["Supervisor", "Discord post failed: Discord returned HTTP 500"]
+  ]);
+  const log = await readFile(join(root, "runs", "quiet-discord", "shift-log.md"), "utf8");
+  assert.doesNotMatch(log, /webhooks|secret/);
+});
+
+test("a disabled notifier is never asked to post", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({ approvals: approvalsFor({ alpha_flow: [0, true] }) });
+  let calls = 0;
+  const state = await runShift({
+    root, shiftId: "no-discord", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: { enabled: false, post: async () => { calls += 1; return { ok: true }; } }
+  });
+  assert.ok(state.finishedAt);
+  assert.equal(calls, 0);
 });

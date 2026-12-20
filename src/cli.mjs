@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createProviderFromModel } from "@future-agi/omega-core";
 import { createCrewDeps } from "./crew-deps.mjs";
+import { createDiscordNotifier } from "./discord.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 import { createShiftLog, runShift } from "./shift.mjs";
 
@@ -32,6 +33,14 @@ if (!(hours > 0)) fail(`--hours must be a positive number\n${usage}`);
 if (!(intervalMinutes > 0)) fail(`--interval-minutes must be a positive number\n${usage}`);
 const projectKey = process.env.SONAR_PROJECT_KEY;
 if (!projectKey) fail("Set SONAR_PROJECT_KEY (for example in .env) to the SonarQube Cloud project that gates main.");
+
+// Optional live updates and the morning report on Discord. The URL is a secret: it is never printed or logged.
+let notifier;
+try {
+  notifier = createDiscordNotifier({ webhookUrl: process.env.DISCORD_WEBHOOK_URL });
+} catch (error) {
+  fail(`DISCORD_WEBHOOK_URL is not usable: ${error.message}. Leave it empty to run without Discord.`);
+}
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 let shiftDir;
@@ -68,7 +77,7 @@ const deps = createCrewDeps({
 
 try {
   await runShift({
-    root, shiftId: values.shift, hours, intervalMinutes, deps, model,
+    root, shiftId: values.shift, hours, intervalMinutes, deps, model, notifier,
     print: (line) => console.log(line)
   });
   console.log(`Morning report: ${join(shiftDir, "morning-report.md")}`);

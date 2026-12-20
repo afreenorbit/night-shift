@@ -11,3 +11,4 @@ Every code change on this branch was written by Tirion (claude-opus-5-5) from th
 - **Crew workflow, shift supervisor, morning report, CLI** (`03-crew-and-shift.md`): cancelled after 14m 49s near the end, a command needed approval, 57 tool calls, $3.74, session sess_dea82150026e91da
 - **Finish and review the crew** (`03b-finish-crew.md`): completed in 2m 52s, 19 tool calls, $0.60, session sess_a7008e8145c58f23
 - **Discord notifier** (`05a-discord-notifier.md`): completed in 2m 08s, 8 tool calls, $0.43, session sess_d530875d14242809
+- **Discord wiring, CI, SonarQube config, README** (`04b-discord-ci-docs.md`), three tries: cancelled after 55s (tried to edit `.env.example`, which Tirion protects), after 5s (tried to read it), then after 3m 24s with the work done when a final command needed approval; $1.48 in total, sessions sess_70990f74d94a1e3a, sess_e3d11b1982a07445, sess_26bc9e804779a67c. The maintainers edited `.env.example` by hand.
