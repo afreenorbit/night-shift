@@ -225,7 +225,7 @@ export async function awaitBranchGate({ deps, say, branch, sha }) {
 
   let ci = null;
   let result;
-  if (checks) {
+  if (checks !== null) {
     const first = await Promise.race([sonar.then((value) => ({ sonar: value })), checks.then((value) => ({ ci: value }))]);
     if (first.ci) {
       ci = ciRecord(first.ci);
