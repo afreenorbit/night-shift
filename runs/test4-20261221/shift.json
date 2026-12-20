@@ -1,0 +1,281 @@
+{
+  "shiftId": "test4-20261221",
+  "startedAt": "2026-12-20T20:01:06.832Z",
+  "hours": 0.75,
+  "intervalMinutes": 5,
+  "updatedAt": "2026-12-20T20:46:08.826Z",
+  "finishedAt": "2026-12-20T20:46:08.826Z",
+  "mainGate": {
+    "status": "passed",
+    "at": "2026-12-20T20:46:06.839Z",
+    "url": "https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main",
+    "metrics": []
+  },
+  "checks": [
+    {
+      "number": 1,
+      "at": "2026-12-20T20:01:07.357Z",
+      "final": false,
+      "minutesSinceStart": 0,
+      "mainGate": "passed",
+      "queued": [
+        "old_checkout_flow"
+      ],
+      "skipped": [
+        "ml_recommendations",
+        "checkout_v2",
+        "guildgate_kill_switch"
+      ],
+      "waiting": 7,
+      "durationMs": 1771
+    },
+    {
+      "number": 2,
+      "at": "2026-12-20T20:14:33.380Z",
+      "final": false,
+      "minutesSinceStart": 13,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1363
+    },
+    {
+      "number": 3,
+      "at": "2026-12-20T20:19:33.394Z",
+      "final": false,
+      "minutesSinceStart": 18,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1680
+    },
+    {
+      "number": 4,
+      "at": "2026-12-20T20:24:33.397Z",
+      "final": false,
+      "minutesSinceStart": 23,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1411
+    },
+    {
+      "number": 5,
+      "at": "2026-12-20T20:29:33.410Z",
+      "final": false,
+      "minutesSinceStart": 28,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1151
+    },
+    {
+      "number": 6,
+      "at": "2026-12-20T20:34:33.423Z",
+      "final": false,
+      "minutesSinceStart": 33,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1488
+    },
+    {
+      "number": 7,
+      "at": "2026-12-20T20:39:33.436Z",
+      "final": false,
+      "minutesSinceStart": 38,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1227
+    },
+    {
+      "number": 8,
+      "at": "2026-12-20T20:44:33.442Z",
+      "final": false,
+      "minutesSinceStart": 43,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1382
+    },
+    {
+      "number": 9,
+      "at": "2026-12-20T20:46:06.839Z",
+      "final": true,
+      "minutesSinceStart": 45,
+      "mainGate": "passed",
+      "queued": [
+        "rounding_v2"
+      ],
+      "skipped": [],
+      "waiting": 6,
+      "durationMs": 1148
+    }
+  ],
+  "restarts": [],
+  "flags": {
+    "old_checkout_flow": {
+      "state": "merged",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-20T20:01:07.357Z",
+      "startedAt": "2026-12-20T20:01:12.349Z",
+      "finishedAt": "2026-12-20T20:14:32.747Z",
+      "result": {
+        "flag": "old_checkout_flow",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/old_checkout_flow",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_1fa95fb09c58d557"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/checkout.mjs",
+            "sample-app/src/shipping.mjs",
+            "sample-app/test/checkout.test.mjs",
+            "sample-app/test/shipping.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_1fa95fb09c58d557",
+                "summary": "tirion: incomplete after 5m 06s, 14 tool calls, 5 incomplete, 4 files, claude-sonnet-5-5, 378,279 input and 4,785 output tokens, $0.33, session sess_1fa95fb09c58d557",
+                "restarted": false,
+                "durationMs": 311877
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/checkout.mjs",
+                  "sample-app/src/shipping.mjs",
+                  "sample-app/test/checkout.test.mjs",
+                  "sample-app/test/shipping.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 445618
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/old_checkout_flow",
+          "sha": "ca7d66cc26429c8aae204eb33ee5e488d0a6a952",
+          "pr": {
+            "number": 1,
+            "url": "https://github.com/afreenorbit/night-shift/pull/1"
+          },
+          "title": "Retire feature flag old_checkout_flow",
+          "sessions": [
+            "sess_1fa95fb09c58d557"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=1"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/50673888638"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "ca7d66cc26429c8aae204eb33ee5e488d0a6a952",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 12
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/50673888638"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 343144
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 1,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/1",
+          "sha": "09610f9992a55b0cda5e348b69be93bca016c5fe",
+          "gateRecheck": "passed",
+          "durationMs": 5740
+        },
+        "notes": "The `old_checkout_flow` flag has been successfully retired. The build process was completed, and the associated pull request has been merged.",
+        "gatekeeper": "The changes are ready to be merged as both the GitHub Actions and SonarQube quality gate have passed. There are no open issues remaining for this pull request.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 300
+      },
+      "pr": {
+        "number": 1,
+        "url": "https://github.com/afreenorbit/night-shift/pull/1"
+      }
+    },
+    "ml_recommendations": {
+      "state": "skipped",
+      "reason": "inconsistent or invalid environment states",
+      "approvedAfterMinutes": 120,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-20T20:01:07.357Z",
+      "result": null
+    },
+    "checkout_v2": {
+      "state": "skipped",
+      "reason": "retirement has not been approved",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-20T20:01:07.357Z",
+      "result": null
+    },
+    "guildgate_kill_switch": {
+      "state": "skipped",
+      "reason": "excluded control flag",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-20T20:01:07.357Z",
+      "result": null
+    },
+    "rounding_v2": {
+      "state": "queued",
+      "keep": true,
+      "approvedAfterMinutes": 45,
+      "queuedAt": "2026-12-20T20:46:06.839Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    }
+  },
+  "jobs": {}
+}
