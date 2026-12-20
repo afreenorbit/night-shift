@@ -1,0 +1,132 @@
+const sonarCloud = "https://sonarcloud.io";
+const requestTimeoutMs = 10_000;
+
+function apiUrl(path, params) {
+  const url = new URL(path, sonarCloud);
+  url.search = new URLSearchParams(params).toString();
+  return url.href;
+}
+
+function dashboardUrl(projectKey, branch) {
+  return apiUrl("/summary/overall", { id: projectKey, branch });
+}
+
+async function getJson(request, url) {
+  const response = await request(url, { signal: AbortSignal.timeout(requestTimeoutMs) });
+  if (!response.ok) {
+    const error = new Error(`SonarQube returned HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+function failingConditions(projectStatus) {
+  return (projectStatus?.conditions ?? []).filter(({ status }) => status === "ERROR" || status === "WARN");
+}
+
+export async function readMainGate(projectKey, request = fetch) {
+  if (!projectKey) {
+    return { status: "pending", reason: "Set SONAR_PROJECT_KEY to read the public main-branch gate" };
+  }
+  const url = dashboardUrl(projectKey, "main");
+  let body;
+  try {
+    body = await getJson(request, apiUrl("/api/qualitygates/project_status", { projectKey, branch: "main" }));
+  } catch (error) {
+    const reason = error.status ? error.message : "SonarQube could not be reached";
+    return { status: "pending", url, reason };
+  }
+  const { projectStatus } = body;
+  const rawStatus = projectStatus?.status;
+  if (rawStatus === "OK") return { status: "passed", url };
+  if (rawStatus === "ERROR" || rawStatus === "WARN") {
+    return { status: "failed", url, metrics: failingConditions(projectStatus).map(({ metricKey }) => metricKey) };
+  }
+  return { status: "pending", url, reason: "SonarQube has no main-branch verdict yet" };
+}
+
+/**
+ * Polls the branch's analyses until one for `revision` (a git sha) exists.
+ * Request errors count as "not yet" so a short SonarQube outage does not end the wait.
+ */
+export async function waitForBranchAnalysis({
+  projectKey, branch, revision, timeoutMs = 25 * 60_000, intervalMs = 30_000,
+  fetch: request = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now
+}) {
+  const deadline = now() + timeoutMs;
+  const url = apiUrl("/api/project_analyses/search", { project: projectKey, branch });
+  let attempts = 0;
+  let lastError;
+  for (;;) {
+    attempts += 1;
+    try {
+      const { analyses = [] } = await getJson(request, url);
+      const analysis = analyses.find((entry) => entry.revision === revision);
+      if (analysis) return { status: "analysed", analysisDate: analysis.date, attempts };
+      lastError = undefined;
+    } catch (error) {
+      lastError = error.status ? error.message : "SonarQube could not be reached";
+    }
+    const remaining = deadline - now();
+    if (remaining <= 0) {
+      return { status: "timed_out", attempts, ...(lastError ? { reason: lastError } : {}) };
+    }
+    await sleep(Math.min(intervalMs, remaining));
+  }
+}
+
+export async function readBranchGate({ projectKey, branch, fetch: request = fetch }) {
+  const url = dashboardUrl(projectKey, branch);
+  let body;
+  try {
+    body = await getJson(request, apiUrl("/api/qualitygates/project_status", { projectKey, branch }));
+  } catch (error) {
+    const reason = error.status ? error.message : "SonarQube could not be reached";
+    return { status: "pending", failedConditions: [], url, reason };
+  }
+  const projectStatus = body.projectStatus;
+  const failedConditions = failingConditions(projectStatus).map(({ metricKey, actualValue, errorThreshold }) => ({
+    metric: metricKey, actual: actualValue, threshold: errorThreshold
+  }));
+  if (projectStatus?.status === "OK") return { status: "passed", failedConditions: [], url };
+  if (projectStatus?.status === "ERROR" || projectStatus?.status === "WARN") {
+    return { status: "failed", failedConditions, url };
+  }
+  return { status: "pending", failedConditions: [], url, reason: "SonarQube has no verdict for this branch yet" };
+}
+
+function normalisePath(file) {
+  return file.replaceAll("\\", "/").replace(/^\.\//, "");
+}
+
+/**
+ * Open issues on the branch, limited to the given repository-relative files.
+ * Throws when SonarQube cannot be read, so a caller never mistakes "unknown" for "no issues".
+ */
+export async function readBranchIssues({ projectKey, branch, files, fetch: request = fetch, maxPages = 10 }) {
+  const wanted = new Set((files ?? []).map(normalisePath));
+  const prefix = `${projectKey}:`;
+  const issues = [];
+  for (let page = 1; page <= maxPages; page += 1) {
+    const body = await getJson(request, apiUrl("/api/issues/search", {
+      componentKeys: projectKey, branch, resolved: "false", ps: "100", p: String(page)
+    }));
+    for (const issue of body.issues ?? []) {
+      const file = typeof issue.component === "string" && issue.component.startsWith(prefix)
+        ? issue.component.slice(prefix.length)
+        : issue.component;
+      if (!wanted.has(file)) continue;
+      issues.push({
+        rule: issue.rule,
+        severity: issue.severity ?? issue.impacts?.[0]?.severity ?? "UNKNOWN",
+        message: issue.message,
+        file,
+        line: issue.line ?? issue.textRange?.startLine ?? null
+      });
+    }
+    const total = body.paging?.total ?? body.total ?? 0;
+    if (page * 100 >= total || (body.issues ?? []).length === 0) break;
+  }
+  return issues;
+}

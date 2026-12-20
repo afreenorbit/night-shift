@@ -10,6 +10,6 @@ out="$(mktemp)"
 "$TIRION_BIN" --cd . --mode build --access workspace --prompt-permission-mode fail-on-ask \
   --no-subagents --build-base-model "$model" --reasoning-effort "$effort" --timeout 1800 \
   --prompt "@$prompt_file" 2>&1 | grep -v 'sandbox' | tee "$out"
-summary="$(grep -E '^tirion: (completed|failed)' "$out" | tail -1)"
+summary="$(grep -E '^tirion: (completed|failed|incomplete|cancelled)' "$out" | tail -1)"
 printf -- '- **%s** (`%s`): %s\n' "$title" "$prompt_file" "${summary#tirion: }" >> docs/tirion-sessions.md
 rm -f "$out"

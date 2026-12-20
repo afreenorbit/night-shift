@@ -5,10 +5,10 @@ import {
 } from "@future-agi/omega-core";
 import { preparePatch, verifyPatch } from "./prepare-patch.mjs";
 import { runCheckpointed } from "./run-checkpointed.mjs";
-import { selectCandidate } from "./select-candidate.mjs";
-import { readMainGate } from "./sonar-gate.mjs";
+import { planFlags } from "./flag-plan.mjs";
+import { readMainGate } from "./sonar.mjs";
 
-const snapshotUrl = new URL("../fixtures/flagsmith.snapshot.json", import.meta.url);
+const approvalsUrl = new URL("../sample-app/flags/approvals.json", import.meta.url);
 const candidate = "{{nodes.scan.content.candidate}}";
 
 export async function runNightShift({
@@ -30,9 +30,13 @@ export async function runNightShift({
     execute: () => gate()
   }));
   tools.register(tool({
-    name: "read_snapshot", description: "Select a retirement candidate from the demo snapshot",
+    name: "read_snapshot", description: "Select the first retirement approved at the start of the shift",
     inputSchema: {}, annotations: { readOnly: true },
-    execute: async () => selectCandidate(JSON.parse(await readFile(snapshotUrl, "utf8")))
+    execute: async () => {
+      const plan = planFlags(JSON.parse(await readFile(approvalsUrl, "utf8")), { minutesSinceStart: 0 });
+      const [first] = plan.due;
+      return { candidate: first ? { name: first.name, enabled: first.keep } : null, ...plan };
+    }
   }));
   tools.register(tool({
     name: "prepare_patch", description: "Ask Tirion to prepare a constrained checkout patch",

@@ -12,9 +12,15 @@ test("a run ID stays below the regular runs directory", async (context) => {
   assert.equal(await resolveRunDirectory("runs/shift-01", root), join(await realpath(root), "shift-01"));
   const outside = join(directory, "outside");
   await mkdir(outside);
-  await symlink(outside, join(root, "linked"), process.platform === "win32" ? "junction" : "dir");
-  await assert.rejects(resolveRunDirectory("runs/linked", root), /regular directories/);
   for (const value of ["runs/../../outside", "runs/..", outside, "runs/name/subdir"]) {
     await assert.rejects(resolveRunDirectory(value, root), /shift-id/);
   }
+  try {
+    await symlink(outside, join(root, "linked"), process.platform === "win32" ? "junction" : "dir");
+  } catch (error) {
+    if (error.code !== "EPERM") throw error;
+    context.skip("creating a symlink needs more rights on this machine (EPERM)");
+    return;
+  }
+  await assert.rejects(resolveRunDirectory("runs/linked", root), /regular directories/);
 });

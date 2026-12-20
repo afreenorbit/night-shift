@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chatCompletionsModel } from "@future-agi/omega-core";
 import { runNightShift } from "./night-shift.mjs";
-import { readMainGate } from "./sonar-gate.mjs";
+import { readMainGate } from "./sonar.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 
 const { values } = parseArgs({

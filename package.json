@@ -7,7 +7,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test test/*.test.mjs sample-app/test/*.test.mjs",
     "shift": "node --env-file-if-exists=.env src/cli.mjs"
   },
   "dependencies": {

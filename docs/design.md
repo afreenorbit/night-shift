@@ -36,7 +36,7 @@ One Omega workflow handles one flag. It is checkpointed under `runs/<shift>/flag
 
 1. **Scout** (agent step): gets the flag, its kept value, and `git grep` hits, and writes the brief for Tirion.
 2. **Builder** (Tirion worker through `SubagentSupervisor` + `CommandSubagentRunner`, with a `FileSubagentSessionStore`). It runs `tirion --prompt <brief> --mode build --access workspace` inside a disposable git worktree on branch `night-shift/<flag>`.
-3. **Local checks** (tool step): the diff may touch only `sample-app/`, the flag name must be gone from the source, and `node --test sample-app/test` must pass. On a failure, Tirion gets one retry, with the failure output.
+3. **Local checks** (tool step): the diff may touch only `sample-app/`, the flag name must be gone from the source, and `node --test sample-app/test/*.test.mjs` must pass. On a failure, Tirion gets one retry, with the failure output.
 4. **Gatekeeper** (tool step plus agent step): commits, pushes the branch, and waits for the GitHub Actions run. Then it reads the SonarQube Cloud gate for that branch (`api/qualitygates/project_status?branch=`) and its open issues (`api/issues/search?branch=&resolved=false`). A failing gate goes back to Tirion with the issue list, up to two fix rounds.
 5. **Merger** (tool step): only after the gate passes, it rebases on `origin/main`, runs the tests again and pushes with a fast-forward to `main`. Nothing else in the crew writes to `main`.
 6. **Reviewer** (agent step): writes the flag's lines for the morning report from the recorded results only.
