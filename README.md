@@ -41,6 +41,7 @@ Needs Node.js 22.18 or later and [Tirion](https://www.tirioncode.com/reference/g
 
 - `ANTHROPIC_API_KEY`: for the Omega agent steps (and Tirion).
 - `OMEGA_MODEL`: the Omega model (default `anthropic:claude-haiku-5-5`).
+- `OMEGA_FALLBACK_MODELS` (optional): comma-separated models tried in order when a call to `OMEGA_MODEL` fails, for example `groq:openai/gpt-oss-120b,google:gemini-3.5-flash-lite`. Free-tier quotas can run out in the night; with fallbacks the agents keep working.
 - `TIRION_BIN`, `TIRION_MODEL`: the Tirion executable (default `tirion`) and model (default `claude-opus-5-5`).
 - `SONAR_PROJECT_KEY`: the SonarQube Cloud project that gates `main` (required).
 - `GITHUB_TOKEN=` (required): a fine-grained GitHub token for **this repository only**, with **Contents** and **Pull requests** read and write. The crew needs it to open, comment on and merge pull requests (for a private repository it also needs Actions read). The shift refuses to start without it. It is never printed or logged, and Tirion and the local tests do not get it. Pushing the branches uses your normal git credentials.

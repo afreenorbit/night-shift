@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createProviderFromModel } from "@future-agi/omega-core";
+import { createProviderFromModel, withModelFallbacks } from "@future-agi/omega-core";
 import { createCrewDeps } from "./crew-deps.mjs";
 import { createDiscordNotifier } from "./discord.mjs";
 import { createDiscordApprovals } from "./discord-approvals.mjs";
@@ -80,9 +80,16 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-const model = createProviderFromModel(process.env.OMEGA_MODEL ?? "anthropic:claude-haiku-5-5", {
-  providerDefaults: { serverTools: false }
-});
+// OMEGA_MODEL is the agents' model; OMEGA_FALLBACK_MODELS (comma-separated) are tried in order when a call to
+// it fails, so a free-tier quota running out in the night does not stop the shift.
+const modelOptions = { providerDefaults: { serverTools: false } };
+const primaryModel = createProviderFromModel(process.env.OMEGA_MODEL ?? "anthropic:claude-haiku-5-5", modelOptions);
+const fallbackSpecs = (process.env.OMEGA_FALLBACK_MODELS ?? "").split(",").map((spec) => spec.trim()).filter(Boolean);
+const model = fallbackSpecs.length === 0
+  ? primaryModel
+  : withModelFallbacks(primaryModel, fallbackSpecs.map((spec) => createProviderFromModel(spec, modelOptions)), {
+    shouldFallback: (error) => error?.name !== "AbortError"
+  });
 // The crew works through pull requests, so it needs a GitHub token (Contents and Pull requests read/write on
 // this repository). It is a secret: it is never printed or logged.
 if (!process.env.GITHUB_TOKEN?.trim()) {
