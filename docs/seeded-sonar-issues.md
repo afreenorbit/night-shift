@@ -27,3 +27,17 @@ can see five or six open issues.
   - `shipping.mjs` and the TODO comment have no runtime effect; `shippingQuote` stays fully covered by `sample-app/test/shipping.test.mjs`.
 - **Not bugs, vulnerabilities or security hotspots, and nothing MAJOR or above**, so the gate on `main` keeps passing.
   Sample-app line coverage stays near 97.5%.
+
+## Planted for the rejection demo (21 Dec 2026)
+
+To show the crew refusing a change SonarQube does not accept, one more issue was planted on purpose. It sits **inside** the
+`gift_wrap_option` branch of `sample-app/src/shipping.mjs`, which the crew keeps when it retires the flag:
+
+| File | Planted pattern | Sonar rule |
+|---|---|---|
+| `sample-app/src/shipping.mjs` (in the `if (isEnabled("gift_wrap_option"))` block) | `// TODO: ask the courier whether gift-wrapped parcels can still make the express cut-off.` | S1135 Track uses of "TODO" tags (INFO code smell) |
+
+Retiring the flag moves that line out of the `if` block, so it becomes new code in the crew's pull request. The local checks
+(scope, flag name gone, `npm test`) cannot see it; only SonarQube's pull request analysis can. The crew merges only a pull
+request with a passing gate **and no open issues**, so this one has to go back to Tirion first. It is a comment, so it
+changes no behaviour.
