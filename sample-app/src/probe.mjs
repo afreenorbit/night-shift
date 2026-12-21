@@ -1,15 +1,27 @@
-function doubled(value) {
-  return value * 2;
+function byAmount(a, b) {
+  return a - b;
 }
 
-function tripled(value) {
-  return value * 3;
+function withPosition(value, position) {
+  return `${position}:${value}`;
 }
 
-export function viaTernary(list, isEnabled) {
-  return list.map(isEnabled("probe") ? doubled : tripled);
+function plain(value) {
+  return String(value);
 }
 
-export function direct(list) {
-  return list.map(tripled);
+export function sortViaTernary(amounts, isEnabled) {
+  return [...amounts].sort(isEnabled("probe") ? byAmount : undefined);
+}
+
+export function sortBare(amounts) {
+  return [...amounts].sort();
+}
+
+export function mapViaTernary(list, isEnabled) {
+  return list.map(isEnabled("probe") ? withPosition : plain);
+}
+
+export function mapTwoParams(list) {
+  return list.map(withPosition);
 }
