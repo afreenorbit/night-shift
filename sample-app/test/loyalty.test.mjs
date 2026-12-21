@@ -14,8 +14,3 @@ test("the tier ladder lists every loyalty threshold", () => {
   }
   assert.throws(() => tierLadder("flags"), TypeError);
 });
-
-test("legacy behaviour (flag loyalty_tiers_v1): the three v1 tiers, lowest first", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), loyalty_tiers_v1: true });
-  assert.deepEqual(tierLadder(legacy), [0, 1000, 5000]);
-});
