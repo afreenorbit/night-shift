@@ -8,6 +8,6 @@ const isEnabled = createFlagReader(loadProductionFlagStates());
 
 test("the tier ladder lists every loyalty threshold", () => {
   const ladder = tierLadder(isEnabled);
-  assert.deepEqual(ladder, [0, 10000, 2000, 500]);
+  assert.deepEqual(ladder, [0, 500, 2000, 10000]);
   assert.throws(() => tierLadder("flags"), TypeError);
 });
