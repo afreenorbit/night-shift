@@ -10,10 +10,7 @@ export function orderEmail(order, isEnabled) {
   }
 
   const total = formatPounds(order.total);
-  let subject = `Order confirmation #${order.id}`;
-  if (isEnabled("new_email_templates")) {
-    subject = `Your order ${order.id} is confirmed (${total})`;
-  }
+  const subject = `Your order ${order.id} is confirmed (${total})`;
 
   const greetingName = hasCustomerName(order) ? order.customerName.trim() : "there";
 
