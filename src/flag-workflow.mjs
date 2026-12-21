@@ -65,7 +65,8 @@ export function stepSummary(step, content, flag) {
  * steps are not repeated. `log(role, message, data)`, when given, hears progress as it happens.
  */
 export async function runFlagWorkflow({
-  directory, flag, keep, model, deps, resume = false, log, agentRetry = { maxAttempts: 3, backoffMs: 5_000 }
+  directory, flag, keep, model, deps, resume = false, log, onEvent,
+  agentRetry = { maxAttempts: 3, backoffMs: 5_000 }
 }) {
   branchFor(flag);
   if (typeof keep !== "boolean") throw new TypeError(`keep must be a boolean, got ${keep}`);
@@ -285,10 +286,14 @@ export async function runFlagWorkflow({
     ]
   }).workflow;
 
+  const logStep = stepLogger({ say, subject: `\`${flag}\``, summary: (step, content) => stepSummary(step, content, flag) });
   return runCrewWorkflow({
     directory, workflow, tools, model, agents: [scout, gatekeeper, reviewer],
     input: { flag, keep, kept }, resume,
-    onEvent: stepLogger({ say, subject: `\`${flag}\``, summary: (step, content) => stepSummary(step, content, flag) }),
+    onEvent: async (event) => {
+      await logStep(event);
+      await onEvent?.(event);
+    },
     tags: { flag }
   });
 }

@@ -32,14 +32,16 @@ merge, run on the merged code):
 **The pull-the-plug test at every step boundary** (`npm run plug-test -- --every-step`, offline, fakes for
 Tirion, GitHub and SonarQube, real git and the real supervisor). The first run failed at the boundary right after
 `build`: the kill landed inside `git add`, left `index.lock`, and the resumed publish failed, so the flag was lost.
-Log: `runs/plug-every-step-20261221/first-run-found-bugs.log`. After the fix, all 8 boundaries pass: one pull
-request, one merge, no finished step repeated (`after-fixes-pass.log`).
+The historical logs are `first-run-found-bugs.log` and `after-fixes-pass.log` in
+`runs/plug-every-step-20261221/`. The current harness pauses before the next Omega node executes, after the
+preceding checkpoint is saved. It checks that each of the nine intended boundaries was actually hit, including
+the boundary from the result step to the final output. Each restart must finish with one pull request, one merge
+and no repeated completed steps.
 
 ## Limits, honestly
 
-- In the offline test the model steps are instant, so a kill aimed at one boundary sometimes lands one step
-  later (the `publish` kill landed after `gatekeeper`). A kill right after the GitHub merge, before the result
-  is saved, is covered by a unit test, not by the plug test.
+- The boundary matrix covers a kill after the merge checkpoint and before the result is saved. The narrower case
+  where GitHub accepts a merge before Omega checkpoints it is covered by the merge recovery unit test.
 - The behaviour guard relies on the `legacy behaviour (flag <name>)` naming convention for the tests of the branch
   being removed. A legacy test named differently fails the guard. That is the safe direction, but it costs a round.
 - The fresh-base refresh has unit tests and real-git tests. It has not yet run against GitHub; during a shift

@@ -7,9 +7,10 @@
 // and that no finished step ran twice. Prints PASS (exit 0) or FAIL and why (exit 1).
 // `--keep` leaves the temporary folder in place for a closer look.
 import { spawn, spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FileOmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import { FLAG_STEPS } from "../src/flag-workflow.mjs";
@@ -36,8 +37,8 @@ const keepFolder = process.argv.includes("--keep");
 // `--kill-after <step>`: pull the plug the moment that step of the first flag has finished, instead of in the
 // SonarQube wait after the build. `--every-step` runs the whole test once per step boundary.
 const killAfterArg = process.argv.includes("--kill-after") ? process.argv[process.argv.indexOf("--kill-after") + 1] : null;
-/** The step boundaries `--every-step` kills at: all but the last (after it the flag is finished). */
-export const KILL_POINTS = FLAG_STEPS.slice(0, -1);
+/** Each crew step has a following node, including the output node after result. */
+export const KILL_POINTS = FLAG_STEPS;
 
 const say = (line = "") => console.log(line);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -110,9 +111,16 @@ async function setUpRepository(work, env) {
 }
 
 /** Starts the demo shift as a child process and echoes its log lines, indented. */
-function startShift(work, env) {
-  const child = spawn(process.execPath, [shiftScript, work], { cwd: root, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-  const run = { child, done: false, stderr: "" };
+function startShift(work, env, stopBefore) {
+  const args = [shiftScript, work];
+  if (stopBefore) args.push(stopBefore);
+  const child = spawn(process.execPath, args, {
+    cwd: root, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"]
+  });
+  const run = { child, done: false, stderr: "", killPoint: null };
+  child.on("message", (message) => {
+    if (message?.kind === "kill-point" && message.step === stopBefore) run.killPoint = message;
+  });
   let pending = "";
   child.stdout.setEncoding("utf8").on("data", (chunk) => {
     pending += chunk;
@@ -142,24 +150,14 @@ function killHard(child) {
 }
 
 /**
- * Waits until the shift log shows the first flag's build step finished. The plug is then pulled as soon as
- * the crew sits in the next step's SonarQube wait, so the kill never lands inside a git write.
+ * For an explicit boundary the demo worker waits before the next node executes. The default
+ * demonstration instead uses the shift log to catch the deliberate wait inside publishing.
  */
 async function waitForKillPoint(logPath, run, deadline, killAfter = null) {
   if (killAfter) {
-    const flagsDir = join(logPath, "..", "flags");
     while (Date.now() < deadline) {
       if (run.done) return { error: "the shift ended before the plug could be pulled" };
-      let names = [];
-      try {
-        names = await readdir(flagsDir);
-      } catch {
-        // No flag started yet.
-      }
-      for (const name of names) {
-        const events = await readJsonLines(join(flagsDir, name, "events.jsonl"));
-        if (events.some((entry) => entry.event === "workflow.step.finished" && entry.step === killAfter)) return { flag: name };
-      }
+      if (run.killPoint) return run.killPoint;
       await delay(25);
     }
     return { error: `the first flag's ${killAfter} step never finished` };
@@ -179,7 +177,7 @@ async function waitForKillPoint(logPath, run, deadline, killAfter = null) {
 }
 
 async function waitForExit(run, deadline) {
-  const timer = delay(Math.max(0, deadline - Date.now())).then(() => null);
+  const timer = sleep(Math.max(0, deadline - Date.now()), null, { ref: false });
   return Promise.race([run.exited, timer]);
 }
 
@@ -239,8 +237,13 @@ async function verdict({ work, flag, killedAfter, eventsAtKill, restartRun, remo
   check(startedAgain.length === 0, "no step that finished before the kill started again", `started again: ${startedAgain.join(", ")}`);
 
   const lastDone = killedAfter.at(-1) ?? null;
-  const expectedNext = lastDone ? FLAG_STEPS[FLAG_STEPS.indexOf(lastDone) + 1] : FLAG_STEPS[0];
-  const firstAfter = stepsIn(after, "workflow.step.started")[0] ?? null;
+  if (killAfter) {
+    check(lastDone === killAfter, `the kill landed at the requested boundary after ${killAfter}`,
+      `the last finished step was ${lastDone ?? "none"}`);
+  }
+  const nodes = [...FLAG_STEPS, "final"];
+  const expectedNext = nodes[nodes.indexOf(lastDone) + 1];
+  const firstAfter = after.find((entry) => entry.event === "workflow.step.started")?.step ?? null;
   const restart = state?.restarts?.[0];
   if (!expectedNext) {
     // The flag finished before the kill landed: the restart must not touch it again.
@@ -294,7 +297,8 @@ async function main(killAfter = killAfterArg) {
     const { remote, git } = await setUpRepository(work, env);
 
     say("2. Starting the shift (npm run shift, with the fakes)");
-    const first = startShift(work, env);
+    const stopBefore = killAfter ? [...FLAG_STEPS, "final"][FLAG_STEPS.indexOf(killAfter) + 1] : null;
+    const first = startShift(work, env, stopBefore);
     runs.push(first);
     const logPath = join(work, "crew", "runs", SHIFT_ID, "shift-log.jsonl");
     const point = await waitForKillPoint(logPath, first, deadline, killAfter);
@@ -373,6 +377,9 @@ async function everyStep() {
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  if (process.argv.includes("--every-step")) await everyStep();
+  if (process.argv.includes("--kill-after") && !KILL_POINTS.includes(killAfterArg)) {
+    console.error(`--kill-after needs one of: ${KILL_POINTS.join(", ")}`);
+    process.exitCode = 2;
+  } else if (process.argv.includes("--every-step")) await everyStep();
   else await main();
 }

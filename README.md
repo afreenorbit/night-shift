@@ -91,9 +91,24 @@ SonarQube Cloud's free plan analyses only `main` and pull requests, never other 
 5. Only when GitHub Actions passed and the gate passed with no open issues, both still true when re-read, is the pull request squash-merged, passing the head sha so GitHub refuses if the branch moved.
 6. Otherwise the pull request stays open with a comment saying why.
 
-The merge does not re-run the tests on top of a `main` that moved after the branch was started; the check of the `main` gate afterwards still applies.
-
 A failing gate on `main` itself stops new flags from starting until it passes.
+
+### Guards
+
+- **Keep existing behaviour.** Before publishing a flag change, the crew runs the app tests from the merge base against the changed source. It skips only tests for the retired branch labelled `legacy behaviour (flag <name>)`. Editing the candidate's tests cannot hide a failure in these baseline tests.
+- **Hold risky changes for review.** The defaults in [`night-shift.config.json`](night-shift.config.json) hold changes over six files or 150 added and deleted lines, changes to designated paths, and deleted files. The pull request stays open with the reason.
+- **Recheck when main moves.** If the candidate is behind `main`, the crew allows one refresh, reruns the local checks and behaviour guard, then requires GitHub Actions and SonarQube results for the refreshed head. Missing or stale results hold the merge.
+
+The [retrospective guard](docs/merge-guards.md) caught a regression in [PR #4](https://github.com/afreenorbit/night-shift/pull/4), which merged before the guard existed. The `fuzzy_search` cleanup dropped validation of the flag-reader argument. To reproduce the missing `TypeError` in PowerShell, run the previous revision's test against the merged source in a temporary clone.
+
+```powershell
+$repro = Join-Path ([System.IO.Path]::GetTempPath()) ("night-shift-pr4-" + [guid]::NewGuid())
+git clone --quiet --no-local . $repro
+git -C $repro switch --quiet --detach 9b00ccd
+git show '9b00ccd^:sample-app/test/search.test.mjs' |
+  Set-Content -Encoding utf8 -LiteralPath (Join-Path $repro 'sample-app/test/search.test.mjs')
+node --test --test-name-pattern="rejects malformed input" (Join-Path $repro 'sample-app/test/search.test.mjs')
+```
 
 ### SonarQube janitor
 
@@ -129,9 +144,7 @@ CI needs the `SONAR_TOKEN` secret and the `SONAR_PROJECT_KEY` and `SONAR_ORGANIZ
 2. Kill it in the middle of a flag (Ctrl+C or close the window). Ctrl+C logs "stop requested ... run the same command to resume". The checkpoints stay on disk.
 3. Run the same command again. The log says `process stopped earlier; resuming (restart 1): <flag> after step <step>`. The flag continues from its Omega checkpoint, finished steps are not repeated, and merged or blocked flags are never redone. The shift keeps its original start time.
 
-Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A lock left by a dead process is taken over. This was tested for real with a hard kill on 21 Dec, see [`plug-20261221`](#sonarqube-says-no-the-plug-gets-pulled-plug-20261221). `npm run plug-test` runs the same check offline in a throwaway repository. `npm run plug-test -- --every-step` kills the crew right after each of the 8 step boundaries in turn and checks every restart (its first run found a real bug, a git `index.lock` left by a kill, now fixed).
-
-**Before anything merges** the crew also runs a behaviour guard (main's own tests, unedited, on the change), holds risky changes for a person, and rechecks a branch on the latest main if main moved since its checks ran. Scope and review rules are in [`night-shift.config.json`](night-shift.config.json). Details, and what the guard found in PR #4: [docs/merge-guards.md](docs/merge-guards.md).
+Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A restart takes over a lock left by a dead process. See [`plug-20261221`](#sonarqube-says-no-the-plug-gets-pulled-plug-20261221) for the live hard kill on December 21. `npm run plug-test` repeats the test offline in a throwaway repository. `npm run plug-test -- --every-step` tests all nine crew-step boundaries. It kills the worker after a checkpoint is saved and before the next node executes, then checks that completed steps stay completed and exactly one pull request is merged.
 
 ## Where to look
 

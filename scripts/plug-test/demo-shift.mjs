@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { functionModel } from "@future-agi/omega-core/testing";
 import { createCrewDeps } from "../../src/crew-deps.mjs";
+import { runFlagWorkflow } from "../../src/flag-workflow.mjs";
 import { runShift } from "../../src/shift.mjs";
 import { createFakeGitHub } from "./fake-github.mjs";
 
@@ -30,7 +31,7 @@ function delay(ms) {
  * The crew's deps: real git in `<work>/repo`, the fake Tirion, pull requests on the fake GitHub (merged into
  * `<work>/remote.git`), and a SonarQube and GitHub Actions that always pass.
  */
-function demoDeps(work) {
+function demoDeps(work, stopBefore) {
   const real = createCrewDeps({
     root: join(work, "repo"), projectKey: "night-shift-plug-test", tirionBin: fakeTirion, tirionModel: "fake-tirion",
     githubRepository: "night-shift/plug-test",
@@ -39,6 +40,15 @@ function demoDeps(work) {
   const passed = { status: "passed", failedConditions: [], url: SONAR_DASHBOARD };
   return {
     ...real,
+    runFlagWorkflow: (options) => runFlagWorkflow({
+      ...options,
+      onEvent: async (event) => {
+        if (event.kind !== "workflow.step.started" || event.nodeId !== stopBefore) return;
+        // The preceding checkpoint is on disk and Omega awaits this callback before running the node.
+        process.send({ kind: "kill-point", flag: options.flag, step: event.nodeId });
+        await delay(10 * 60_000);
+      }
+    }),
     readMainGate: async () => ({ status: "passed", url: SONAR_DASHBOARD, metrics: [] }),
     readMainIssues: async () => [],
     waitForPullRequestAnalysis: async () => {
@@ -87,7 +97,7 @@ async function main() {
   };
   await runShift({
     root: join(work, "crew"), shiftId: DEMO_SHIFT_ID, hours: DEMO_HOURS, intervalMinutes: DEMO_INTERVAL_MINUTES,
-    now: clock.now, sleep: clock.sleep, deps: demoDeps(work), model: demoModel(),
+    now: clock.now, sleep: clock.sleep, deps: demoDeps(work, process.argv[3]), model: demoModel(),
     log: (role, message) => console.log(`${stamp()}  ${role.padEnd(10)} ${message.replaceAll("`", "")}`)
   });
 }
