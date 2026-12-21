@@ -261,7 +261,7 @@ export async function runJanitorWorkflow({
   register("open_workspace", "Open the janitor job's git worktree", () => openWorkspaceStep(deps, { dir: workDir, name: job, fresh }));
   register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
   register("publish_branch", "Push the branch, open its pull request and read its checks, SonarQube gate and issues", (args) => publish(args));
-  register("merge_to_main", "Merge the pull request only when GitHub Actions and its SonarQube gate passed", (args) => mergeStep(deps, args));
+  register("merge_to_main", "Merge the pull request only when GitHub Actions and its SonarQube gate passed", (args) => mergeStep(deps, { ...args, dir: workDir, say, checkScope: () => deps.checkJanitorScope({ dir: workDir, file }) }));
   register("assemble_result", "Collect the job's recorded results", (args) => result(args));
 
   const { agent, fallback } = crewAgents(model, agentRetry);

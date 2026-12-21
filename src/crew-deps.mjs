@@ -1,6 +1,8 @@
 import {
-  branchFor, checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, openWorkspace, runTests, updateLocalMain
+  assessRisk, baseFreshness, behaviourGuard, branchFor, checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun,
+  openWorkspace, refreshBranch, runTests, updateLocalMain
 } from "./git-workspace.mjs";
+import { CONFIG } from "./crew-config.mjs";
 import { readMainGate, readMainIssues, readPullRequestGate, readPullRequestIssues, waitForPullRequestAnalysis } from "./sonar.mjs";
 import { DEFAULT_GITHUB_REPOSITORY, parseRepository, waitForBranchChecks } from "./github-checks.mjs";
 import {
@@ -15,7 +17,7 @@ function lines(text) {
 /** Fetches `remote` and reads `sample-app/flags/approvals.json` as committed on `<remote>/<base>`. */
 export async function readApprovals({ repo, remote = "origin", base = "main", run = defaultRun }) {
   await run("git", ["fetch", remote], { cwd: repo });
-  const { stdout } = await run("git", ["show", `${remote}/${base}:sample-app/flags/approvals.json`], { cwd: repo });
+  const { stdout } = await run("git", ["show", `${remote}/${base}:${CONFIG.app.approvals}`], { cwd: repo });
   return JSON.parse(String(stdout));
 }
 
@@ -28,7 +30,7 @@ export async function grepFlag({ repo, flag, remote = "origin", base = "main", r
   const tree = `${remote}/${base}`;
   let stdout;
   try {
-    ({ stdout } = await run("git", ["grep", "-n", "-F", "-e", flag, tree, "--", "sample-app/src", "sample-app/test"], { cwd: repo }));
+    ({ stdout } = await run("git", ["grep", "-n", "-F", "-e", flag, tree, "--", CONFIG.app.src, CONFIG.app.test], { cwd: repo }));
   } catch (error) {
     if (error.code === 1) return [];
     throw error;
@@ -55,7 +57,16 @@ export function createCrewDeps({
     readApprovals: () => readApprovals({ repo: root, run }),
     readMainGate: () => readMainGate(projectKey),
     openWorkspace: ({ dir, flag }) => openWorkspace({ repo: root, dir, flag, run }),
-    checkScope: ({ dir, flag }) => checkScope({ dir, flag, run }),
+    // The flag rules and then the behaviour guard: main's own tests, unedited, on the change.
+    checkScope: async ({ dir, flag }) => {
+      const scope = await checkScope({ dir, flag, run });
+      const guard = await behaviourGuard({ dir, flag, run });
+      return { ...scope, ok: scope.ok && guard.ok, problems: [...scope.problems, ...guard.problems], guard: { ok: guard.ok, ran: guard.ran } };
+    },
+    assessRisk: ({ dir, sha }) => assessRisk({ dir, sha, run }),
+    baseFreshness: ({ dir, sha }) => baseFreshness({ dir, sha, run }),
+    refreshBranch: ({ dir, sha, branch, push }) => refreshBranch({ dir, sha, branch, push, run }),
+    worktreeHead: async ({ dir }) => String((await run("git", ["rev-parse", "HEAD"], { cwd: dir })).stdout).trim(),
     runTests: ({ dir }) => runTests({ dir, run }),
     commitAndPush: ({ dir, flag, message }) => commitAndPush({ dir, flag, message, run }),
     // Only the pull request's own run counts: it has the pull request scan. The push run's branch scan is
@@ -77,7 +88,7 @@ export function createCrewDeps({
     runTirion: ({ dir, task, storePath }) => runTirion({ dir, task, tirionBin, model: tirionModel, storePath }),
     cleanupPrompt,
     // The SonarQube janitor: open issues on main and the scope of a one-file fix.
-    readMainIssues: () => readMainIssues({ projectKey, paths: ["sample-app/src"] }),
+    readMainIssues: () => readMainIssues({ projectKey, paths: [CONFIG.app.src] }),
     checkJanitorScope: ({ dir, file }) => checkJanitorScope({ dir, file, run }),
     sonarFixPrompt
   };

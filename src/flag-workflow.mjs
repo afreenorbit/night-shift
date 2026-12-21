@@ -229,7 +229,7 @@ export async function runFlagWorkflow({
   register("open_workspace", "Open the flag's git worktree", () => openWorkspaceStep(deps, { dir: join(directory, "work"), name: flag }));
   register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
   register("publish_branch", "Push the branch, open its pull request and read its checks and SonarQube gate, with fix rounds", (args) => publish(args));
-  register("merge_to_main", "Merge the pull request only when GitHub Actions and its SonarQube gate passed", (args) => mergeStep(deps, args));
+  register("merge_to_main", "Merge the pull request only when GitHub Actions and its SonarQube gate passed", (args) => mergeStep(deps, { ...args, dir: join(directory, "work"), say, checkScope: checkScope(join(directory, "work")) }));
   register("assemble_result", "Collect the flag's recorded results", (args) => result(args));
 
   const { agent, fallback } = crewAgents(model, agentRetry);

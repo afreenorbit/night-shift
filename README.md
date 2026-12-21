@@ -129,7 +129,9 @@ CI needs the `SONAR_TOKEN` secret and the `SONAR_PROJECT_KEY` and `SONAR_ORGANIZ
 2. Kill it in the middle of a flag (Ctrl+C or close the window). Ctrl+C logs "stop requested ... run the same command to resume". The checkpoints stay on disk.
 3. Run the same command again. The log says `process stopped earlier; resuming (restart 1): <flag> after step <step>`. The flag continues from its Omega checkpoint, finished steps are not repeated, and merged or blocked flags are never redone. The shift keeps its original start time.
 
-Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A lock left by a dead process is taken over. This was tested for real with a hard kill on 21 Dec, see [`plug-20261221`](#sonarqube-says-no-the-plug-gets-pulled-plug-20261221). `npm run plug-test` runs the same check offline in a throwaway repository.
+Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A lock left by a dead process is taken over. This was tested for real with a hard kill on 21 Dec, see [`plug-20261221`](#sonarqube-says-no-the-plug-gets-pulled-plug-20261221). `npm run plug-test` runs the same check offline in a throwaway repository. `npm run plug-test -- --every-step` kills the crew right after each of the 8 step boundaries in turn and checks every restart (its first run found a real bug, a git `index.lock` left by a kill, now fixed).
+
+**Before anything merges** the crew also runs a behaviour guard (main's own tests, unedited, on the change), holds risky changes for a person, and rechecks a branch on the latest main if main moved since its checks ran. Scope and review rules are in [`night-shift.config.json`](night-shift.config.json). Details, and what the guard found in PR #4: [docs/merge-guards.md](docs/merge-guards.md).
 
 ## Where to look
 

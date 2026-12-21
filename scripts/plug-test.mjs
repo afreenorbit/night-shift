@@ -7,7 +7,7 @@
 // and that no finished step ran twice. Prints PASS (exit 0) or FAIL and why (exit 1).
 // `--keep` leaves the temporary folder in place for a closer look.
 import { spawn, spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,6 +33,11 @@ const STORE_KEY = "5e".repeat(32);
 // Never handed to the demo shift, although nothing in it would use them.
 const SECRETS = ["SONAR_TOKEN", "DISCORD_WEBHOOK_URL", "GITHUB_TOKEN", "GH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
 const keepFolder = process.argv.includes("--keep");
+// `--kill-after <step>`: pull the plug the moment that step of the first flag has finished, instead of in the
+// SonarQube wait after the build. `--every-step` runs the whole test once per step boundary.
+const killAfterArg = process.argv.includes("--kill-after") ? process.argv[process.argv.indexOf("--kill-after") + 1] : null;
+/** The step boundaries `--every-step` kills at: all but the last (after it the flag is finished). */
+export const KILL_POINTS = FLAG_STEPS.slice(0, -1);
 
 const say = (line = "") => console.log(line);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -140,7 +145,25 @@ function killHard(child) {
  * Waits until the shift log shows the first flag's build step finished. The plug is then pulled as soon as
  * the crew sits in the next step's SonarQube wait, so the kill never lands inside a git write.
  */
-async function waitForKillPoint(logPath, run, deadline) {
+async function waitForKillPoint(logPath, run, deadline, killAfter = null) {
+  if (killAfter) {
+    const flagsDir = join(logPath, "..", "flags");
+    while (Date.now() < deadline) {
+      if (run.done) return { error: "the shift ended before the plug could be pulled" };
+      let names = [];
+      try {
+        names = await readdir(flagsDir);
+      } catch {
+        // No flag started yet.
+      }
+      for (const name of names) {
+        const events = await readJsonLines(join(flagsDir, name, "events.jsonl"));
+        if (events.some((entry) => entry.event === "workflow.step.finished" && entry.step === killAfter)) return { flag: name };
+      }
+      await delay(25);
+    }
+    return { error: `the first flag's ${killAfter} step never finished` };
+  }
   let built = null;
   while (Date.now() < deadline) {
     if (run.done) return { error: "the shift ended before the plug could be pulled" };
@@ -181,7 +204,7 @@ async function journalRepeats(path) {
   };
 }
 
-async function verdict({ work, flag, killedAfter, eventsAtKill, restartRun, remoteMain }) {
+async function verdict({ work, flag, killedAfter, eventsAtKill, restartRun, remoteMain, killAfter, tirionAtKill = 0 }) {
   const shiftDir = join(work, "crew", "runs", SHIFT_ID);
   const flagDir = join(shiftDir, "flags", flag);
   const state = await readJson(join(shiftDir, "shift.json"));
@@ -193,8 +216,9 @@ async function verdict({ work, flag, killedAfter, eventsAtKill, restartRun, remo
   check(restartRun?.code === 0 && state?.finishedAt, "the restarted shift ran to the end",
     restartRun ? `it exited with code ${restartRun.code}${restartRun.signal ? ` (${restartRun.signal})` : ""}` : "it did not finish in time");
 
-  check(killedAfter.length > 0 && killedAfter.includes("build"), `steps that ran before the kill: ${killedAfter.join(", ") || "none"}`,
-    "the build step had not finished when the plug was pulled");
+  const mustHaveRun = killAfter ?? "build";
+  check(killedAfter.length > 0 && killedAfter.includes(mustHaveRun), `steps that ran before the kill: ${killedAfter.join(", ") || "none"}`,
+    `the ${mustHaveRun} step had not finished when the plug was pulled`);
 
   const finished = countBy(stepsIn(events, "workflow.step.finished"));
   const wrong = FLAG_STEPS.filter((step) => finished[step] !== 1).map((step) => `${step} finished ${finished[step] ?? 0} times`);
@@ -218,7 +242,11 @@ async function verdict({ work, flag, killedAfter, eventsAtKill, restartRun, remo
   const expectedNext = lastDone ? FLAG_STEPS[FLAG_STEPS.indexOf(lastDone) + 1] : FLAG_STEPS[0];
   const firstAfter = stepsIn(after, "workflow.step.started")[0] ?? null;
   const restart = state?.restarts?.[0];
-  check(restart?.resumedFlag === flag && restart?.resumedStep === lastDone && firstAfter === expectedNext,
+  if (!expectedNext) {
+    // The flag finished before the kill landed: the restart must not touch it again.
+    check(restart?.resumedFlag !== flag && firstAfter === null, `${flag} had finished before the kill; the restart left it alone`,
+      `resumed ${restart?.resumedFlag ?? "no flag"}, first step after the restart: ${firstAfter ?? "none"}`);
+  } else check(restart?.resumedFlag === flag && restart?.resumedStep === lastDone && firstAfter === expectedNext,
     `the shift resumed ${flag} from the next step: ${expectedNext}`,
     `resumed ${restart?.resumedFlag ?? "no flag"} after ${restart?.resumedStep ?? "no step"}, first step after the restart: ${firstAfter ?? "none"}`);
 
@@ -229,7 +257,13 @@ async function verdict({ work, flag, killedAfter, eventsAtKill, restartRun, remo
     "the shift log says it resumed after the stop", "no \"resuming (restart 1)\" line in shift-log.jsonl");
 
   const tirionCalls = await readJsonLines(join(work, "tirion-calls.jsonl"));
-  check(tirionCalls.length === 1, "Tirion ran once, before the kill, and was not called again", `Tirion ran ${tirionCalls.length} times`);
+  // A Tirion session cut off by the kill (the kill landed inside the build step) is unfinished work: it runs once
+  // more. A finished build is never run again.
+  const buildCut = !killedAfter.includes("build");
+  const expectedTirion = buildCut && tirionAtKill > 0 ? 2 : 1;
+  check(tirionCalls.length === expectedTirion,
+    buildCut && tirionAtKill > 0 ? "Tirion's session cut off by the kill ran once more, and only once" : "Tirion ran once and was not called again after the restart",
+    `Tirion ran ${tirionCalls.length} times`);
 
   const entry = state?.flags?.[flag];
   const pulls = (await readJson(join(work, "pulls.json")))?.pulls ?? [];
@@ -244,7 +278,7 @@ async function verdict({ work, flag, killedAfter, eventsAtKill, restartRun, remo
   return checks;
 }
 
-async function main() {
+async function main(killAfter = killAfterArg) {
   const started = Date.now();
   const deadline = started + TIME_LIMIT_MS;
   const work = await mkdtemp(join(tmpdir(), "night-shift-plug-test-"));
@@ -263,13 +297,14 @@ async function main() {
     const first = startShift(work, env);
     runs.push(first);
     const logPath = join(work, "crew", "runs", SHIFT_ID, "shift-log.jsonl");
-    const point = await waitForKillPoint(logPath, first, deadline);
+    const point = await waitForKillPoint(logPath, first, deadline, killAfter);
     if (point.error) throw new Error(point.error);
     const how = killHard(first.child);
     await first.exited;
     const flagDir = join(work, "crew", "runs", SHIFT_ID, "flags", point.flag);
     const eventsAtKill = await readJsonLines(join(flagDir, "events.jsonl"));
     const killedAfter = [...new Set(stepsIn(eventsAtKill, "workflow.step.finished"))];
+    const tirionAtKill = (await readJsonLines(join(work, "tirion-calls.jsonl"))).length;
     const inFlight = stepsIn(eventsAtKill, "workflow.step.started").filter((step) => !killedAfter.includes(step)).at(-1);
     say();
     say(`3. Pulled the plug at step ${inFlight ?? `after ${killedAfter.at(-1) ?? "the start"}`} of flag ${point.flag} (${how}, no clean-up)`);
@@ -293,7 +328,7 @@ async function main() {
       // Reported by the merge check.
     }
     say();
-    checks = await verdict({ work, flag: point.flag, killedAfter, eventsAtKill: eventsAtKill.length, restartRun, remoteMain });
+    checks = await verdict({ work, flag: point.flag, killedAfter, eventsAtKill: eventsAtKill.length, restartRun, remoteMain, killAfter, tirionAtKill });
   } catch (error) {
     failure = error?.message ?? String(error);
   } finally {
@@ -324,4 +359,20 @@ async function main() {
   }
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await main();
+async function everyStep() {
+  const results = [];
+  for (const step of KILL_POINTS) {
+    say(`\n=== Kill right after step: ${step} ===`);
+    await main(step);
+    results.push({ step, ok: process.exitCode === 0 });
+  }
+  say("\nEvery step boundary:");
+  for (const { step, ok } of results) say(`   ${ok ? "[ok]  " : "[FAIL]"} killed after ${step}: resumed, nothing repeated, one pull request, one merge`);
+  process.exitCode = results.every((result) => result.ok) ? 0 : 1;
+  say(process.exitCode === 0 ? `PASS at all ${results.length} boundaries.` : "FAIL at one boundary or more.");
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  if (process.argv.includes("--every-step")) await everyStep();
+  else await main();
+}

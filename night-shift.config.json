@@ -1,0 +1,19 @@
+{
+  "$comment": "What the Night Shift crew may touch and when it must stop for a person. Paths are relative to the repository root.",
+  "app": {
+    "root": "sample-app",
+    "src": "sample-app/src",
+    "test": "sample-app/test",
+    "approvals": "sample-app/flags/approvals.json"
+  },
+  "review": {
+    "maxChangedFiles": 6,
+    "maxChangedLines": 150,
+    "humanReviewPaths": ["sample-app/flags/", "package.json", ".github/", "sonar-project.properties"],
+    "deletedFilesNeedReview": true
+  },
+  "merge": {
+    "requireUpToDateWithMain": true,
+    "maxRefreshes": 1
+  }
+}

@@ -1,9 +1,12 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readdir, readFile, realpath } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { compareCodeUnits } from "./compare.mjs";
+import { CONFIG, reviewReasons } from "./crew-config.mjs";
+
+const APP = CONFIG.app;
 
 const execute = promisify(execFile);
 const flagPattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
@@ -62,6 +65,20 @@ async function registeredWorktrees(run, repo) {
  * Creates (or, after a restart, reuses) the worktree for one flag on branch
  * `night-shift/<flag>`, started from `<remote>/<base>`.
  */
+/**
+ * Removes the worktree's `index.lock` left by a git command that was killed mid-write. Safe only because the
+ * crew holds the shift lock and is the one process that uses its worktrees, and runs one git command at a time
+ * in each: a lock found before one of its own git writes cannot belong to a live process. Returns true when one
+ * was removed.
+ */
+export async function clearStaleIndexLock({ dir, run = defaultRun }) {
+  const gitDir = (await git(run, dir, ["rev-parse", "--absolute-git-dir"])).trim();
+  const lock = join(gitDir, "index.lock");
+  if (!existsSync(lock)) return false;
+  await rm(lock, { force: true });
+  return true;
+}
+
 export async function openWorkspace({ repo, dir, flag, remote = "origin", base = "main", run = defaultRun }) {
   const branch = branchFor(flag);
   await git(run, repo, ["fetch", remote]);
@@ -72,7 +89,8 @@ export async function openWorkspace({ repo, dir, flag, remote = "origin", base =
     if (current !== branch) {
       throw new Error(`Worktree ${dir} is on ${current}, expected ${branch}`);
     }
-    return { dir, branch, reused: true };
+    const clearedLock = await clearStaleIndexLock({ dir, run });
+    return { dir, branch, reused: true, ...(clearedLock ? { clearedLock } : {}) };
   }
   await git(run, repo, ["worktree", "add", "-B", branch, dir, `${remote}/${base}`]);
   return { dir, branch, reused: false };
@@ -91,8 +109,8 @@ async function listFiles(root) {
 
 async function readSources(dir) {
   const files = [
-    ...await listFiles(join(dir, "sample-app", "src")),
-    ...await listFiles(join(dir, "sample-app", "test"))
+    ...await listFiles(join(dir, ...APP.src.split("/"))),
+    ...await listFiles(join(dir, ...APP.test.split("/")))
   ];
   return Promise.all(files.map(async (file) => ({
     file: relative(dir, file).split(sep).join("/"),
@@ -103,7 +121,7 @@ async function readSources(dir) {
 async function flagsAtBase(run, dir, mergeBase) {
   let names;
   try {
-    const approvals = JSON.parse(await git(run, dir, ["show", `${mergeBase}:sample-app/flags/approvals.json`]));
+    const approvals = JSON.parse(await git(run, dir, ["show", `${mergeBase}:${APP.approvals}`]));
     names = (approvals.flags ?? []).map((entry) => entry?.name).filter((name) => typeof name === "string" && name);
   } catch {
     return [];
@@ -112,7 +130,7 @@ async function flagsAtBase(run, dir, mergeBase) {
   const patterns = names.flatMap((name) => ["-e", name]);
   try {
     const output = await git(run, dir, [
-      "grep", "-o", "-h", "-F", ...patterns, mergeBase, "--", "sample-app/src", "sample-app/test"
+      "grep", "-o", "-h", "-F", ...patterns, mergeBase, "--", APP.src, APP.test
     ]);
     const found = new Set(lines(output));
     return names.filter((name) => found.has(name));
@@ -135,14 +153,14 @@ async function changesSince({ dir, base, remote, run }) {
  * file) and files under sample-app/test/. There is no flag rule: the janitor leaves flags alone.
  */
 export async function checkJanitorScope({ dir, file, base = "main", remote = "origin", run = defaultRun }) {
-  if (typeof file !== "string" || !file.startsWith("sample-app/src/") || file.includes("..")) {
-    throw new TypeError(`The SonarQube janitor only changes files under sample-app/src, got ${file}`);
+  if (typeof file !== "string" || !file.startsWith(`${APP.src}/`) || file.includes("..")) {
+    throw new TypeError(`The SonarQube janitor only changes files under ${APP.src}, got ${file}`);
   }
   const { changedFiles } = await changesSince({ dir, base, remote, run });
   const problems = [];
   if (changedFiles.length === 0) problems.push("no files changed");
-  const outside = changedFiles.filter((changed) => changed !== file && !changed.startsWith("sample-app/test/"));
-  if (outside.length > 0) problems.push(`changed files other than ${file} and sample-app/test/: ${outside.join(", ")}`);
+  const outside = changedFiles.filter((changed) => changed !== file && !changed.startsWith(`${APP.test}/`));
+  if (outside.length > 0) problems.push(`changed files other than ${file} and ${APP.test}/: ${outside.join(", ")}`);
   return { ok: problems.length === 0, changedFiles, problems };
 }
 
@@ -156,8 +174,8 @@ export async function checkScope({ dir, flag, base = "main", remote = "origin", 
   const problems = [];
 
   if (changedFiles.length === 0) problems.push("no files changed");
-  const outside = changedFiles.filter((file) => !file.startsWith("sample-app/"));
-  if (outside.length > 0) problems.push(`changed files outside sample-app/: ${outside.join(", ")}`);
+  const outside = changedFiles.filter((file) => !file.startsWith(`${APP.root}/`));
+  if (outside.length > 0) problems.push(`changed files outside ${APP.root}/: ${outside.join(", ")}`);
 
   const sources = await readSources(dir);
   const stillMentioned = sources.filter(({ text }) => text.includes(flag)).map(({ file }) => file);
@@ -171,6 +189,55 @@ export async function checkScope({ dir, flag, base = "main", remote = "origin", 
     }
   }
   return { ok: problems.length === 0, changedFiles, problems };
+}
+
+/** Folder the behaviour guard writes main's tests to, next to the test folder; never committed. */
+export const GUARD_DIR = ".behaviour-guard";
+
+/**
+ * The behaviour guard: main's own tests, unedited, must still pass on the change. Every file of `testDir` as
+ * it is at the merge base is written to a sibling folder (so its relative imports reach the changed sources) and
+ * run with node --test, skipping only the tests named for the branch being removed: `legacy behaviour (flag
+ * <flag>)`. A change that edits a test to fit new behaviour, or changes what the kept branch does, fails here
+ * even when its own `npm test` passes. Returns `{ ok, ran, output, problems }`.
+ */
+export async function behaviourGuard({ dir, flag, testDir = APP.test, base = "main", remote = "origin", run = defaultRun, timeoutMs = 5 * 60_000 }) {
+  branchFor(flag);
+  if (typeof testDir !== "string" || testDir.includes("..") || testDir.startsWith("/")) throw new TypeError(`bad test folder ${testDir}`);
+  const testRoot = testDir.replace(/\/+$/, "");
+  const mergeBase = (await git(run, dir, ["merge-base", "HEAD", `${remote}/${base}`])).trim();
+  const files = lines(await git(run, dir, ["-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", mergeBase, "--", testRoot]));
+  const tests = files.filter((file) => /\.test\.m?js$/.test(file));
+  if (tests.length === 0) return { ok: true, ran: 0, output: `no tests in ${testRoot} on ${base}`, problems: [] };
+  const guard = join(dir, dirname(testRoot), GUARD_DIR);
+  await rm(guard, { recursive: true, force: true });
+  try {
+    for (const file of files) {
+      const target = join(guard, relative(testRoot, file));
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, await git(run, dir, ["show", `${mergeBase}:${file}`]));
+    }
+    const env = {};
+    for (const [key, value] of Object.entries(process.env)) {
+      if (/^npm_/i.test(key) || key.toUpperCase() === "NODE_TEST_CONTEXT" || githubTokenPattern.test(key)) continue;
+      env[key] = value;
+    }
+    const args = ["--test", "--test-reporter=tap", `--test-skip-pattern=\\(flag ${flag}\\)`, ...tests.map((file) => join(guard, relative(testRoot, file)))];
+    try {
+      const { stdout, stderr } = await run(process.execPath, args, { cwd: dir, env, timeout: timeoutMs });
+      return { ok: true, ran: tests.length, output: lastChars(`${stdout ?? ""}${stderr ?? ""}`.trim()), problems: [] };
+    } catch (error) {
+      const output = lastChars(errorText(error));
+      const failed = [...new Set([...output.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((match) => match[1].trim()))].slice(0, 5);
+      return {
+        ok: false, ran: tests.length, output,
+        problems: [`behaviour guard: ${base}'s own tests fail on this change${failed.length ? ` (${failed.join("; ")})` : ""}. ` +
+          `Keep the ${flag} behaviour that stays exactly as it is, and do not edit tests to fit a new behaviour`]
+      };
+    }
+  } finally {
+    await rm(guard, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
 }
 
 /**
@@ -219,7 +286,8 @@ export async function runTests({ dir, timeoutMs = 10 * 60_000, run = defaultRun 
 /** Commits the sample-app/ changes and force-pushes (with lease) the flag branch. Returns the commit sha. */
 export async function commitAndPush({ dir, flag, message, remote = "origin", run = defaultRun }) {
   const branch = branchFor(flag);
-  await git(run, dir, ["add", "-A", "--", "sample-app"]);
+  await clearStaleIndexLock({ dir, run });
+  await git(run, dir, ["add", "-A", "--", APP.root]);
   let staged = false;
   try {
     await git(run, dir, ["diff", "--cached", "--quiet"]);
@@ -263,4 +331,72 @@ export async function closeWorkspace({ repo, dir, run = defaultRun }) {
   await git(run, repo, ["worktree", "remove", "--force", dir]);
   await git(run, repo, ["worktree", "prune"]);
   return { removed: true };
+}
+
+/** `git diff --numstat` of the change at `sha` against where it left `<remote>/<base>`, and the files it deletes. */
+async function changeStats(run, dir, sha, remote, base) {
+  const mergeBase = (await git(run, dir, ["merge-base", sha, `${remote}/${base}`])).trim();
+  const numstat = lines(await git(run, dir, ["-c", "core.quotepath=false", "diff", "--numstat", "--no-renames", mergeBase, sha]))
+    .map((line) => {
+      const [added, deleted, ...path] = line.split(/\s+/);
+      return { added: Number(added) || 0, deleted: Number(deleted) || 0, path: path.join(" ") };
+    });
+  const deletedPaths = lines(await git(run, dir, ["-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=D", "--no-renames", mergeBase, sha]));
+  return { numstat, deletedPaths };
+}
+
+/**
+ * Whether the change at `sha` needs a person before it merges (the rules in night-shift.config.json):
+ * `{ needsReview, reasons, files, lines }`.
+ */
+export async function assessRisk({ dir, sha, remote = "origin", base = "main", run = defaultRun, review = CONFIG.review }) {
+  const stats = await changeStats(run, dir, sha, remote, base);
+  const reasons = reviewReasons(stats, review);
+  const changed = stats.numstat.reduce((sum, row) => sum + row.added + row.deleted, 0);
+  return { needsReview: reasons.length > 0, reasons, files: stats.numstat.length, lines: changed };
+}
+
+/** How many commits `<remote>/<base>` has that `sha` does not contain, after a fetch: `{ behindBy, mainSha }`. */
+export async function baseFreshness({ dir, sha, remote = "origin", base = "main", run = defaultRun }) {
+  await git(run, dir, ["fetch", remote, base]);
+  const mainSha = (await git(run, dir, ["rev-parse", `${remote}/${base}`])).trim();
+  const behindBy = Number((await git(run, dir, ["rev-list", "--count", `${sha}..${mainSha}`])).trim());
+  if (!Number.isInteger(behindBy)) throw new Error(`could not count the commits between ${sha} and ${base}`);
+  return { behindBy, mainSha };
+}
+
+/**
+ * Brings the flag branch checked out in `dir` up to date with `<remote>/<base>` by a merge commit (never a
+ * rebase: the commit that passed the checks stays in the history) and pushes it. A conflict aborts the merge and
+ * returns `{ ok: false, reason }`; nothing is pushed. When a kill cut off an earlier refresh after the merge,
+ * the merge commit already in HEAD is pushed again. Returns `{ ok, sha, mainSha, merged }`.
+ */
+export async function refreshBranch({ dir, sha, branch, push = true, remote = "origin", base = "main", run = defaultRun }) {
+  await git(run, dir, ["fetch", remote, base]);
+  const mainSha = (await git(run, dir, ["rev-parse", `${remote}/${base}`])).trim();
+  const head = (await git(run, dir, ["rev-parse", "HEAD"])).trim();
+  const contains = async (ancestor, of) => {
+    try {
+      await git(run, dir, ["merge-base", "--is-ancestor", ancestor, of]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (head !== sha && !(await contains(sha, head))) {
+    return { ok: false, reason: `the worktree is at ${head.slice(0, 7)}, not at the checked commit ${sha.slice(0, 7)} or after it` };
+  }
+  let merged = false;
+  await clearStaleIndexLock({ dir, run });
+  if (!(await contains(mainSha, head))) {
+    try {
+      await git(run, dir, ["merge", "--no-ff", "--no-edit", "-m", `Night Shift: bring ${branch} up to date with ${base} (${mainSha.slice(0, 7)})`, `${remote}/${base}`]);
+      merged = true;
+    } catch (error) {
+      await git(run, dir, ["merge", "--abort"]).catch(() => {});
+      return { ok: false, reason: `merging the latest ${base} (${mainSha.slice(0, 7)}) into ${branch} conflicts: ${lastChars(errorText(error), 300)}` };
+    }
+  }
+  if (push) await git(run, dir, ["push", "--force-with-lease", remote, `HEAD:refs/heads/${branch}`]);
+  return { ok: true, sha: (await git(run, dir, ["rev-parse", "HEAD"])).trim(), mainSha, merged };
 }

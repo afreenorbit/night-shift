@@ -5,6 +5,7 @@ import { access, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { OmegaRuntime, ProviderRegistry } from "@future-agi/omega-core";
 import { runCheckpointed } from "./run-checkpointed.mjs";
+import { CONFIG } from "./crew-config.mjs";
 
 /** How long the crew waits for SonarQube to analyse a pull request. */
 export const SONAR_WAIT_MS = 25 * 60_000;
@@ -339,11 +340,17 @@ export function heldReason(publish) {
   return `publishing ended ${publish.status}`;
 }
 
-/** True when the pull request was already merged at `sha` (a kill can cut the step off right after the merge). */
-async function mergedAlready(deps, { number, sha }) {
+/**
+ * True when the pull request was already merged at `sha`, or at the head this crew pushed from its worktree
+ * when it brought the branch up to date (a kill can cut the step off right after the merge).
+ */
+async function mergedAlready(deps, { number, sha, dir }) {
   try {
     const current = await deps.getPullRequest({ number });
-    return current?.merged && current.headSha === sha ? current : null;
+    if (!current?.merged) return null;
+    if (current.headSha === sha) return current;
+    const local = dir && deps.worktreeHead ? await deps.worktreeHead({ dir }).catch(() => null) : null;
+    return local && current.headSha === local ? current : null;
   } catch {
     return null;
   }
@@ -354,7 +361,41 @@ async function mergedAlready(deps, { number, sha }) {
  * GitHub Actions passed, whose SonarQube gate and issues still read passed now; otherwise the change is held,
  * the pull request stays open and gets the reason as a comment.
  */
-export async function mergeStep(deps, { publish: published }) {
+/**
+ * Brings the branch up to date with main when main moved since the checks ran: merges main in (in the worktree),
+ * runs the local checks and the behaviour guard again, pushes, and waits for GitHub Actions and the SonarQube
+ * gate on the new head. Any missing, failed or unreadable result is a reason not to merge. Returns
+ * `{ ok, sha, record }` or `{ ok: false, reason, record }`.
+ */
+async function refreshAndRecheck(deps, { published, pr, dir, say, checkScope, behindBy, mainSha }) {
+  const record = { from: published.sha, behindBy, mainSha };
+  const branch = published.branch;
+  await say("Merger", `main moved ${plural(behindBy, "commit")} since the checks ran on ${shortSha(published.sha)}: ` +
+    `merging main (${shortSha(mainSha)}) into ${branch} and checking it again`, { stale: true, behindBy, sha: published.sha });
+  const merged = await deps.refreshBranch({ dir, sha: published.sha, branch, push: false });
+  if (!merged.ok) return { ok: false, reason: `main moved since the checks ran, and ${merged.reason}`, record };
+  const local = await localChecks(deps, { dir, checkScope });
+  record.localChecks = { ok: local.ok, problems: local.problems ?? [] };
+  if (!local.ok) return { ok: false, reason: `on top of the latest main the local checks fail: ${local.problems.join("; ")}`, record };
+  const pushed = await deps.refreshBranch({ dir, sha: published.sha, branch, push: true });
+  if (!pushed.ok) return { ok: false, reason: `could not push the updated branch: ${pushed.reason}`, record };
+  record.to = pushed.sha;
+  const verdict = await awaitPullRequestGate({ deps, say, branch, sha: pushed.sha, title: published.title, body: "" });
+  record.ci = verdict.ci?.status ?? null;
+  record.gate = verdict.gate?.status ?? null;
+  if (verdict.pr?.number !== pr.number) return { ok: false, reason: `the updated branch is not in pull request #${pr.number}`, record };
+  if (verdict.ci?.status !== "passed") return { ok: false, reason: `GitHub Actions did not pass on the updated branch (${verdict.ci?.status ?? "no result"})`, record };
+  if (!verdict.gate) return { ok: false, reason: verdict.error ?? `no SonarQube verdict for the updated branch at ${shortSha(pushed.sha)}`, record };
+  if (verdict.gate.status !== "passed") return { ok: false, reason: `the SonarQube gate on the updated branch is ${verdict.gate.status}`, record };
+  const issues = await deps.readPullRequestIssues({ pullRequestNumber: pr.number });
+  record.issues = issues.length;
+  if (issues.length > 0) return { ok: false, reason: `the updated branch has ${plural(issues.length, "open SonarQube issue")}`, record };
+  await say("Merger", `the updated branch passed again at ${shortSha(pushed.sha)}: GitHub Actions passed, gate passed, 0 open issues`,
+    { ok: true, sha: pushed.sha, prNumber: pr.number });
+  return { ok: true, sha: pushed.sha, record };
+}
+
+export async function mergeStep(deps, { publish: published, dir = null, say = async () => {}, checkScope = null }) {
   const started = Date.now();
   const pr = published?.pr ?? null;
   const done = (status, extra) => json({
@@ -387,7 +428,7 @@ export async function mergeStep(deps, { publish: published }) {
     return done("merged", { sha, ...extra, localMainError });
   };
 
-  const earlier = await mergedAlready(deps, { number: pr.number, sha: published.sha });
+  const earlier = await mergedAlready(deps, { number: pr.number, sha: published.sha, dir });
   if (earlier) return finish(earlier.mergeCommitSha, {});
 
   const recheck = await deps.readPullRequestGate({ pullRequestNumber: pr.number });
@@ -402,25 +443,72 @@ export async function mergeStep(deps, { publish: published }) {
     return hold(`the pull request has ${plural(openIssues.length, "open SonarQube issue")} at merge time`, { gateRecheck: "failed" });
   }
 
+  // Conservative review and a fresh base, only where the worktree is known (the crew always passes it).
+  let sha = published.sha;
+  const guards = {};
+  if (dir && deps.assessRisk) {
+    let risk;
+    try {
+      risk = await deps.assessRisk({ dir, sha });
+    } catch (error) {
+      return hold(`could not size the change for review: ${error?.message ?? error}`, { gateRecheck: recheck.status, review: "unknown" });
+    }
+    guards.risk = { files: risk.files, lines: risk.lines, reasons: risk.reasons };
+    if (risk.needsReview) {
+      return hold(`it needs a human review: ${risk.reasons.join("; ")}`, { gateRecheck: recheck.status, needsReview: true, ...guards });
+    }
+  }
+  if (dir && deps.baseFreshness && CONFIG.merge.requireUpToDateWithMain) {
+    const freshness = async (at) => {
+      try {
+        return await deps.baseFreshness({ dir, sha: at });
+      } catch (error) {
+        return { error: error?.message ?? String(error) };
+      }
+    };
+    let fresh = await freshness(sha);
+    if (fresh.error) return hold(`could not tell whether the checks ran on the latest main: ${fresh.error}`, { gateRecheck: recheck.status, stale: "unknown", ...guards });
+    guards.base = { behindBy: fresh.behindBy, mainSha: fresh.mainSha };
+    if (fresh.behindBy > 0) {
+      if (CONFIG.merge.maxRefreshes < 1 || !deps.refreshBranch || !checkScope) {
+        return hold(`main moved ${plural(fresh.behindBy, "commit")} since the checks ran`, { gateRecheck: recheck.status, stale: true, ...guards });
+      }
+      let refreshed;
+      try {
+        refreshed = await refreshAndRecheck(deps, { published, pr, dir, say, checkScope, behindBy: fresh.behindBy, mainSha: fresh.mainSha });
+      } catch (error) {
+        refreshed = { ok: false, reason: `bringing the branch up to date failed: ${error?.message ?? error}`, record: null };
+      }
+      guards.refresh = refreshed.record;
+      if (!refreshed.ok) return hold(refreshed.reason, { gateRecheck: recheck.status, stale: true, ...guards });
+      sha = refreshed.sha;
+      fresh = await freshness(sha);
+      if (fresh.error || fresh.behindBy > 0) {
+        return hold(fresh.error ? `could not tell whether the checks ran on the latest main: ${fresh.error}` : "main moved again while the updated branch was being checked",
+          { gateRecheck: recheck.status, stale: true, ...guards });
+      }
+    }
+  }
+
   const title = `${published.title} (#${pr.number})`;
   const sessions = published.sessions?.join(", ") || "no session id";
   let merged;
   try {
     merged = await deps.mergePullRequest({
-      number: pr.number, sha: published.sha, method: "squash", title,
+      number: pr.number, sha, method: "squash", title,
       message: `Tirion session: ${sessions}\nMerged by the Night Shift crew: ${pr.url}`
     });
   } catch (error) {
     // The answer can be lost although GitHub merged.
-    const landed = await mergedAlready(deps, { number: pr.number, sha: published.sha });
-    if (landed) return finish(landed.mergeCommitSha, { gateRecheck: recheck.status });
+    const landed = await mergedAlready(deps, { number: pr.number, sha, dir });
+    if (landed) return finish(landed.mergeCommitSha, { gateRecheck: recheck.status, ...guards });
     const moved = error?.status === 409 ? " (the branch moved since it was checked)" : "";
-    return hold(`GitHub refused to merge the pull request: ${error?.message ?? error}${moved}`, { gateRecheck: recheck.status, refused: true });
+    return hold(`GitHub refused to merge the pull request: ${error?.message ?? error}${moved}`, { gateRecheck: recheck.status, refused: true, ...guards });
   }
   if (!merged.merged) {
-    return hold(`GitHub did not merge the pull request: ${merged.message ?? "no reason given"}`, { gateRecheck: recheck.status, refused: true });
+    return hold(`GitHub did not merge the pull request: ${merged.message ?? "no reason given"}`, { gateRecheck: recheck.status, refused: true, ...guards });
   }
-  return finish(merged.sha, { gateRecheck: recheck.status });
+  return finish(merged.sha, { gateRecheck: recheck.status, mergedHead: sha, ...guards });
 }
 
 /** merged, failed (no clean change or a failed merge) or blocked (held by SonarQube). */

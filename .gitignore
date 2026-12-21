@@ -20,3 +20,4 @@ runs/*/**/checkpoint.json
 runs/*/**/tools.json
 runs/*/**/subagents.json
 runs/*/shift.lock
+.behaviour-guard/
