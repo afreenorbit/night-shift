@@ -9,7 +9,6 @@ import { fromCents, lineTotalCents } from "./cart.mjs";
 const REVIEW_PATH = "/checkout/review";
 const GIFT_WRAP_CENTS = 350;
 const EXPRESS_PATH = "/checkout/express";
-const ORDER_NOTES_MAX = 200;
 const LONG_ORDER_NOTES_MAX = 500;
 
 // Where the "Checkout" button sends the shopper.
@@ -24,9 +23,8 @@ export function validateOrderNotes(notes, isEnabled) {
   if (typeof notes !== "string") {
     throw new TypeError("order notes must be a string");
   }
-  const limit = isEnabled("order_notes_long") ? LONG_ORDER_NOTES_MAX : ORDER_NOTES_MAX;
-  if (notes.length > limit) {
-    throw new RangeError(`order notes must be at most ${limit} characters`);
+  if (notes.length > LONG_ORDER_NOTES_MAX) {
+    throw new RangeError(`order notes must be at most ${LONG_ORDER_NOTES_MAX} characters`);
   }
   return notes;
 }
