@@ -102,7 +102,7 @@ export async function svgToPng(svgPath, pngPath, { width = 1600, height = 900, c
       socket?.close();
       child?.kill();
       // Chrome holds files in its profile until it has gone.
-      if (exited) await within(exited, 5000, "stop").catch(() => {});
+      if (exited !== null) await within(exited, 5000, "stop").catch(() => {});
       if (profile) await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     } catch {
       // A leftover temporary profile is harmless.

@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { svgToPng } from "../src/render-png.mjs";
-import { renderComicSvg, renderDashboard, renderEmailDigest, reportFacts, voiceNoteScript, writeReportPack } from "../src/report-pack.mjs";
+import {
+  noStop, plain, renderComicSvg, renderDashboard, renderEmailDigest, reportFacts, voiceNoteScript, writeReportPack
+} from "../src/report-pack.mjs";
 import { offlineVoice, synthesiseVoice } from "../src/voice.mjs";
 
 const at = (minutes) => new Date(Date.parse("2026-01-10T21:00:00.000Z") + minutes * 60_000).toISOString();
@@ -113,6 +115,54 @@ test("the digest links every merged change and admits what went wrong; the eml i
     return [/Content-Type: ([^;]+)/.exec(partHead)[1], Buffer.from(body, "base64").toString("utf8")];
   });
   assert.deepEqual(decoded, [["text/plain", text], ["text/html", html]]);
+});
+
+/** One handover line as the digest writes it in HTML and in plain text. */
+function digestLine(bullet) {
+  const { html, text } = renderEmailDigest({ ...facts, bullets: [bullet] });
+  return {
+    html: /<li style="margin:0 0 6px;">(.*?)<\/li>/s.exec(html)[1],
+    text: text.slice(text.indexOf("\n- ") + 3, text.indexOf("\n\nEvery change"))
+  };
+}
+
+const anchor = (url, text) => `<a href="${url}" style="color:#3b4cc0;">${text}</a>`;
+
+test("Markdown links become words, HTML links or text with the address", () => {
+  assert.equal(plain("see [a](b) and `[a](https://x.y/z)`"), "see a and a");
+  assert.deepEqual(digestLine("[a](b)"), { html: "[a](b)", text: "a (b)" });
+  assert.deepEqual(digestLine("[a](https://x.y/z)"), { html: anchor("https://x.y/z", "a"), text: "a (https://x.y/z)" });
+  assert.deepEqual(digestLine("`[a](http://x)`, [b](https://y)"),
+    { html: `${anchor("http://x", "a")}, ${anchor("https://y", "b")}`, text: "a (http://x), b (https://y)" });
+  assert.deepEqual(digestLine("[[a](https://x)"), { html: anchor("https://x", "[a"), text: "[a (https://x)" });
+});
+
+test("brackets that are not links stay as written", () => {
+  for (const line of ["a [ b", "a ]( b", "[a] (b)", "[a](b"]) {
+    assert.equal(plain(line), line);
+    assert.deepEqual(digestLine(line), { html: line, text: line });
+  }
+  for (const line of ["[a]()", "[a](https://x y)"]) {
+    assert.equal(plain(line), "a");
+    assert.deepEqual(digestLine(line), { html: line, text: line });
+  }
+  assert.equal(digestLine("[a](https://)").html, "[a](https://)");
+  assert.deepEqual(digestLine("[a](x y [b](https://z)"),
+    { html: `[a](x y ${anchor("https://z", "b")}`, text: "[a](x y b (https://z)" });
+});
+
+test("a long run of [ is read quickly", () => {
+  const line = "[".repeat(100_000);
+  const started = performance.now();
+  assert.equal(plain(line), line);
+  assert.deepEqual(digestLine(line), { html: line, text: line });
+  assert.ok(performance.now() - started < 1000);
+});
+
+test("noStop strips every trailing dot and space", () => {
+  assert.equal(noStop("done. . \n"), "done");
+  assert.equal(noStop("v1.2 is done"), "v1.2 is done");
+  assert.equal(noStop(" . "), "");
 });
 
 test("the dashboard shows the night's numbers, every change and no script", () => {

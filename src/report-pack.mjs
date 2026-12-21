@@ -20,13 +20,40 @@ const NOTHING_MERGED = "No change was merged.";
 // ---------------------------------------------------------------------------------------------------------------
 // Facts
 
-/** Markdown links and code ticks as plain words. */
-function plain(markdown) {
-  return String(markdown ?? "").replace(/\[([^\]]*)\]\(([^)]*)\)/g, "$1").replaceAll("`", "");
+/** Each `[text](url)` in `string` replaced by `replace(text, url)`; where that returns null, it stays as written. */
+function replaceLinks(string, replace) {
+  let result = "";
+  let copied = 0;
+  let from = 0;
+  for (;;) {
+    const open = string.indexOf("[", from);
+    const middle = open === -1 ? -1 : string.indexOf("]", open + 1);
+    if (middle === -1) break;
+    // Every `[` before this `]` would end its text here, so none of them needs another look.
+    from = middle + 1;
+    if (string[from] !== "(") continue;
+    const close = string.indexOf(")", from + 1);
+    if (close === -1) break;
+    const replacement = replace(string.slice(open + 1, middle), string.slice(from + 1, close));
+    if (replacement === null) continue;
+    result += string.slice(copied, open) + replacement;
+    copied = close + 1;
+    from = copied;
+  }
+  return result + string.slice(copied);
 }
 
-function noStop(text) {
-  return String(text).replace(/[.\s]+$/, "");
+/** Markdown links and code ticks as plain words. */
+export function plain(markdown) {
+  return replaceLinks(String(markdown ?? ""), (text) => text).replaceAll("`", "");
+}
+
+/** `text` without its trailing dots and whitespace. */
+export function noStop(text) {
+  const string = String(text);
+  let end = string.length;
+  while (end > 0 && /[.\s]/.test(string[end - 1])) end -= 1;
+  return string.slice(0, end);
 }
 
 function plural(count, word) {
@@ -204,12 +231,13 @@ function link(url, text, style) {
 
 /** A line of the handover card as HTML: its Markdown links become links, its code ticks are dropped. */
 function markdownHtml(markdown, style) {
-  return escapeXml(String(markdown).replaceAll("`", ""))
-    .replace(/\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, `<a href="$2" style="${style}">$1</a>`);
+  return replaceLinks(escapeXml(String(markdown).replaceAll("`", "")), (text, url) =>
+    (/^https?:\/\/./.test(url) && !/\s/.test(url) ? `<a href="${url}" style="${style}">${text}</a>` : null));
 }
 
 function markdownText(markdown) {
-  return String(markdown).replaceAll("`", "").replace(/\[([^\]]*)\]\(([^)\s]+)\)/g, "$1 ($2)");
+  return replaceLinks(String(markdown).replaceAll("`", ""), (text, url) =>
+    (url !== "" && !/\s/.test(url) ? `${text} (${url})` : null));
 }
 
 function changeLinks(row) {
