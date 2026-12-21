@@ -1,0 +1,556 @@
+
+> flag-cleanup-night-shift@0.1.0 plug-test
+> node scripts/plug-test.mjs --every-step
+
+
+=== Kill right after step: scan ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-mhltvh
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:41:33  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:41:33  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:41:33  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:41:33  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:41:33  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:41:33  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:41:33  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:41:33  Supervisor starting old_checkout_flow (keep on)
+     | 23:41:34  Scout      found 7 mentions of old_checkout_flow in 4 files
+
+3. Pulled the plug at step scout of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan
+
+4. Restarting the same command
+     | 23:41:39  Supervisor took over the lock from process 24640, which is no longer running
+     | 23:41:39  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step scan
+     | 23:41:40  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 23:41:40  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 23:41:43  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxld8q0)
+     | 23:41:43  Checks     scope ok, npm test passed (round 1)
+     | 23:41:43  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxld8q0)
+     | 23:41:44  Supervisor pushed night-shift/old_checkout_flow at fa5aba9
+     | 23:41:44  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:41:44  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at fa5aba9 in PR #1 (up to 25 min)
+     | 23:41:48  Checks     GitHub Actions passed on night-shift/old_checkout_flow at fa5aba9
+     | 23:41:48  SonarQube  PR #1 gate passed, 0 open issues on the pull request (fa5aba9)
+     | 23:41:48  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at fa5aba9 (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:41:48  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 23:41:50  Merger     merged old_checkout_flow into main as 0fb2c31 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:41:50  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 23:41:50  Supervisor old_checkout_flow finished: merged
+     | 23:41:50  Supervisor old_checkout_flow is merged (0fb2c31 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:41:50  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:41:51  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:41:51  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:41:51  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:41:51  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after scan
+   [ok]   the shift resumed old_checkout_flow from the next step: scout
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:11:39.964Z","resumedFlag":"old_checkout_flow","resumedStep":"scan"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (0fb2c31)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (25.4 s).
+
+=== Kill right after step: scout ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-UyKusK
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:41:59  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:41:59  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:41:59  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:41:59  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:41:59  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:41:59  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:41:59  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:41:59  Supervisor starting old_checkout_flow (keep on)
+     | 23:41:59  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 23:41:59  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+
+3. Pulled the plug at step workspace of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan, scout
+
+4. Restarting the same command
+     | 23:42:06  Supervisor took over the lock from process 29768, which is no longer running
+     | 23:42:06  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step scout
+     | 23:42:07  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 23:42:10  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxldthn)
+     | 23:42:10  Checks     scope ok, npm test passed (round 1)
+     | 23:42:10  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxldthn)
+     | 23:42:11  Supervisor pushed night-shift/old_checkout_flow at fb1ba6f
+     | 23:42:11  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:42:11  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at fb1ba6f in PR #1 (up to 25 min)
+     | 23:42:15  Checks     GitHub Actions passed on night-shift/old_checkout_flow at fb1ba6f
+     | 23:42:15  SonarQube  PR #1 gate passed, 0 open issues on the pull request (fb1ba6f)
+     | 23:42:15  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at fb1ba6f (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:42:15  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 23:42:17  Merger     merged old_checkout_flow into main as 63a7936 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:42:17  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 23:42:17  Supervisor old_checkout_flow finished: merged
+     | 23:42:17  Supervisor old_checkout_flow is merged (63a7936 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:42:17  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:42:18  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:42:18  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:42:18  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:42:18  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan, scout
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after scout
+   [ok]   the shift resumed old_checkout_flow from the next step: workspace
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:12:06.884Z","resumedFlag":"old_checkout_flow","resumedStep":"scout"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (63a7936)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (26.9 s).
+
+=== Kill right after step: workspace ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-d0dnNv
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:42:25  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:42:26  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:42:26  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:42:26  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:42:26  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:42:26  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:42:26  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:42:26  Supervisor starting old_checkout_flow (keep on)
+     | 23:42:26  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 23:42:26  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 23:42:27  Supervisor opened worktree on night-shift/old_checkout_flow
+
+3. Pulled the plug at step build of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan, scout, workspace
+
+4. Restarting the same command
+     | 23:42:33  Supervisor took over the lock from process 25256, which is no longer running
+     | 23:42:33  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step workspace
+     | 23:42:36  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxledio)
+     | 23:42:36  Checks     scope ok, npm test passed (round 1)
+     | 23:42:36  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxledio)
+     | 23:42:37  Supervisor pushed night-shift/old_checkout_flow at 874e2f5
+     | 23:42:37  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:42:37  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at 874e2f5 in PR #1 (up to 25 min)
+     | 23:42:41  Checks     GitHub Actions passed on night-shift/old_checkout_flow at 874e2f5
+     | 23:42:41  SonarQube  PR #1 gate passed, 0 open issues on the pull request (874e2f5)
+     | 23:42:41  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at 874e2f5 (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:42:41  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 23:42:43  Merger     merged old_checkout_flow into main as 792efbf (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:42:43  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 23:42:43  Supervisor old_checkout_flow finished: merged
+     | 23:42:43  Supervisor old_checkout_flow is merged (792efbf on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:42:44  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:42:44  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:42:44  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:42:45  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:42:45  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan, scout, workspace
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after workspace
+   [ok]   the shift resumed old_checkout_flow from the next step: build
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:12:33.466Z","resumedFlag":"old_checkout_flow","resumedStep":"workspace"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (792efbf)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (26.6 s).
+
+=== Kill right after step: build ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-SFUhj5
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:42:53  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:42:53  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:42:53  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:42:53  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:42:53  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:42:53  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:42:53  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:42:53  Supervisor starting old_checkout_flow (keep on)
+     | 23:42:53  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 23:42:53  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 23:42:54  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 23:42:56  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxletg6)
+     | 23:42:56  Checks     scope ok, npm test passed (round 1)
+     | 23:42:56  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxletg6)
+
+3. Pulled the plug at step publish of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan, scout, workspace, build
+
+4. Restarting the same command
+     | 23:43:03  Supervisor took over the lock from process 29540, which is no longer running
+     | 23:43:03  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step build
+     | 23:43:05  Supervisor pushed night-shift/old_checkout_flow at 2545a1b
+     | 23:43:05  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:43:05  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at 2545a1b in PR #1 (up to 25 min)
+     | 23:43:09  Checks     GitHub Actions passed on night-shift/old_checkout_flow at 2545a1b
+     | 23:43:09  SonarQube  PR #1 gate passed, 0 open issues on the pull request (2545a1b)
+     | 23:43:09  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at 2545a1b (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:43:09  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 23:43:11  Merger     merged old_checkout_flow into main as 8d76201 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:43:11  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 23:43:11  Supervisor old_checkout_flow finished: merged
+     | 23:43:11  Supervisor old_checkout_flow is merged (8d76201 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:43:11  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:43:11  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:43:12  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:43:12  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:43:12  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan, scout, workspace, build
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after build
+   [ok]   the shift resumed old_checkout_flow from the next step: publish
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:13:03.882Z","resumedFlag":"old_checkout_flow","resumedStep":"build"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (8d76201)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (27.3 s).
+
+=== Kill right after step: publish ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-qhhaHE
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:43:19  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:43:20  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:43:20  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:43:20  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:43:20  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:43:20  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:43:20  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:43:20  Supervisor starting old_checkout_flow (keep on)
+     | 23:43:20  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 23:43:20  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 23:43:21  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 23:43:23  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxlfe85)
+     | 23:43:23  Checks     scope ok, npm test passed (round 1)
+     | 23:43:23  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxlfe85)
+     | 23:43:24  Supervisor pushed night-shift/old_checkout_flow at 3c50c89
+     | 23:43:24  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:43:24  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at 3c50c89 in PR #1 (up to 25 min)
+     | 23:43:28  Checks     GitHub Actions passed on night-shift/old_checkout_flow at 3c50c89
+     | 23:43:28  SonarQube  PR #1 gate passed, 0 open issues on the pull request (3c50c89)
+     | 23:43:28  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at 3c50c89 (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+
+3. Pulled the plug at step gatekeeper of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan, scout, workspace, build, publish
+
+4. Restarting the same command
+     | 23:43:34  Supervisor took over the lock from process 26416, which is no longer running
+     | 23:43:34  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step publish
+     | 23:43:34  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 23:43:36  Merger     merged old_checkout_flow into main as 3eb6a27 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:43:36  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 23:43:36  Supervisor old_checkout_flow finished: merged
+     | 23:43:36  Supervisor old_checkout_flow is merged (3eb6a27 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:43:36  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:43:37  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:43:37  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:43:37  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:43:37  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan, scout, workspace, build, publish
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after publish
+   [ok]   the shift resumed old_checkout_flow from the next step: gatekeeper
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:13:34.625Z","resumedFlag":"old_checkout_flow","resumedStep":"publish"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (3eb6a27)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (25.2 s).
+
+=== Kill right after step: gatekeeper ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-GwqBDR
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:43:45  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:43:45  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:43:45  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:43:45  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:43:45  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:43:45  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:43:45  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:43:45  Supervisor starting old_checkout_flow (keep on)
+     | 23:43:45  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 23:43:45  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 23:43:46  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 23:43:48  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxlfxm9)
+     | 23:43:48  Checks     scope ok, npm test passed (round 1)
+     | 23:43:48  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxlfxm9)
+     | 23:43:49  Supervisor pushed night-shift/old_checkout_flow at a1136f7
+     | 23:43:49  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:43:49  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at a1136f7 in PR #1 (up to 25 min)
+     | 23:43:53  Checks     GitHub Actions passed on night-shift/old_checkout_flow at a1136f7
+     | 23:43:53  SonarQube  PR #1 gate passed, 0 open issues on the pull request (a1136f7)
+     | 23:43:53  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at a1136f7 (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:43:53  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+
+3. Pulled the plug at step merge of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan, scout, workspace, build, publish, gatekeeper
+
+4. Restarting the same command
+     | 23:43:59  Supervisor took over the lock from process 31944, which is no longer running
+     | 23:43:59  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step gatekeeper
+     | 23:44:01  Merger     merged old_checkout_flow into main as bb659e2 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:44:01  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 23:44:01  Supervisor old_checkout_flow finished: merged
+     | 23:44:01  Supervisor old_checkout_flow is merged (bb659e2 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:44:02  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:02  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:02  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:02  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:02  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan, scout, workspace, build, publish, gatekeeper
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after gatekeeper
+   [ok]   the shift resumed old_checkout_flow from the next step: merge
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:13:59.758Z","resumedFlag":"old_checkout_flow","resumedStep":"gatekeeper"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (bb659e2)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (25.2 s).
+
+=== Kill right after step: merge ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-mI5ZRl
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:44:10  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:44:10  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:44:10  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:44:10  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:44:10  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:44:10  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:44:10  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:44:10  Supervisor starting old_checkout_flow (keep on)
+     | 23:44:10  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 23:44:10  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 23:44:11  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 23:44:14  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxlggyu)
+     | 23:44:14  Checks     scope ok, npm test passed (round 1)
+     | 23:44:14  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxlggyu)
+     | 23:44:14  Supervisor pushed night-shift/old_checkout_flow at c65b854
+     | 23:44:14  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:44:15  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at c65b854 in PR #1 (up to 25 min)
+     | 23:44:19  Checks     GitHub Actions passed on night-shift/old_checkout_flow at c65b854
+     | 23:44:19  SonarQube  PR #1 gate passed, 0 open issues on the pull request (c65b854)
+     | 23:44:19  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at c65b854 (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:44:19  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 23:44:20  Merger     merged old_checkout_flow into main as cc8cde4 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+
+3. Pulled the plug at step reviewer of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan, scout, workspace, build, publish, gatekeeper, merge
+
+4. Restarting the same command
+     | 23:44:26  Supervisor took over the lock from process 23148, which is no longer running
+     | 23:44:26  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step merge
+     | 23:44:26  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 23:44:26  Supervisor old_checkout_flow finished: merged
+     | 23:44:26  Supervisor old_checkout_flow is merged (cc8cde4 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:44:26  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:27  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:27  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:27  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:27  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan, scout, workspace, build, publish, gatekeeper, merge
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after merge
+   [ok]   the shift resumed old_checkout_flow from the next step: reviewer
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:14:26.267Z","resumedFlag":"old_checkout_flow","resumedStep":"merge"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (cc8cde4)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (24.8 s).
+
+=== Kill right after step: reviewer ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-5nqrtV
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:44:34  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:44:35  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:44:35  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:44:35  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:44:35  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:44:35  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:44:35  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:44:35  Supervisor starting old_checkout_flow (keep on)
+     | 23:44:35  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 23:44:35  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 23:44:36  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 23:44:38  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxlh03t)
+     | 23:44:38  Checks     scope ok, npm test passed (round 1)
+     | 23:44:38  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxlh03t)
+     | 23:44:39  Supervisor pushed night-shift/old_checkout_flow at afe574c
+     | 23:44:39  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:44:39  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at afe574c in PR #1 (up to 25 min)
+     | 23:44:43  Checks     GitHub Actions passed on night-shift/old_checkout_flow at afe574c
+     | 23:44:43  SonarQube  PR #1 gate passed, 0 open issues on the pull request (afe574c)
+     | 23:44:43  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at afe574c (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:44:43  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 23:44:45  Merger     merged old_checkout_flow into main as c828d92 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:44:45  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+
+3. Pulled the plug at step result of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan, scout, workspace, build, publish, gatekeeper, merge, reviewer
+
+4. Restarting the same command
+     | 23:44:51  Supervisor took over the lock from process 22552, which is no longer running
+     | 23:44:51  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step reviewer
+     | 23:44:51  Supervisor old_checkout_flow finished: merged
+     | 23:44:51  Supervisor old_checkout_flow is merged (c828d92 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:44:52  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:52  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:52  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:53  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:44:53  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan, scout, workspace, build, publish, gatekeeper, merge, reviewer
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after reviewer
+   [ok]   the shift resumed old_checkout_flow from the next step: result
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:14:51.528Z","resumedFlag":"old_checkout_flow","resumedStep":"reviewer"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (c828d92)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (25.5 s).
+
+=== Kill right after step: result ===
+Night Shift plug test: start a shift, pull the plug mid-flag, start it again, and check nothing ran twice.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in C:\Users\ADMIN\AppData\Local\Temp\night-shift-plug-test-sgGDpc
+2. Starting the shift (npm run shift, with the fakes)
+     | 23:45:00  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 23:45:01  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 23:45:01  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 23:45:01  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 23:45:01  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 23:45:01  Supervisor skipped checkout_v2: retirement has not been approved
+     | 23:45:01  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 23:45:01  Supervisor starting old_checkout_flow (keep on)
+     | 23:45:01  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 23:45:01  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 23:45:02  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 23:45:04  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxxlhk6v)
+     | 23:45:04  Checks     scope ok, npm test passed (round 1)
+     | 23:45:04  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxxlhk6v)
+     | 23:45:05  Supervisor pushed night-shift/old_checkout_flow at 287edc8
+     | 23:45:05  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 23:45:05  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at 287edc8 in PR #1 (up to 25 min)
+     | 23:45:09  Checks     GitHub Actions passed on night-shift/old_checkout_flow at 287edc8
+     | 23:45:09  SonarQube  PR #1 gate passed, 0 open issues on the pull request (287edc8)
+     | 23:45:09  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at 287edc8 (0 fix rounds) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:45:10  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 23:45:12  Merger     merged old_checkout_flow into main as 084ed14 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:45:12  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 23:45:12  Supervisor old_checkout_flow finished: merged
+
+3. Pulled the plug at step after result of flag old_checkout_flow (taskkill /F, no clean-up)
+   Finished before the kill: scan, scout, workspace, build, publish, gatekeeper, merge, reviewer, result
+
+4. Restarting the same command
+     | 23:45:18  Supervisor took over the lock from process 13260, which is no longer running
+     | 23:45:18  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step result
+     | 23:45:18  Supervisor old_checkout_flow is merged (084ed14 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 23:45:19  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 23:45:19  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 23:45:19  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 23:45:19  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 23:45:19  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   steps that ran before the kill: scan, scout, workspace, build, publish, gatekeeper, merge, reviewer, result
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (6 calls)
+   [ok]   no step that finished before the kill started again
+   [ok]   the kill landed at the requested boundary after result
+   [ok]   the shift resumed old_checkout_flow from the next step: final
+   [ok]   shift.json records the restart: {"at":"2026-12-21T18:15:18.714Z","resumedFlag":"old_checkout_flow","resumedStep":"result"}
+   [ok]   the shift log says it resumed after the stop
+   [ok]   Tirion ran once and was not called again after the restart
+   [ok]   one pull request was opened for old_checkout_flow, reused after the restart and merged
+   [ok]   old_checkout_flow was merged once into main (084ed14)
+
+PASS: the shift survived a hard kill and finished without repeating any finished step (26.8 s).
+
+Every step boundary:
+   [ok]   killed after scan: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after scout: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after workspace: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after build: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after publish: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after gatekeeper: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after merge: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after reviewer: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after result: resumed, nothing repeated, one pull request, one merge
+PASS at all 9 boundaries.

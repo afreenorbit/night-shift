@@ -1,6 +1,7 @@
 # Submission form: answers to paste
 
-Draft. Lines marked **TODO** are filled in after the shift `evening-20261221` ends (about 23:27 on 21 Dec 2026).
+Ready to paste. **TODO** marks the three things only you can supply: the demo video link, your social posts, and
+your own read of the feedback. For every field that takes links, the up-to-10 lists are in [../evidence.md](../evidence.md).
 R = https://github.com/afreenorbit/night-shift
 
 ## Part 1: Project details
@@ -19,7 +20,8 @@ https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main
 
 **Run log**
 https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/shift-log.md
-(6 hours unattended, 17:27 to 23:27 IST on 21 Dec 2026, one line per event with timestamps. The machine-readable
+(6 hours unattended, 17:27 to 23:27 IST on 21 Dec 2026, one line per event with timestamps: 5 merged, 0 held,
+0 failed, 37 checks, 0 restarts. The machine-readable
 version is `shift-log.jsonl` in the same folder. An earlier overnight run: R/blob/main/runs/night-20261221/shift-log.md.)
 
 **What chore do your agents take care of, and how do they work?**
@@ -62,17 +64,20 @@ stale `index.lock` bug, and was done live in `plug-20261221` (R#sonarqube-says-n
   or stale analyses fail closed. Findings drive bounded Tirion fix rounds. When the crew's own report-pack code
   brought 5 issues onto main (gate failed), the crew stopped starting flags, and Tirion fixed them
   (sess_e6733e577a21923c, gate green again). A SonarQube janitor turns open issues on main into Tirion fix jobs.
-  TODO: link tonight's `loyalty_tiers_v1` rejection and fix round, with screenshots 40 to 42.
+  In the judged run, SonarQube rejected `loyalty_tiers_v1` (S2871, PR #14) and Tirion fixed it in one round. Our
+  review then found the fix satisfied the rule but kept the bug; PR #16 fixed it properly through the same gate, and
+  fix rounds now forbid changing a test to match flagged code. Honest, end to end: R/pull/14 and R/pull/16.
 - **Omega** runs the crew: checkpointed workflows with tool and agent steps, a durable tool journal, subagent
   supervision for Tirion, model fallbacks, and `onEvent` hooks used by the plug test to kill at each node boundary.
 - **Together**: Discord approvals (✅ from listed approvers only), the morning report in five formats, a scorecard
   mapping every judging criterion to evidence: R/blob/main/docs/scorecard.md
 
 Evidence links:
-- Tonight's run: R/tree/main/runs/evening-20261221 (TODO: final numbers)
-- Pull requests opened and merged by the crew tonight: R/pull/11, R/pull/12, R/pull/13 (TODO: #14, #15)
+- Tonight's run: R/tree/main/runs/evening-20261221 (5 merged, 0 failed, 37 checks, 0 restarts, 6.0 active hours)
+- Pull requests opened and merged by the crew tonight: R/pull/11 to R/pull/15, and the follow-up R/pull/16
 - A Discord ✅ approval to a merged PR: R/pull/10
-- Pull-the-plug, live: R/tree/main/runs/plug-20261221. At every step: R/tree/main/runs/plug-every-step-20261221
+- Pull-the-plug, live: R/tree/main/runs/plug-20261221. At all 9 step boundaries:
+  R/blob/main/runs/plug-every-step-20261221/nine-boundaries-after-f6a79e0.log
 - Merge guards, and the regression they would have caught in PR #4: R/blob/main/docs/merge-guards.md
 - Tirion's session log: R/blob/main/docs/tirion-sessions.md
 - Screenshots: R/tree/main/docs/screenshots
@@ -83,12 +88,17 @@ Graveyard Crew leaves the same report five ways, all generated from one run reco
 each one says what went wrong before it says what went right:
 
 - Discord: a handover card, then the details, then the comic, the voice note, the dashboard and the digest as files.
-  TODO: screenshot of tonight's card.
-- Email digest with a link to every change: TODO htmlpreview link for runs/evening-20261221/report/digest.html
-- One-page dashboard: TODO htmlpreview link for runs/evening-20261221/report/dashboard.html
-- Voice note read by the crew: TODO R/blob/main/runs/evening-20261221/report/voice-note.mp3
-- Comic-strip recap: TODO R/blob/main/runs/evening-20261221/report/comic.png
-- Markdown report: TODO R/blob/main/runs/evening-20261221/morning-report.md
+  R/blob/main/docs/screenshots/60-discord-evening-handover-card.png and 63-discord-evening-report-pack.png
+- Email digest with a link to every change: https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/digest.html
+- One-page dashboard: https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/dashboard.html
+- Voice note read by the crew: R/blob/main/runs/evening-20261221/report/voice-note.mp3
+- Comic-strip recap: R/blob/main/runs/evening-20261221/report/comic.png
+- Markdown report: R/blob/main/runs/evening-20261221/morning-report.md
+
+Suggested text: "Graveyard Crew leaves one report five ways, all from the same run record, and each says what went
+wrong first. Tonight's admits that SonarQube turned one change down, that every Tirion session ended early, and that
+the crew could not update a local checkout because it held uncommitted edits. It still asks for one approval it did
+not need. Our own review later found a fix that satisfied SonarQube but kept the bug; that is in the README too."
 
 An overnight one that admits a 1 h 52 min stall while the laptop slept, and Tirion sessions that ended early:
 R/blob/main/runs/night-20261221/morning-report.md

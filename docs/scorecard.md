@@ -1,4 +1,4 @@
-# Night Shift against the scorecard
+# Graveyard Crew against the scorecard
 
 Every claim links to evidence in this repository, on GitHub or on SonarQube Cloud. Seeded issues are marked as
 seeded. Where something is not done yet, it says so.
@@ -10,7 +10,7 @@ seeded. Where something is not done yet, it says so.
 | Public repo | [github.com/afreenorbit/night-shift](https://github.com/afreenorbit/night-shift), created 20 Dec 2026, during the hackathon | done |
 | SonarQube quality gate passing | [SonarQube Cloud, main](https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift); ![main gate](screenshots/09-sonar-main-after-overnight.png) | done, checked after every push |
 | Agents running on Omega | `@future-agi/omega-core` 1.8.0: one checkpointed workflow per flag ([src/flag-workflow.mjs](../src/flag-workflow.mjs)), a supervisor ([src/shift.mjs](../src/shift.mjs)) | done |
-| A 6-hour run log | Overnight `night-20261221`: 6 h window but the laptop slept from 08:08 to 10:00, so 5.9 h active ([log](../runs/night-20261221/shift-log.md), disclosed in the README). Tonight's run, 21 Dec 17:00 to 23:00, is the uninterrupted one | **tonight** |
+| A 6-hour run log | [`evening-20261221`](../runs/evening-20261221/shift-log.md): 17:27 to 23:27 IST on 21 Dec 2026, one process, a timestamped check every 10 minutes, 6.0 active hours, 0 restarts, 5 merged. Also the overnight [`night-20261221`](../runs/night-20261221/shift-log.md) (5.9 h active; the laptop slept 08:08 to 10:00, disclosed) | done |
 | Pull-the-plug test | Real hard kill of the crew mid-flag ([plug-20261221](../runs/plug-20261221/shift-log.md)), and `npm run plug-test -- --every-step` (all 9 step boundaries pass) | done |
 | Working demo video | | not yet |
 | Feedback form | | not yet |
@@ -28,6 +28,16 @@ seeded. Where something is not done yet, it says so.
     after the gate passed. ![PR 9](screenshots/13-github-pr9-sonar-rejected-then-fixed.png)
     ![issue fixed](screenshots/17-sonar-pr9-issue-fixed.png) The seeding is documented in
     [docs/seeded-sonar-issues.md](seeded-sonar-issues.md).
+  - *Seeded, live on 21 Dec 2026 at 21:35, unattended:* retiring `loyalty_tiers_v1` exposed a text `sort()`. SonarQube
+    failed [PR #14](https://github.com/afreenorbit/night-shift/pull/14) (S2871) and the crew sent it back to Tirion.
+    Captured before the fix replaced the comment: ![PR 14 rejected](screenshots/40-github-pr14-sonar-rejected.png)
+    ![issue](screenshots/43-sonar-pr14-issue-code.png). **Our review then found that the fix round satisfied the rule
+    but kept the bug** (a text compare function, with the test rewritten to match). [PR #16](https://github.com/afreenorbit/night-shift/pull/16)
+    fixed it by value through its own gate, and fix rounds now forbid changing a test to match flagged code
+    ([c6e4ae6](https://github.com/afreenorbit/night-shift/commit/c6e4ae6)). ![PR 16](screenshots/68-github-pr16-loyalty-fixed-properly.png)
+  - *Not seeded:* the crew's own five-format report pack brought 5 issues onto main (4 × S8786, 1 × S6544) and failed
+    the gate on main. The crew noticed on its own and stopped starting flags; Tirion fixed them
+    (sess_e6733e577a21923c), and the gate passed again.
   - *Not seeded:* SonarQube raised three S8786 issues (regexes that can backtrack super-linearly) on the crew's own new
     code at 8fdff6c. Tirion fixed them with tests in 1150c26
     ([prompt](prompts/15-sonar-findings-in-crew-code.md)).
@@ -44,8 +54,9 @@ seeded. Where something is not done yet, it says so.
   The offline matrix kills at all 9 step boundaries. Its first run found a real bug: a kill inside `git add` left a
   git lock behind. That is now fixed ([docs/merge-guards.md](merge-guards.md)).
 - **A long unattended run with a readable log:** each line is timestamped and names its role, and the morning report
-  separates active time from pauses ([night-20261221](../runs/night-20261221/shift-log.md)). Tonight's 6-hour run:
-  **after 23:00**.
+  separates active time from pauses. The judged run [`evening-20261221`](../runs/evening-20261221/shift-log.md): 6 hours, 37 checks,
+  5 pull requests (#11 to #15) merged by the crew, each with its PR page, Actions run, diff and Discord card in
+  [screenshots](screenshots/). ![dashboard](screenshots/65-evening-dashboard.png)
 
 ## 3. The two tools together (20): Best
 
@@ -72,7 +83,8 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
   email digest, a one-page dashboard, a voice note and a comic
   ([README](../README.md#the-morning-report-five-ways)). Last night's pack is regenerated from its run record.
   ![dashboard](screenshots/20-report-dashboard.png) ![comic](screenshots/22-report-comic.png)
-  ![digest](screenshots/21-report-email-digest.png) Tonight's arrives in Discord at 23:00.
+  ![digest](screenshots/21-report-email-digest.png) Tonight's arrived in Discord at 23:27: ![handover](screenshots/60-discord-evening-handover-card.png)
+  ![pack](screenshots/63-discord-evening-report-pack.png)
 - **Approval to merge, through Discord:** on 21 Dec at 14:02 the crew asked for approval of `returns_window_60d`.
   A ✅ was seen at 14:17, Tirion retired the flag, and the crew opened
   [PR #10](https://github.com/afreenorbit/night-shift/pull/10). Actions and the SonarQube gate passed (0 new issues,
@@ -83,4 +95,5 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
 
 ## 5. Demo video (10)
 
-Not recorded yet. Plan: [submission/demo-script.md](submission/demo-script.md).
+A 43-second intro is rendered (Graveyard Crew, with the morning report scene). The full demo, 3 minutes or less, is
+not recorded yet. Plan: [submission/demo-script.md](submission/demo-script.md).
