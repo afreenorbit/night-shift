@@ -558,7 +558,7 @@ function wentWrongStrip(facts) {
     [problems.pauses, "pause"],
     [problems.sonarRejections, "SonarQube rejection"],
     [problems.fixRounds, "Tirion fix round"],
-    [problems.tirionIncomplete, "Tirion session that ended early"],
+    [problems.tirionIncomplete, "early-ended Tirion session"],
     [problems.checkErrors, "failed check"]
   ].filter(([count]) => count > 0).map(([count, what]) => plural(count, what));
   if (parts.length > 0) return `What went wrong: ${parts.join(", ")}.`;

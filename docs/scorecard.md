@@ -75,7 +75,11 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
   ![digest](screenshots/21-report-email-digest.png) Tonight's arrives in Discord at 23:00.
 - **Approval to merge, through Discord:** on 21 Dec at 14:02 the crew asked for approval of `returns_window_60d`.
   A ✅ was seen at 14:17, Tirion retired the flag, and the crew opened
-  [PR #10](https://github.com/afreenorbit/night-shift/pull/10).
+  [PR #10](https://github.com/afreenorbit/night-shift/pull/10). Actions and the SonarQube gate passed (0 new issues,
+  100% coverage on new code), and the crew merged it at 14:27 and replied in Discord.
+  ![Discord approval to merge](screenshots/23-discord-approval-to-merge.png)
+  ![PR #10 with the SonarQube comment](screenshots/24-github-pr10-merged-by-crew.png)
+  ![Actions on PR #10](screenshots/25-github-actions-pr10.png)
 
 ## 5. Demo video (10)
 

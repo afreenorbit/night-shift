@@ -45,5 +45,5 @@
 <rect x="270" y="92" width="480" height="286" rx="24" fill="#ffffff"/>
 <text x="292" y="134" font-size="25" font-weight="400" text-anchor="start" fill="#0b1030"><tspan x="292" dy="0">5 merged, 0 held or blocked, 0</tspan><tspan x="292" dy="34">failed, 4 skipped. Needs you:</tspan><tspan x="292" dy="34">approve gift_wrap_option,</tspan><tspan x="292" dy="34">legacy_tax_table.</tspan></text>
 </g>
-<text x="800" y="877" font-size="22" font-weight="600" text-anchor="middle" fill="#ffd27a"><tspan x="800" dy="0">What went wrong: 1 pause, 5 Tirion session that ended earlys.</tspan></text>
+<text x="800" y="877" font-size="22" font-weight="600" text-anchor="middle" fill="#ffd27a"><tspan x="800" dy="0">What went wrong: 1 pause, 5 early-ended Tirion sessions.</tspan></text>
 </svg>
