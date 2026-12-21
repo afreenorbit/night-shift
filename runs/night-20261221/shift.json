@@ -1,0 +1,1050 @@
+{
+  "shiftId": "night-20261221",
+  "startedAt": "2026-12-20T20:47:29.889Z",
+  "hours": 6,
+  "intervalMinutes": 10,
+  "updatedAt": "2026-12-21T04:30:31.956Z",
+  "finishedAt": "2026-12-21T04:30:31.956Z",
+  "mainGate": {
+    "status": "passed",
+    "at": "2026-12-21T04:30:25.877Z",
+    "url": "https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main",
+    "metrics": []
+  },
+  "checks": [
+    {
+      "number": 1,
+      "at": "2026-12-20T20:47:30.416Z",
+      "final": false,
+      "minutesSinceStart": 0,
+      "mainGate": "passed",
+      "queued": [
+        "old_checkout_flow"
+      ],
+      "skipped": [
+        "ml_recommendations",
+        "checkout_v2",
+        "guildgate_kill_switch"
+      ],
+      "waiting": 7,
+      "durationMs": 1243
+    },
+    {
+      "number": 2,
+      "at": "2026-12-20T20:57:30.429Z",
+      "final": false,
+      "minutesSinceStart": 10,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1400
+    },
+    {
+      "number": 3,
+      "at": "2026-12-20T21:07:30.439Z",
+      "final": false,
+      "minutesSinceStart": 20,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1407
+    },
+    {
+      "number": 4,
+      "at": "2026-12-20T21:17:30.449Z",
+      "final": false,
+      "minutesSinceStart": 30,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1177
+    },
+    {
+      "number": 5,
+      "at": "2026-12-20T21:27:30.457Z",
+      "final": false,
+      "minutesSinceStart": 40,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1409
+    },
+    {
+      "number": 6,
+      "at": "2026-12-20T21:37:30.457Z",
+      "final": false,
+      "minutesSinceStart": 50,
+      "mainGate": "passed",
+      "queued": [
+        "rounding_v2"
+      ],
+      "skipped": [],
+      "waiting": 6,
+      "durationMs": 1171
+    },
+    {
+      "number": 7,
+      "at": "2026-12-20T21:48:15.306Z",
+      "final": false,
+      "minutesSinceStart": 61,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 6,
+      "durationMs": 1048
+    },
+    {
+      "number": 8,
+      "at": "2026-12-20T21:58:15.310Z",
+      "final": false,
+      "minutesSinceStart": 71,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 6,
+      "durationMs": 1395
+    },
+    {
+      "number": 9,
+      "at": "2026-12-20T22:08:15.313Z",
+      "final": false,
+      "minutesSinceStart": 81,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 6,
+      "durationMs": 1164
+    },
+    {
+      "number": 10,
+      "at": "2026-12-20T22:18:15.321Z",
+      "final": false,
+      "minutesSinceStart": 91,
+      "mainGate": "passed",
+      "queued": [
+        "holiday_discount_2025"
+      ],
+      "skipped": [],
+      "waiting": 5,
+      "durationMs": 1427
+    },
+    {
+      "number": 11,
+      "at": "2026-12-20T22:28:15.329Z",
+      "final": false,
+      "minutesSinceStart": 101,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 5,
+      "durationMs": 1088
+    },
+    {
+      "number": 12,
+      "at": "2026-12-20T22:38:15.344Z",
+      "final": false,
+      "minutesSinceStart": 111,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 5,
+      "durationMs": 1157
+    },
+    {
+      "number": 13,
+      "at": "2026-12-20T22:48:15.345Z",
+      "final": false,
+      "minutesSinceStart": 121,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 5,
+      "durationMs": 1431
+    },
+    {
+      "number": 14,
+      "at": "2026-12-20T22:58:15.355Z",
+      "final": false,
+      "minutesSinceStart": 131,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 5,
+      "durationMs": 1160
+    },
+    {
+      "number": 15,
+      "at": "2026-12-20T23:08:15.361Z",
+      "final": false,
+      "minutesSinceStart": 141,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 5,
+      "durationMs": 1176
+    },
+    {
+      "number": 16,
+      "at": "2026-12-20T23:18:15.375Z",
+      "final": false,
+      "minutesSinceStart": 151,
+      "mainGate": "passed",
+      "queued": [
+        "fuzzy_search"
+      ],
+      "skipped": [],
+      "waiting": 4,
+      "durationMs": 1405
+    },
+    {
+      "number": 17,
+      "at": "2026-12-20T23:28:16.675Z",
+      "final": false,
+      "minutesSinceStart": 161,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 4,
+      "durationMs": 1320
+    },
+    {
+      "number": 18,
+      "at": "2026-12-20T23:38:16.686Z",
+      "final": false,
+      "minutesSinceStart": 171,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 4,
+      "durationMs": 1385
+    },
+    {
+      "number": 19,
+      "at": "2026-12-20T23:48:16.697Z",
+      "final": false,
+      "minutesSinceStart": 181,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 4,
+      "durationMs": 1391
+    },
+    {
+      "number": 20,
+      "at": "2026-12-20T23:58:16.712Z",
+      "final": false,
+      "minutesSinceStart": 191,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 4,
+      "durationMs": 1434
+    },
+    {
+      "number": 21,
+      "at": "2026-12-21T00:08:16.727Z",
+      "final": false,
+      "minutesSinceStart": 201,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 4,
+      "durationMs": 1169
+    },
+    {
+      "number": 22,
+      "at": "2026-12-21T00:18:16.731Z",
+      "final": false,
+      "minutesSinceStart": 211,
+      "mainGate": "passed",
+      "queued": [
+        "free_shipping_threshold"
+      ],
+      "skipped": [],
+      "waiting": 3,
+      "durationMs": 1399
+    },
+    {
+      "number": 23,
+      "at": "2026-12-21T00:28:16.742Z",
+      "final": false,
+      "minutesSinceStart": 221,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 3,
+      "durationMs": 1421
+    },
+    {
+      "number": 24,
+      "at": "2026-12-21T00:38:16.751Z",
+      "final": false,
+      "minutesSinceStart": 231,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 3,
+      "durationMs": 1167
+    },
+    {
+      "number": 25,
+      "at": "2026-12-21T00:48:16.758Z",
+      "final": false,
+      "minutesSinceStart": 241,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 3,
+      "durationMs": 1142
+    },
+    {
+      "number": 26,
+      "at": "2026-12-21T00:58:16.773Z",
+      "final": false,
+      "minutesSinceStart": 251,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 3,
+      "durationMs": 1449
+    },
+    {
+      "number": 27,
+      "at": "2026-12-21T01:08:16.786Z",
+      "final": false,
+      "minutesSinceStart": 261,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 3,
+      "durationMs": 1147
+    },
+    {
+      "number": 28,
+      "at": "2026-12-21T01:18:16.789Z",
+      "final": false,
+      "minutesSinceStart": 271,
+      "mainGate": "passed",
+      "queued": [
+        "new_email_templates"
+      ],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1416
+    },
+    {
+      "number": 29,
+      "at": "2026-12-21T01:28:29.712Z",
+      "final": false,
+      "minutesSinceStart": 281,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1059
+    },
+    {
+      "number": 30,
+      "at": "2026-12-21T01:38:29.721Z",
+      "final": false,
+      "minutesSinceStart": 291,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1245
+    },
+    {
+      "number": 31,
+      "at": "2026-12-21T01:48:29.724Z",
+      "final": false,
+      "minutesSinceStart": 301,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1177
+    },
+    {
+      "number": 32,
+      "at": "2026-12-21T01:58:29.725Z",
+      "final": false,
+      "minutesSinceStart": 311,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1122
+    },
+    {
+      "number": 33,
+      "at": "2026-12-21T02:08:29.734Z",
+      "final": false,
+      "minutesSinceStart": 321,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1400
+    },
+    {
+      "number": 34,
+      "at": "2026-12-21T02:18:29.744Z",
+      "final": false,
+      "minutesSinceStart": 331,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1161
+    },
+    {
+      "number": 35,
+      "at": "2026-12-21T02:28:29.745Z",
+      "final": false,
+      "minutesSinceStart": 341,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1246
+    },
+    {
+      "number": 36,
+      "at": "2026-12-21T02:38:29.759Z",
+      "final": false,
+      "minutesSinceStart": 351,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 1382
+    },
+    {
+      "number": 37,
+      "at": "2026-12-21T04:30:25.877Z",
+      "final": true,
+      "minutesSinceStart": 463,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 2,
+      "durationMs": 5147
+    }
+  ],
+  "restarts": [],
+  "flags": {
+    "old_checkout_flow": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-20T20:47:30.416Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-20T20:47:34.779Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "ml_recommendations": {
+      "state": "skipped",
+      "reason": "inconsistent or invalid environment states",
+      "approvedAfterMinutes": 120,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-20T20:47:30.416Z",
+      "result": null
+    },
+    "checkout_v2": {
+      "state": "skipped",
+      "reason": "retirement has not been approved",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-20T20:47:30.416Z",
+      "result": null
+    },
+    "guildgate_kill_switch": {
+      "state": "skipped",
+      "reason": "excluded control flag",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-20T20:47:30.416Z",
+      "result": null
+    },
+    "rounding_v2": {
+      "state": "merged",
+      "keep": true,
+      "approvedAfterMinutes": 45,
+      "queuedAt": "2026-12-20T21:37:30.457Z",
+      "startedAt": "2026-12-20T21:37:32.888Z",
+      "finishedAt": "2026-12-20T21:48:14.830Z",
+      "result": {
+        "flag": "rounding_v2",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/rounding_v2",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_78885905c000d467"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/pricing.mjs",
+            "sample-app/test/pricing.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_78885905c000d467",
+                "summary": "tirion: incomplete after 2m 09s, 9 tool calls, 4 failed, 2 files, claude-sonnet-5-5, 176,355 input and 2,947 output tokens, $0.15, session sess_78885905c000d467",
+                "restarted": false,
+                "durationMs": 133750
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/pricing.mjs",
+                  "sample-app/test/pricing.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 258470
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/rounding_v2",
+          "sha": "dae90f505ebe55469c35e8c66a99ad59db8ffed6",
+          "pr": {
+            "number": 2,
+            "url": "https://github.com/afreenorbit/night-shift/pull/2"
+          },
+          "title": "Retire feature flag rounding_v2",
+          "sessions": [
+            "sess_78885905c000d467"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=2"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/50683737051"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "dae90f505ebe55469c35e8c66a99ad59db8ffed6",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 12
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/50683737051"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 373192
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 2,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/2",
+          "sha": "03f840d815018f3430458db2ef33f2dd11e982ff",
+          "gateRecheck": "passed",
+          "durationMs": 5394
+        },
+        "notes": "Flag `rounding_v2` has been successfully retired. The build process was completed after one round, and all associated checks and merges were finalized without any reported failures.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions and SonarQube quality gate have both passed with no outstanding issues.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 176
+      },
+      "pr": {
+        "number": 2,
+        "url": "https://github.com/afreenorbit/night-shift/pull/2"
+      }
+    },
+    "holiday_discount_2025": {
+      "state": "merged",
+      "keep": false,
+      "approvedAfterMinutes": 90,
+      "queuedAt": "2026-12-20T22:18:15.321Z",
+      "startedAt": "2026-12-20T22:18:17.709Z",
+      "finishedAt": "2026-12-20T22:27:47.491Z",
+      "result": {
+        "flag": "holiday_discount_2025",
+        "keep": false,
+        "outcome": "merged",
+        "branch": "night-shift/holiday_discount_2025",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_b583f486ec10e383"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/pricing.mjs",
+            "sample-app/test/pricing.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_b583f486ec10e383",
+                "summary": "no tirion summary line (failed, exit code 1)",
+                "restarted": false,
+                "durationMs": 92726
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/pricing.mjs",
+                  "sample-app/test/pricing.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 216538
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/holiday_discount_2025",
+          "sha": "006d84b728421c6a2bb0926106e4149a248e9473",
+          "pr": {
+            "number": 3,
+            "url": "https://github.com/afreenorbit/night-shift/pull/3"
+          },
+          "title": "Retire feature flag holiday_discount_2025",
+          "sessions": [
+            "sess_b583f486ec10e383"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=3"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/50687979824"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "006d84b728421c6a2bb0926106e4149a248e9473",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 12
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/50687979824"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 342842
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 3,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/3",
+          "sha": "4804cfce708bcbf6594b91f5bbcf08bec901f21b",
+          "gateRecheck": "passed",
+          "durationMs": 5310
+        },
+        "notes": "The `holiday_discount_2025` flag was retired and successfully merged into the codebase. There were no failures recorded during the build or review process for this flag.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions passed and the SonarQube quality gate is satisfied. There are no open issues requiring attention.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 180
+      },
+      "pr": {
+        "number": 3,
+        "url": "https://github.com/afreenorbit/night-shift/pull/3"
+      }
+    },
+    "fuzzy_search": {
+      "state": "merged",
+      "keep": true,
+      "approvedAfterMinutes": 150,
+      "queuedAt": "2026-12-20T23:18:15.375Z",
+      "startedAt": "2026-12-20T23:18:17.706Z",
+      "finishedAt": "2026-12-20T23:28:16.137Z",
+      "result": {
+        "flag": "fuzzy_search",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/fuzzy_search",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_637923a260a949ef"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/search.mjs",
+            "sample-app/test/search.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_637923a260a949ef",
+                "summary": "no tirion summary line (failed, exit code 1)",
+                "restarted": false,
+                "durationMs": 91577
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/search.mjs",
+                  "sample-app/test/search.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 215810
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/fuzzy_search",
+          "sha": "89eb2097865fa6b992b906a098f7cdaa7278d6d6",
+          "pr": {
+            "number": 4,
+            "url": "https://github.com/afreenorbit/night-shift/pull/4"
+          },
+          "title": "Retire feature flag fuzzy_search",
+          "sessions": [
+            "sess_637923a260a949ef"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=4"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/50694166932"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "89eb2097865fa6b992b906a098f7cdaa7278d6d6",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 12
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/50694166932"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 373490
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 4,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/4",
+          "sha": "9b00ccd60bafbce291f3dd2a288712d3a75e1e40",
+          "gateRecheck": "passed",
+          "durationMs": 5087
+        },
+        "notes": "The `fuzzy_search` flag has been retired. The build process was successful, and there were no reported failures during the sonar analysis or the merge process.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions and SonarQube quality gate have both passed. There are no open issues requiring attention.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 176
+      },
+      "pr": {
+        "number": 4,
+        "url": "https://github.com/afreenorbit/night-shift/pull/4"
+      }
+    },
+    "free_shipping_threshold": {
+      "state": "merged",
+      "keep": true,
+      "approvedAfterMinutes": 210,
+      "queuedAt": "2026-12-21T00:18:16.731Z",
+      "startedAt": "2026-12-21T00:18:19.051Z",
+      "finishedAt": "2026-12-21T00:27:08.421Z",
+      "result": {
+        "flag": "free_shipping_threshold",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/free_shipping_threshold",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_310251c246fe7bf7"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/shipping.mjs",
+            "sample-app/test/shipping.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_310251c246fe7bf7",
+                "summary": "tirion: incomplete after 49s, 14 tool calls, 2 failed, 7 files, claude-sonnet-5-5, 255,441 input and 4,291 output tokens, $0.20, session sess_310251c246fe7bf7",
+                "restarted": false,
+                "durationMs": 53021
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/shipping.mjs",
+                  "sample-app/test/shipping.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 177397
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/free_shipping_threshold",
+          "sha": "a82fec7ae3b392b124c4d8494b6d61b53bb52e62",
+          "pr": {
+            "number": 5,
+            "url": "https://github.com/afreenorbit/night-shift/pull/5"
+          },
+          "title": "Retire feature flag free_shipping_threshold",
+          "sessions": [
+            "sess_310251c246fe7bf7"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=5"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/50700293530"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "a82fec7ae3b392b124c4d8494b6d61b53bb52e62",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 12
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/50700293530"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 341872
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 5,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/5",
+          "sha": "4314da0cc6c16dcddaa916281b3277d025803ccb",
+          "gateRecheck": "passed",
+          "durationMs": 5400
+        },
+        "notes": "The `free_shipping_threshold` flag has been successfully retired. The build process was completed without any reported failures.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions and SonarQube quality gate have both passed. There are no open issues preventing this merge.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 181
+      },
+      "pr": {
+        "number": 5,
+        "url": "https://github.com/afreenorbit/night-shift/pull/5"
+      }
+    },
+    "new_email_templates": {
+      "state": "merged",
+      "keep": true,
+      "approvedAfterMinutes": 270,
+      "queuedAt": "2026-12-21T01:18:16.789Z",
+      "startedAt": "2026-12-21T01:18:19.542Z",
+      "finishedAt": "2026-12-21T01:28:29.197Z",
+      "result": {
+        "flag": "new_email_templates",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/new_email_templates",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_8127e452ac7aa320"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/notifications.mjs",
+            "sample-app/test/notifications.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_8127e452ac7aa320",
+                "summary": "tirion: incomplete after 1m 38s, 11 tool calls, 2 failed, 2 files, claude-sonnet-5-5, 201,961 input and 4,866 output tokens, $0.16, session sess_8127e452ac7aa320",
+                "restarted": false,
+                "durationMs": 102187
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/notifications.mjs",
+                  "sample-app/test/notifications.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 226671
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/new_email_templates",
+          "sha": "a654deb16b36d8f67cb8cea22466194dee8f1d2f",
+          "pr": {
+            "number": 6,
+            "url": "https://github.com/afreenorbit/night-shift/pull/6"
+          },
+          "title": "Retire feature flag new_email_templates",
+          "sessions": [
+            "sess_8127e452ac7aa320"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=6"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/50707016800"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "a654deb16b36d8f67cb8cea22466194dee8f1d2f",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 12
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/50707016800"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 372761
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 6,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/6",
+          "sha": "171d597a295af94d6980eec4bf8a74c724c4c98a",
+          "gateRecheck": "passed",
+          "durationMs": 5106
+        },
+        "notes": "The `new_email_templates` flag has been successfully retired. The build passed all checks with no reported failures, and the associated pull request has been merged.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions passed and the SonarQube quality gate is satisfied. There are no open issues requiring attention.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 193
+      },
+      "pr": {
+        "number": 6,
+        "url": "https://github.com/afreenorbit/night-shift/pull/6"
+      }
+    }
+  },
+  "jobs": {}
+}
