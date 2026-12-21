@@ -20,7 +20,7 @@ pages (GitHub, SonarQube Cloud, Discord cropped to the card) on 21 Dec 2026. Pla
    Overnight run 02:17 to 10:00, with a disclosed laptop sleep
 7. https://github.com/afreenorbit/night-shift/blob/main/runs/plug-20261221/shift-log.md  
    Pull-the-plug run: hard kill and resume
-8. https://github.com/afreenorbit/night-shift/blob/main/runs/plug-every-step-20261221  
+8. https://github.com/afreenorbit/night-shift/tree/main/runs/plug-every-step-20261221  
    Kill at every one of the 9 step boundaries
 9. https://github.com/afreenorbit/night-shift/blob/main/docs/screenshots/65-evening-dashboard.png  
    Dashboard screenshot
