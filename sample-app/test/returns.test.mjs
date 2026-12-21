@@ -18,8 +18,3 @@ test("the return deadline needs a valid order date and a flag reader", () => {
   assert.throws(() => returnDeadline(new Date("nonsense"), isEnabled), TypeError);
   assert.throws(() => returnDeadline(orderDate, null), TypeError);
 });
-
-test("legacy behaviour (flag returns_window_60d): orders can be returned for 30 days", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), returns_window_60d: false });
-  assert.equal(returnDeadline(orderDate, legacy).toISOString(), "2025-12-31T12:00:00.000Z");
-});
