@@ -1,0 +1,33 @@
+Night shift evening-20261221
+
+Good evening. Here is what happened while you were away:
+- 5 flags retired, 5 pull requests merged, all checks passed
+- 1 change sent back by SonarQube and fixed by Tirion (loyalty_tiers_v1, S2871)
+- SonarQube quality gate on main: Passed
+- Needs you: react ✅ on 1 flag in Discord
+
+Every change
+- order_notes_long: PR #11 https://github.com/afreenorbit/night-shift/pull/11 | commit 5253bfb https://github.com/afreenorbit/night-shift/commit/5253bfbfeb5e9db280c1df50fec604d3a3377a4d | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=11
+- legacy_coupon_format: PR #12 https://github.com/afreenorbit/night-shift/pull/12 | commit 978f727 https://github.com/afreenorbit/night-shift/commit/978f727ba8878516157e999a2ec3fa0221d951b5 | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=12
+- winter_banner_2025: PR #13 https://github.com/afreenorbit/night-shift/pull/13 | commit 813c7fe https://github.com/afreenorbit/night-shift/commit/813c7fe4230ec380bae8cc6b9625aada62499334 | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=13
+- loyalty_tiers_v1: PR #14 https://github.com/afreenorbit/night-shift/pull/14 | commit 03045b3 https://github.com/afreenorbit/night-shift/commit/03045b38d442d2629d64a921cc917255022d0fc4 | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=14
+- saved_cart_30d: PR #15 https://github.com/afreenorbit/night-shift/pull/15 | commit a86971b https://github.com/afreenorbit/night-shift/commit/a86971b021f59c2c5cfa17d37a0589f884842beb | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=15
+
+What went wrong
+- order_notes_long: Tirion exited incomplete (1 tool call failed), but its change passed every check and was used.
+- order_notes_long: merged, but the local main could not be updated: Updating 6545bcc..5253bfb error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md Please commit your changes or stash them before you merge. Aborting.
+- legacy_coupon_format: Tirion exited incomplete (2 tool calls failed), but its change passed every check and was used.
+- legacy_coupon_format: merged, but the local main could not be updated: Updating 6545bcc..978f727 error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md Please commit your changes or stash them before you merge. Aborting.
+- winter_banner_2025: Tirion exited incomplete (2 tool calls failed), but its change passed every check and was used.
+- winter_banner_2025: merged, but the local main could not be updated: Updating 6545bcc..813c7fe error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md Please commit your changes or stash them before you merge. Aborting.
+- loyalty_tiers_v1: Tirion exited incomplete (3 tool calls failed), but its change passed every check and was used.
+- loyalty_tiers_v1: SonarQube pull request gate failed with 1 open issue at 54d3893 (new_reliability_rating).
+- loyalty_tiers_v1: Tirion ran SonarQube fix round 1.
+- loyalty_tiers_v1: merged, but the local main could not be updated: Updating 6545bcc..03045b3 error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md Please commit your changes or stash them before you merge. Aborting.
+- saved_cart_30d: Tirion exited incomplete (1 tool call failed), but its change passed every check and was used.
+- saved_cart_30d: merged, but the local main could not be updated: Updating 6545bcc..a86971b error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md Please commit your changes or stash them before you merge. Aborting.
+
+Needs you
+- returns_window_60d: react ✅ in #night-shift to approve retiring it.
+
+Full report: https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/morning-report.md
