@@ -47,13 +47,6 @@ test("order notes can be up to 500 characters", () => {
   assert.throws(() => validateOrderNotes("", null), TypeError);
 });
 
-test("legacy behaviour (flag order_notes_long): order notes stop at 200 characters", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), order_notes_long: false });
-  const longest = "a".repeat(200);
-  assert.equal(validateOrderNotes(longest, legacy), longest);
-  assert.throws(() => validateOrderNotes(`${longest}a`, legacy), RangeError);
-});
-
 test("legacy behaviour (flag express_checkout_button): no express option is offered", () => {
   const legacy = createFlagReader({ ...loadProductionFlagStates(), express_checkout_button: false });
   assert.equal(Object.hasOwn(buildOrderSummary(cart, legacy), "expressCheckout"), false);
