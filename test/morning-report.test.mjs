@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { crewSignOff, renderMorningReport, writeMorningReport } from "../src/morning-report.mjs";
+import { crewSignOff, findPauses, handoverCard, renderMorningReport, writeMorningReport } from "../src/morning-report.mjs";
+import { morningReportCards } from "../src/shift.mjs";
 
 const at = (minutes) => new Date(Date.parse("2026-01-10T21:00:00.000Z") + minutes * 60_000).toISOString();
 const sha = "0123456789abcdef0123456789abcdef01234567";
@@ -44,7 +45,7 @@ test("a clean night says nothing went wrong and links the commit on main", () =>
   assert.match(report, /- `checkout_v2`: retirement has not been approved/);
   assert.match(report, /## What went wrong\n\nNothing went wrong\./);
   assert.match(report, /## Needs a human\n\nNothing is waiting for you\./);
-  assert.match(report, /- `rounding_v2`: Retired cleanly in one round\./);
+  assert.doesNotMatch(report, /## Reviewer notes|Retired cleanly/, "a clean merge's note repeats the table");
   assert.match(report, /Coffee's on us\. — the night crew/);
 });
 
@@ -94,7 +95,7 @@ test("every failure, retry, timeout and restart is listed, and stuck flags need 
   assert.match(report, /\*\*1 merged · 2 blocked · 1 failed · 0 skipped\*\*/);
   assert.doesNotMatch(report, /Nothing went wrong/);
   const expected = [
-    /- The process stopped and was restarted at \d\d:\d\d; `rounding_v2` resumed after step build\./,
+    /- The process stopped \(the time was not recorded\)\. \d\d:\d\d: picked up again after step 4 of 9 \(build\) of `rounding_v2`, with nothing finished done twice\./,
     /- Maintenance check 2 at \d\d:\d\d failed: git fetch failed\./,
     /- `rounding_v2`: build round 1 failed: the repository tests \(npm test\) failed\. Tirion got one retry with the failures\./,
     /- `rounding_v2`: a Tirion session cut off by a restart was started again \(round 2\)\./,
@@ -165,7 +166,7 @@ test("janitor jobs are counted in the headline, tabled, and their fixed issues l
     jobs: {
       "sonar-pricing": {
         state: "merged", file: "sample-app/src/pricing.mjs", issues: [fixedTwo, fixedOne], attempts: 1, queuedAt: at(30),
-        result: { ...mergedFlag("x").result, job: "sonar-pricing", branch: "night-shift/sonar-pricing", fixedIssues: [fixedTwo, fixedOne], remainingIssues: [], notes: "Both issues fixed." }
+        result: { ...mergedFlag("x").result, job: "sonar-pricing", branch: "night-shift/sonar-pricing", fixedIssues: [fixedTwo, fixedOne], remainingIssues: [], notes: "Both issues fixed.", merge: { status: "merged", sha } }
       },
       "sonar-search": { state: "queued", file: "sample-app/src/search.mjs", issues: [{}], attempts: 1, queuedAt: at(40), result: null }
     }
@@ -177,11 +178,12 @@ test("janitor jobs are counted in the headline, tabled, and their fixed issues l
   assert.match(report, /\| `sonar-search` \| `sample-app\/src\/search\.mjs` \| queued \| — \| — \| — \| — of 1 \| — \|/);
   assert.match(report, /\| `javascript:S1135` \| Complete the task associated to this "TODO" comment\. \| `sample-app\/src\/pricing\.mjs:4` \| \[0123456\]/);
   assert.match(report, /\| `javascript:S1488` \| Immediately return this expression \\\| not a cell break \| `sample-app\/src\/pricing\.mjs:38` \|/);
-  assert.match(report, /- `sonar-pricing`: Both issues fixed\./);
+  assert.doesNotMatch(report, /Both issues fixed/, "a clean job's note repeats the table");
+  assert.match(report, /- 1 flag retired, 1 SonarQube janitor job done, 2 pull requests merged, all checks passed/);
   assert.match(report, /Coffee's on us/);
 });
 
-test("flags approved in Discord get a short section, with requests still waiting for a ✅", async (context) => {
+test("approved flags get the Discord section; requests still waiting for a ✅ need a human", async (context) => {
   const viaDiscord = { ...mergedFlag("gift_wrap_option"), approvedAfterMinutes: 42, approvedVia: "discord", approvedBy: "333" };
   const state = baseState({ rounding_v2: mergedFlag("rounding_v2"), gift_wrap_option: viaDiscord });
   const discordApprovals = {
@@ -193,10 +195,17 @@ test("flags approved in Discord get a short section, with requests still waiting
   };
   const report = renderMorningReport(state, { discordApprovals });
   assert.match(report, /## Approved in Discord\n\n- `gift_wrap_option`: ✅ from 333 at \d\d:\d\d; merged \(\[0123456\]\([^)]+\)\)\.\n/);
-  assert.match(report, /- `legacy_tax_table`: asked at \d\d:\d\d, no ✅ from an approver yet\./);
-  assert.match(report, /- `odd_flag`: the approval request could not be posted: .*HTTP 403\./);
+  assert.match(report, /## Needs a human\n\n- `legacy_tax_table`: react ✅ in #night-shift to approve retiring it\.\n/);
+  assert.match(report, /- Needs you: react ✅ on 1 flag in Discord\n\n\*\*/);
+  assert.match(report, /## What went wrong\n\n- `odd_flag`: the approval request could not be posted: .*HTTP 403\./);
   assert.ok(report.indexOf("## Approved in Discord") > report.indexOf("## Flags"));
-  assert.doesNotMatch(renderMorningReport(state), /Approved in Discord\n\n- `legacy_tax_table`/);
+  assert.doesNotMatch(renderMorningReport(state), /legacy_tax_table/);
+  const onlyPending = { requests: { legacy_tax_table: discordApprovals.requests.legacy_tax_table } };
+  const waiting = renderMorningReport(baseState({ rounding_v2: mergedFlag("rounding_v2") }), { discordApprovals: onlyPending });
+  assert.doesNotMatch(waiting, /Approved in Discord|Nothing is waiting for you/, "no heading without an approval");
+  const queuedSince = baseState({ legacy_tax_table: mergedFlag("legacy_tax_table") });
+  assert.match(renderMorningReport(queuedSince, { discordApprovals: onlyPending }), /Nothing is waiting for you/,
+    "a flag the crew has since retired no longer waits for a ✅");
   assert.doesNotMatch(renderMorningReport(baseState({ rounding_v2: mergedFlag("rounding_v2") })), /Approved in Discord/);
   assert.ok(report.trimEnd().endsWith(`_${crewSignOff(state)}_`));
 
@@ -204,7 +213,118 @@ test("flags approved in Discord get a short section, with requests still waiting
   context.after(() => rm(dir, { force: true, recursive: true }));
   await writeFile(join(dir, "shift.json"), JSON.stringify(state));
   await writeFile(join(dir, "discord-approvals.json"), JSON.stringify(discordApprovals));
-  assert.match((await writeMorningReport(dir)).text, /- `legacy_tax_table`: asked at/);
+  assert.match((await writeMorningReport(dir)).text, /- `legacy_tax_table`: react ✅ in #night-shift/);
+});
+
+test("the handover card comes first and greets by the local time the report is written", () => {
+  const state = baseState({ rounding_v2: mergedFlag("rounding_v2") });
+  for (const [hour, words] of [[8, "Good morning"], [12, "Good afternoon"], [14, "Good afternoon"], [17, "Good evening"], [23, "Good evening"]]) {
+    const report = renderMorningReport(state, { now: new Date(2026, 0, 11, hour, 0).getTime() });
+    assert.ok(report.startsWith(`# Morning report: shift night-07\n\n${words}. Here is what happened while you were away:\n\n- `), report);
+  }
+  assert.deepEqual(handoverCard(state).bullets, [
+    "1 flag retired, 1 pull request merged, all checks passed",
+    "SonarQube quality gate on main: Passed",
+    "Needs you: nothing. Go get coffee."
+  ]);
+  assert.equal(handoverCard(baseState({})).bullets[0], "Nothing merged tonight: no flag retirement was due");
+});
+
+test("a Tirion exit whose change passed its checks and was merged is not a failed build", () => {
+  const flag = mergedFlag("rounding_v2");
+  flag.result.build.history[0].tirion = {
+    status: "failed", summary: "tirion: incomplete after 2m 09s, 9 tool calls, 4 failed, 2 files, claude-sonnet-5-5"
+  };
+  const report = renderMorningReport(baseState({ rounding_v2: flag }));
+  assert.match(report, /- `rounding_v2`: Tirion exited incomplete \(4 tool calls failed\), but its change passed every check and was used\./);
+  assert.doesNotMatch(report, /build round 1 failed|Tirion ended/);
+
+  flag.result.build.history[0].tirion = { status: "incomplete" };
+  assert.match(renderMorningReport(baseState({ rounding_v2: flag })), /- `rounding_v2`: Tirion exited incomplete, but its change passed every check/);
+
+  // Held at the gate: the change was used, but did not pass every check.
+  flag.state = "blocked";
+  flag.result.merge = { status: "held", reason: "the gate failed" };
+  assert.match(renderMorningReport(baseState({ rounding_v2: flag })), /its change passed the scope check and npm test and was used\./);
+
+  // Never published, or a failed local check: still a failed round.
+  flag.result.build.history[0].tests = { ok: false };
+  assert.match(renderMorningReport(baseState({ rounding_v2: flag })), /build round 1 failed: Tirion ended incomplete; the repository tests/);
+});
+
+test("a gap between checks with no work is a pause, reported with the active hours", () => {
+  const checks = [0, 10, 20, 132, 142].map((minute, index) => ({ number: index + 1, at: at(minute), mainGate: "passed" }));
+  const state = baseState({}, { checks, finishedAt: at(150), updatedAt: at(150) });
+  assert.deepEqual(findPauses(state), [{ from: Date.parse(at(20)), to: Date.parse(at(132)) }]);
+  const report = renderMorningReport(state);
+  assert.match(report, /- No checks ran from \d\d:\d\d to \d\d:\d\d \(1 h 52 min\): the process was paused, for example because the computer slept\./);
+  assert.match(report, /On shift 2\.5 h \(\d\d:\d\d to \d\d:\d\d\), 0\.6 h of it active, 5 checks run/);
+  assert.match(report, /- No checks ran from \d\d:\d\d to \d\d:\d\d \(1 h 52 min\): the process was paused\n/);
+
+  // Checks wait while the crew works on a flag, which is not a pause.
+  const busy = { ...mergedFlag("rounding_v2"), startedAt: at(21), finishedAt: at(131) };
+  assert.deepEqual(findPauses({ ...state, flags: { rounding_v2: busy } }), []);
+  // Unless the process was down for most of it.
+  const restarted = { ...state, flags: { rounding_v2: busy }, restarts: [{ at: at(120), stoppedAt: at(30), resumedFlag: "rounding_v2" }] };
+  assert.deepEqual(findPauses(restarted), [{ from: Date.parse(at(30)), to: Date.parse(at(120)) }]);
+  assert.match(renderMorningReport(restarted), /\(1 h 30 min\): the process had stopped and was restarted\./);
+  assert.doesNotMatch(renderMorningReport(baseState({})), /of it active|No checks ran/);
+});
+
+test("reviewer notes stay for a SonarQube fix round, which the handover card names with its rule", () => {
+  const fixed = mergedFlag("legacy_tax_table", { notes: "SonarQube sent it back once." });
+  fixed.result.publish.fixRounds = 1;
+  fixed.result.publish.history = [
+    { round: 0, sha, gate: "failed", issues: 1, issueRules: ["javascript:S2871"], fix: { kind: "sonar", tirion: { status: "succeeded" }, scope: { ok: true }, tests: { ok: true } } },
+    { round: 1, sha, gate: "passed", issues: 0 }
+  ];
+  const report = renderMorningReport(baseState({ legacy_tax_table: fixed, rounding_v2: mergedFlag("rounding_v2") }));
+  assert.match(report, /## Reviewer notes\n\n- `legacy_tax_table`: SonarQube sent it back once\.\n\n_/);
+  assert.match(report, /- 1 change sent back by SonarQube and fixed by Tirion \(`legacy_tax_table`, S2871\)/);
+});
+
+test("a restart reads as a timeline, with the stop time from the logs", async (context) => {
+  const dir = await mkdtemp(join(tmpdir(), "night-shift-report-"));
+  context.after(() => rm(dir, { force: true, recursive: true }));
+  const flagDir = join(dir, "flags", "gift_wrap_option");
+  await mkdir(flagDir, { recursive: true });
+  const lines = (entries) => `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n{"cut off`;
+  await writeFile(join(dir, "shift-log.jsonl"), lines([
+    { at: at(3), message: "waiting for the analysis" },
+    { at: at(5), message: "took over the lock from process 1, which is no longer running" },
+    { at: at(5), message: "process stopped earlier; resuming (restart 1)" }
+  ]));
+  await writeFile(join(flagDir, "events.jsonl"), lines([{ at: at(4), event: "workflow.step.started" }, { at: at(6), event: "workflow.started" }]));
+  await writeFile(join(dir, "shift.json"), JSON.stringify(baseState({}, {
+    restarts: [{ at: at(5), resumedFlag: "gift_wrap_option", resumedStep: "build" }]
+  })));
+  const { text, state } = await writeMorningReport(dir);
+  const time = (minute) => new Date(at(minute)).toTimeString().slice(0, 5);
+  assert.equal(state.restarts[0].stoppedAt, at(4));
+  assert.ok(text.includes(`- ${time(4)}: the process stopped. ${time(5)}: picked up again after step 4 of 9 (build) of ` +
+    "`gift_wrap_option`, with nothing finished done twice."), text);
+  assert.ok(text.includes(`- ${time(4)}: the process stopped. ${time(5)}: picked up again after step 4 of 9\n`), text);
+});
+
+test("Discord gets the handover card, coloured by whether anything needs you, then the details", () => {
+  const state = baseState({ rounding_v2: mergedFlag("rounding_v2") });
+  const clean = morningReportCards(renderMorningReport(state), state);
+  assert.equal(clean.length, 2);
+  const [handover, details] = clean;
+  assert.equal(handover.title, "☀️ Morning report: shift night-07");
+  const card = handoverCard(state);
+  assert.equal(handover.description, [`**${card.greeting}**`, "", ...card.bullets.map((bullet) => `- ${bullet}`)].join("\n"));
+  assert.equal(handover.color, 0x2ecc71);
+  assert.equal(handover.url, "https://github.com/afreenorbit/night-shift/blob/main/runs/night-07/morning-report.md");
+  assert.equal(handover.footer, crewSignOff(state));
+  assert.equal(details.title, "Details");
+  assert.match(details.description, /^## Flags\n[\s\S]*- Flag: `rounding_v2`[\s\S]*## What went wrong\n[\s\S]*## Needs a human\n\nNothing is waiting for you\.$/);
+  assert.doesNotMatch(details.description, /Here is what happened|the night crew|\|---\|/);
+
+  const discordApprovals = { requests: { tax: { status: "pending" } } };
+  const [waiting] = morningReportCards(renderMorningReport(state, { discordApprovals }), state, { discordApprovals });
+  assert.equal(waiting.color, 0xf1c40f);
+  assert.match(waiting.description, /- Needs you: react ✅ on 1 flag in Discord$/);
 });
 
 test("writeMorningReport writes morning-report.md next to shift.json", async (context) => {

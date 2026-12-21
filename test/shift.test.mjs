@@ -301,7 +301,7 @@ test("a restart resumes the running flag, keeps the start time and never redoes 
   const log = await readFile(join(shiftDir, "shift-log.md"), "utf8");
   assert.match(log, /process stopped earlier; resuming \(restart 1\): `mid_flag` after step workspace/);
   const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
-  assert.match(report, /The process stopped and was restarted at \d\d:\d\d; `mid_flag` resumed after step workspace\./);
+  assert.match(report, /The process stopped \(the time was not recorded\)\. \d\d:\d\d: picked up again after step 3 of 9 \(workspace\) of `mid_flag`, with nothing finished done twice\./);
   assert.match(report, /1 restart\b/);
 });
 
@@ -353,7 +353,7 @@ test("a check that cannot read the approvals is logged and the shift goes on", a
   await assert.rejects(runShift({ root, shiftId: "../escape", deps: fake.deps, model: model() }), /shift-id/);
 });
 
-test("Discord hears the start, each merge and block, the finish and the morning report as bullets", async (context) => {
+test("Discord hears the start, each merge and block, the handover and the report details as bullets", async (context) => {
   const root = await makeRoot(context);
   const clock = fakeClock();
   const fake = createFakeDeps({
@@ -371,19 +371,21 @@ test("Discord hears the start, each merge and block, the finish and the morning 
   assert.equal(state.flags.alpha_flow.state, "merged");
   assert.equal(state.flags.beta_banner.state, "blocked");
 
-  const [started, merged, blocked, finished, report, ...rest] = discord.posts;
+  const [started, merged, blocked, handover, report, ...rest] = discord.posts;
   assert.deepEqual(rest, []);
   assert.match(started, /^🌙 Night shift \*\*loud\*\* started: 0\.5 h on duty, checking .* every 10 min\.$/);
   assert.equal(merged, `✅ \`alpha_flow\` merged into main: [fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)}) ` +
     "(PR [#1](https://github.com/afreenorbit/night-shift/pull/1))");
   assert.match(blocked, /^⚠️ `beta_banner` blocked: \S.*\. \(PR \[#2\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/pull\/2\)\)$/);
   assert.doesNotMatch(blocked, /no reason recorded/);
-  assert.match(finished, /^☀️ Night shift \*\*loud\*\* finished: 1 merged, 1 blocked, 0 failed, 0 skipped\./);
-  for (const post of discord.posts.slice(0, 4)) assert.ok(post.split("\n").length <= 2, post);
+  assert.match(handover, /^☀️ Morning report: shift loud\n\*\*Good (morning|afternoon|evening)\. Here is what happened while you were away:\*\*\n\n- 1 flag retired, 1 pull request merged\n- 1 change blocked\n/);
+  assert.match(handover, /\n- Needs you: look at blocked `beta_banner` \[#2\]\([^)]+\)\nhttps:\/\/github\.com\/afreenorbit\/night-shift\/blob\/main\/runs\/loud\/morning-report\.md$/);
+  for (const post of discord.posts.slice(0, 3)) assert.ok(post.split("\n").length <= 2, post);
 
   const written = await readFile(join(root, "runs", "loud", "morning-report.md"), "utf8");
   assert.match(written, /\|---\|/);
-  assert.ok(report.startsWith("# Morning report: shift loud"));
+  assert.ok(written.startsWith("# Morning report: shift loud"));
+  assert.ok(report.startsWith("## Flags"));
   assert.doesNotMatch(report, /\|---\|/, "tables become bullets for Discord");
   assert.match(report, /^- Flag: `alpha_flow` · Kept: on · Outcome: merged · /m);
   assert.match(report, /## Needs a human/);
@@ -418,7 +420,7 @@ test("Discord hears a restart with the flag and step it resumes from, not a fres
   assert.equal(state.flags.mid_flag.state, "failed");
   assert.match(discord.posts[0], /^🔁 Night shift \*\*bounced\*\* is back after a restart \(restart 1\): picking up `mid_flag` after step scout\./);
   assert.equal(discord.posts[1], "⚠️ `mid_flag` failed: the workflow stopped: the worktree vanished.");
-  assert.match(discord.posts[2], /^☀️ Night shift \*\*bounced\*\* finished: 0 merged, 0 blocked, 1 failed/);
+  assert.match(discord.posts[2], /^☀️ Morning report: shift bounced\n\*\*Good (morning|afternoon|evening)\. Here is what happened while you were away:\*\*\n\n- Nothing merged tonight: [^\n]+\n- 1 change failed\n- [^\n]*picked up again after step 2 of 9\n/);
   assert.ok(!discord.posts.some((post) => post.includes("started:")), "a restart is not announced as a new shift");
 });
 
@@ -453,7 +455,7 @@ test("a failed or throwing Discord post is logged once as a Supervisor line and 
   });
   assert.equal(state.flags.alpha_flow.state, "merged");
   assert.ok(state.finishedAt);
-  assert.equal(discord.posts.length, 4, "start, merge, finish and the report are each tried once");
+  assert.equal(discord.posts.length, 4, "start, merge, handover and details are each tried once");
   const jsonl = (await readLines(join(root, "runs", "quiet-discord", "shift-log.jsonl"))).map((line) => JSON.parse(line));
   const failures = jsonl.filter((entry) => entry.message.startsWith("Discord post failed"));
   assert.deepEqual(failures.map((entry) => [entry.role, entry.message]), [
@@ -525,15 +527,15 @@ test("with no flag due, the SonarQube janitor fixes main's issues file by file, 
   assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| blocked \| \[#3\]\([^)]+\/pull\/3\) \| — \| passed \| 0 of 2 \| 1 \|/);
   assert.match(report, /- `sonar-pricing` \(blocked\): 1 of the 2 targeted issues is still open on night-shift\/sonar-pricing\. Branch: `night-shift\/sonar-pricing`\./);
 
-  const [started, checkoutPost, alphaPost, pricingPost, finished, ...rest] = discord.posts;
-  assert.equal(rest.length, 1, "then the morning report");
+  const [started, checkoutPost, alphaPost, pricingPost, handover, ...rest] = discord.posts;
+  assert.equal(rest.length, 1, "then the report details");
   assert.match(started, /^🌙 Night shift/);
   assert.equal(checkoutPost, "🧹 SonarQube janitor merged `sonar-checkout` (1 issue fixed in `sample-app/src/checkout.mjs`): " +
     `[fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)}) (PR [#1](https://github.com/afreenorbit/night-shift/pull/1))`);
   assert.match(alphaPost, /^✅ `alpha_flow` merged into main/);
   assert.equal(pricingPost, "⚠️ SonarQube janitor `sonar-pricing` blocked: 1 of the 2 targeted issues is still open on night-shift/sonar-pricing. " +
     "(PR [#3](https://github.com/afreenorbit/night-shift/pull/3))");
-  assert.match(finished, /finished: 1 merged, 0 blocked, 0 failed, 0 skipped\. SonarQube janitor: 1 merged, 1 blocked, 0 failed\. Morning report below\.$/);
+  assert.match(handover, /- 1 flag retired, 1 SonarQube janitor job done, 2 pull requests merged\n- 1 change blocked\n/);
 });
 
 test("a janitor job that failed is tried once more from a fresh worktree, and never a third time", async (context) => {
@@ -618,7 +620,7 @@ test("a restart resumes the running janitor job and never redoes a finished one"
   assert.doesNotMatch(log, /SonarQube janitor starting/, "a resumed job is not announced as a new start");
   assert.match(discord.posts[0], /picking up the SonarQube janitor job `sonar-pricing` after step workspace\./);
   const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
-  assert.match(report, /restarted at \d\d:\d\d; the SonarQube janitor job `sonar-pricing` resumed after step workspace\./);
+  assert.match(report, /\d\d:\d\d: picked up again after step 3 of 9 \(workspace\) of the SonarQube janitor job `sonar-pricing`, with nothing finished done twice\./);
   assert.match(report, /SonarQube janitor: \*\*2 merged · 0 blocked · 0 failed\*\*/);
   assert.match(report, /\| `javascript:S1488` \| .* \| `sample-app\/src\/pricing\.mjs:38` \| \[ccccccc\]/);
   assert.match(report, /\| `javascript:S3863` \| .* \| \[bbbbbbb\]/);
@@ -666,7 +668,7 @@ test("Discord approvals: two requests per check, once per flag; a ✅ queues the
   assert.match(log, /"role":"Supervisor","message":"Discord ✅ from 333 approved retiring gift_flag"/);
   const report = await readFile(join(shiftDir, "morning-report.md"), "utf8");
   assert.match(report, /## Approved in Discord\n\n- `gift_flag`: ✅ from 333 at \d\d:\d\d; merged/);
-  assert.match(report, /- `tax_flag`: asked at \d\d:\d\d, no ✅ from an approver yet\./);
+  assert.match(report, /- `tax_flag`: react ✅ in #night-shift to approve retiring it\./);
 
   // A restart neither re-posts nor loses the approvals.
   const again = await runShift({
@@ -684,9 +686,12 @@ test("Discord approvals: two requests per check, once per flag; a ✅ queues the
   assert.ok(merged.fields.some((field) => field.name === "Pull request" && field.value.includes("/night-shift/pull/1")));
   assert.equal(cards[0].color, 0x3498db);
   const morning = cards.find((card) => card.title === "☀️ Morning report: shift thumbs");
-  assert.equal(morning.color, 0x3498db);
+  assert.equal(morning.color, 0xf1c40f, "amber: two flags still wait for a ✅");
   assert.match(morning.footer, /the night crew/);
-  assert.doesNotMatch(morning.description, /\|---\|/);
+  assert.match(morning.description, /- Needs you: react ✅ on 2 flags in Discord$/);
+  const details = cards[cards.indexOf(morning) + 1];
+  assert.equal(details.title, "Details");
+  assert.doesNotMatch(details.description, /\|---\|/);
   assert.ok(cards.some((card) => card.title.startsWith("🔁") && card.color === 0xe74c3c), "a restart is red");
 });
 

@@ -179,6 +179,8 @@ export async function runFlagWorkflow({
         return finish("failed", { reason });
       }
       entry.issues = issues.length;
+      // Kept for the morning report: once fixed, the findings are gone from the final result.
+      entry.issueRules = [...new Set(issues.map((issue) => issue.rule).filter(Boolean))];
       await say("SonarQube", `PR #${pr.number} gate ${gate.status}, ${plural(issues.length, "open issue")} on the pull request (${shortSha(sha)})`, {
         gate: gate.status, issues: issues.length, prNumber: pr.number, prUrl: pr.url
       });

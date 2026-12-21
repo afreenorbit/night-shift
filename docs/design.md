@@ -60,11 +60,12 @@ When a check finds no flag due, queued or running, the supervisor reads the open
 
 Short, honest, readable at 07:00:
 
+- A handover card first: a greeting and at most seven bullets, the last one saying what needs a human.
 - Headline: how many flags merged, how many are blocked, and the `main` gate.
 - A table per flag: outcome, link to the pull request and to the commit on `main`, SonarQube pull request gate, Tirion rounds.
 - "What went wrong": every failed test run, failed gate, retry and restart, in plain words.
-- "Needs a human": blocked flags with the reason and the branch to look at.
-- Hours on shift, checks run, and the run log path.
+- "Needs a human": blocked flags with the reason and the branch to look at, and Discord approvals still waiting for a ✅.
+- Hours on shift (and active hours when the process was paused), checks run, and the run log path.
 
 ## CI
 

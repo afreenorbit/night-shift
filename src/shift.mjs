@@ -12,7 +12,7 @@ import { findRetirementCandidates } from "./discord-approvals.mjs";
 import { planJanitorJobs } from "./janitor-plan.mjs";
 import { runJanitorWorkflow as defaultRunJanitorWorkflow } from "./janitor-workflow.mjs";
 import {
-  COMMIT_URL, commitLink, crewSignOff, localTime, needsHumanReason, prLink, prOf, writeMorningReport
+  ALREADY_REMOVED, COMMIT_URL, commitLink, crewSignOff, handoverCard, localTime, needsHumanReason, prLink, prOf, writeMorningReport
 } from "./morning-report.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 import { compareCodeUnits } from "./compare.mjs";
@@ -23,8 +23,10 @@ const reservedLogKeys = new Set(["at", "role", "message"]);
 // Discord approval requests posted per check, and attempts at posting one before giving up on the flag.
 const maxApprovalRequestsPerCheck = 2;
 const maxApprovalPostAttempts = 3;
-/** Why a due flag with no git grep hits on origin/main is skipped instead of started. */
-export const ALREADY_REMOVED = "already removed from the code";
+export { ALREADY_REMOVED };
+// Where a shift's morning report lives once it is committed.
+const REPORT_URL = "https://github.com/afreenorbit/night-shift/blob/main/runs/";
+const DETAIL_SECTIONS = new Set(["Flags", "What went wrong", "Needs a human"]);
 
 function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -194,13 +196,29 @@ function prMention(entry) {
   return prOf(entry) ? ` (PR ${prLink(entry)})` : "";
 }
 
-/** The morning report as a blue Discord card: its heading as the title and the crew's sign-off as the footer. */
-export function morningReportCard(markdown, state) {
-  const lines = String(markdown ?? "").split("\n");
-  const heading = lines[0]?.startsWith("# ") ? lines.shift().slice(2).trim() : `Morning report: shift ${state.shiftId}`;
+/**
+ * The morning report as two Discord cards: the handover card (green when nothing needs a human, else amber,
+ * linking to the report), then the report's flags, "What went wrong" and "Needs a human" sections.
+ */
+export function morningReportCards(markdown, state, { discordApprovals, now } = {}) {
+  const { greeting, bullets, needsHuman } = handoverCard(state, { discordApprovals, now });
   const signOff = crewSignOff(state);
-  const body = lines.filter((line) => line.trim() !== `_${signOff}_`).join("\n").trim();
-  return { title: `☀️ ${heading}`, description: markdownForDiscord(body), color: COLORS.info, footer: signOff };
+  const details = String(markdown ?? "")
+    .split(/^(?=## )/m)
+    .filter((section) => DETAIL_SECTIONS.has(section.split("\n")[0].slice(3).trim()))
+    .map((section) => section.replace(`_${signOff}_`, "").trim())
+    .join("\n\n");
+  const color = needsHuman ? COLORS.held : COLORS.merged;
+  return [
+    {
+      title: `☀️ Morning report: shift ${state.shiftId}`,
+      description: [`**${greeting}**`, "", ...bullets.map((bullet) => `- ${bullet}`)].join("\n"),
+      color,
+      url: `${REPORT_URL}${encodeURIComponent(state.shiftId)}/morning-report.md`,
+      footer: signOff
+    },
+    { title: "Details", description: markdownForDiscord(details), color }
+  ];
 }
 
 /**
@@ -245,7 +263,7 @@ export async function runShift({
     };
     const report = async () => {
       try {
-        return (await writeMorningReport(shiftDir)).text;
+        return await writeMorningReport(shiftDir, { now: clock() });
       } catch (error) {
         await log("Supervisor", `could not write the morning report: ${error.message}`, { error: true });
         return null;
@@ -538,7 +556,10 @@ export async function runShift({
       for (const { name, file, issues: fileIssues, attempt } of queue) {
         const previous = state.jobs[name];
         const earlierAttempts = previous
-          ? [...(previous.earlierAttempts ?? []), { attempt: previous.attempts ?? 1, state: previous.state, finishedAt: previous.finishedAt, result: previous.result }]
+          ? [...(previous.earlierAttempts ?? []), {
+            attempt: previous.attempts ?? 1, state: previous.state, startedAt: previous.startedAt, finishedAt: previous.finishedAt,
+            result: previous.result
+          }]
           : [];
         state.jobs[name] = {
           state: "queued", file, issues: fileIssues, attempts: attempt, earlierAttempts,
@@ -697,10 +718,16 @@ export async function runShift({
     const morningReport = await report();
     const summary = `${count("merged")} merged, ${count("blocked")} blocked, ${count("failed")} failed, ${count("skipped")} skipped.` +
       `${janitorCounts(state.jobs) ? ` ${janitorCounts(state.jobs)}.` : ""}`;
-    await notify(`☀️ Night shift **${shiftId}** finished: ${summary} Morning report below.`, {
-      title: `☀️ Night shift ${shiftId} finished`, color: COLORS.info, description: `${summary} Morning report below.`
-    });
-    if (morningReport) await notify(markdownForDiscord(morningReport), morningReportCard(morningReport, state));
+    if (morningReport) {
+      const [handover, details] = morningReportCards(morningReport.text, morningReport.state, morningReport);
+      await notify(`${handover.title}\n${handover.description}\n${handover.url}`, handover);
+      await notify(details.description, details);
+    } else {
+      // Without a report there is no handover card, so this is how Discord learns the shift is over.
+      await notify(`☀️ Night shift **${shiftId}** finished: ${summary}`, {
+        title: `☀️ Night shift ${shiftId} finished`, color: COLORS.info, description: summary
+      });
+    }
     return state;
   } finally {
     await releaseLock(lock.path);

@@ -6,7 +6,10 @@ const username = "Night Shift";
 const webhookHosts = new Set(["discord.com", "discordapp.com"]);
 const webhookPath = /^\/api\/webhooks\/[^/]+\/[^/]+\/?$/;
 
-/** Card colours: green merged, amber blocked or held, red failed or restarted, blue shift news and the morning report. */
+/**
+ * Card colours: green merged, amber blocked or held, red failed or restarted, blue shift news. The morning
+ * report is green when nothing needs a human and amber otherwise.
+ */
 export const COLORS = Object.freeze({ merged: 0x2ecc71, held: 0xf1c40f, failed: 0xe74c3c, info: 0x3498db });
 
 // Discord's embed limits (https://discord.com/developers/docs/resources/message#embed-object-embed-limits).
