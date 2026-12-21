@@ -23,7 +23,7 @@ export function shippingQuote(cart, address, isEnabled) {
   const rate = RATES[country];
 
   let standardCents = rate.standardCents;
-  if (isEnabled("free_shipping_threshold") && subtotalCents > FREE_SHIPPING_OVER_CENTS) {
+  if (subtotalCents > FREE_SHIPPING_OVER_CENTS) {
     standardCents = 0;
   }
 
