@@ -2,6 +2,46 @@
 
 Product owners approve feature-flag retirements during the day, and every approval leaves dead code behind: the `if (isEnabled(...))` checks, the branch nobody takes any more, the tests for it. Nobody wants to spend a sprint on that. Night Shift does it overnight. While the team sleeps, it removes retired flags from the `sample-app/` storefront, has Tirion write each change, opens a pull request for it, and lets SonarQube decide whether that pull request is merged into `main`. At 07:00 the team reads a short report: what merged, what got stuck and why.
 
+## Last night's shift: `night-20261221`
+
+The crew was started at 02:17 IST on 21 Dec 2026 with `npm run shift -- --shift night-20261221 --hours 6` and left alone. Full log: [`runs/night-20261221/shift-log.md`](runs/night-20261221/shift-log.md); the report the team read in the morning: [`runs/night-20261221/morning-report.md`](runs/night-20261221/morning-report.md).
+
+**5 flags merged · 0 blocked · 0 failed · 37 checks · 0 restarts · SonarQube gate on `main`: passed**
+
+| Flag | Pull request | Opened → merged (IST) | GitHub Actions | SonarQube PR gate | Commit on `main` |
+|---|---|---|---|---|---|
+| `rounding_v2` | [#2](https://github.com/afreenorbit/night-shift/pull/2) | 03:18 | passed | passed, 0 issues | `03f840d` |
+| `holiday_discount_2025` | [#3](https://github.com/afreenorbit/night-shift/pull/3) | 03:57 | passed | passed, 0 issues | `4804cfc` |
+| `fuzzy_search` | [#4](https://github.com/afreenorbit/night-shift/pull/4) | 04:58 | passed | passed, 0 issues | `9b00ccd` |
+| `free_shipping_threshold` | [#5](https://github.com/afreenorbit/night-shift/pull/5) | 05:57 | passed | passed, 0 issues | `4314da0` |
+| `new_email_templates` | [#6](https://github.com/afreenorbit/night-shift/pull/6) | 06:58 | passed | passed, 0 issues | `171d597` |
+
+The supervisor did not touch four flags: `old_checkout_flow` was already gone (merged in test shift 4 as PR #1), `ml_recommendations` has inconsistent environment states, `checkout_v2` is not approved, and `guildgate_kill_switch` is a control flag. `gift_wrap_option` and `legacy_tax_table` were posted to Discord for approval and stayed parked, because nobody reacted ✅ overnight. That is what should happen.
+
+What did not go to plan, as it happened:
+
+- Every Tirion session exited with code 1 ("incomplete", with 2 to 4 failed tool calls each, run under `--prompt-permission-mode fail-on-ask`), but only after it had written the change. The logs don't record which tool calls failed. The crew does not trust Tirion's own verdict. It checked each diff itself (only `sample-app/` touched, flag name gone, `npm test` green), and GitHub Actions and the SonarQube pull request gate then passed it. The morning report lists these under "What went wrong" instead of hiding them.
+- The laptop lid was closed at 08:08, so Windows went into Modern Standby 9 minutes before the scheduled 08:17 end. When it woke at 10:00, the supervisor carried on in the same process, ran its final check and closed the shift. No restart was needed and nothing was lost. Checks ran every 10 minutes from 02:17 to 08:08, and `shift.json` has each one's timestamp.
+- The first six-hour unattended run (Codex helping with setup, 20 Dec) is kept as well: [`runs/unattended-20261220/`](runs/unattended-20261220/).
+
+| | |
+|---|---|
+| ![Six crew pull requests, all merged](docs/screenshots/07-github-overnight-prs.png) | ![SonarQube: every pull request gate passed](docs/screenshots/11-sonar-pull-requests.png) |
+| The crew's pull requests, each squash-merged by the crew through GitHub's API | SonarQube Cloud analysed every pull request; all gates passed |
+| ![PR #6 with the Scout brief, Tirion summary and SonarQube comment](docs/screenshots/08-github-pr6-sonar-comment.png) | ![main gate after the shift](docs/screenshots/09-sonar-main-after-overnight.png) |
+| PR #6: the Scout brief, what Tirion changed (including its "incomplete" status), the SonarQube bot's gate, and the merge | `main` after the shift: gate passed, 0 open issues, 92.5% coverage |
+
+### It doesn't only report good news
+
+`main` did not start out clean. Its first analysis failed the gate with 11 issues (some planted on purpose, see [docs/seeded-sonar-issues.md](docs/seeded-sonar-issues.md)). Tirion fixed them through the same loop before the shift, and the gate turned green.
+
+| | |
+|---|---|
+| ![main gate failed](docs/screenshots/01-sonar-main-gate-failed.png) | ![11 open issues](docs/screenshots/02-sonar-main-issues.png) |
+| Before: the `main` gate failed | The 11 issues SonarQube found |
+| ![main gate passed](docs/screenshots/03-sonar-main-gate-passed.png) | ![PR 1 checks](docs/screenshots/05-github-pr1-checks.png) |
+| After Tirion's fix: passed | PR #1 (test shift 4): tests and the SonarQube scan as required checks |
+
 ## The crew
 
 Each approved flag runs through one checkpointed [Omega](https://www.npmjs.com/package/@future-agi/omega-core) workflow (`src/flag-workflow.mjs`), one flag at a time, under the shift supervisor (`src/shift.mjs`).
@@ -57,7 +97,7 @@ npm test                                   # crew tests and the sample-app tests
 npm run shift -- --shift night-01 --hours 6 [--interval-minutes 10]
 ```
 
-CI needs the `SONAR_TOKEN` secret and the `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` variables. The scan runs on pushes to `main` and `night-shift/**`, on manual runs, and on pull requests from this repository's `night-shift/**` branches.
+CI needs the `SONAR_TOKEN` secret and the `SONAR_PROJECT_KEY` and `SONAR_ORGANIZATION` variables. The scan runs on pushes to `main`, on manual runs of `main`, and on pull requests from this repository's `night-shift/**` branches (the free plan analyses only `main` and pull requests).
 
 ## Pull the plug
 
