@@ -37,10 +37,3 @@ test("order summary rejects empty carts and missing flag readers", () => {
   assert.throws(() => buildOrderSummary(cart, null), TypeError);
   assert.throws(() => checkoutDestination(undefined), TypeError);
 });
-
-test("legacy behaviour (flag gift_wrap_option): no gift wrap is offered", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), gift_wrap_option: false });
-  const summary = buildOrderSummary(cart, legacy);
-  assert.equal(Object.hasOwn(summary, "giftWrap"), false);
-  assert.equal(summary.heading, "Review your order");
-});

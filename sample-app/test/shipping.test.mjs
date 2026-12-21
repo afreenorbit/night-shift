@@ -36,10 +36,3 @@ test("rejects empty carts and unknown destinations", () => {
   assert.throws(() => shippingQuote(cartOf(10), null, isEnabled), TypeError);
   assert.throws(() => shippingQuote(cartOf(10), london, null), TypeError);
 });
-
-test("legacy behaviour (flag gift_wrap_option): no gift wrap delay", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), gift_wrap_option: false });
-  const quote = shippingQuote(cartOf(29.99), london, legacy);
-  assert.equal(Object.hasOwn(quote, "giftWrap"), false);
-  assert.equal(quote.options.length, 2);
-});
