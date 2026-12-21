@@ -53,3 +53,22 @@ export function assertFlagReader(isEnabled) {
     throw new TypeError("isEnabled must be a flag reader function");
   }
 }
+
+export function assertDate(value, label) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new TypeError(`${label} must be a valid Date`);
+  }
+}
+
+const SAVED_CART_DAYS = 7;
+const LONG_SAVED_CART_DAYS = 30;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+// Whether a cart saved at savedAt is too old to be restored at now.
+export function isSavedCartExpired(savedAt, now, isEnabled) {
+  assertFlagReader(isEnabled);
+  assertDate(savedAt, "savedAt");
+  assertDate(now, "now");
+  const days = isEnabled("saved_cart_30d") ? LONG_SAVED_CART_DAYS : SAVED_CART_DAYS;
+  return now.getTime() - savedAt.getTime() > days * MS_PER_DAY;
+}

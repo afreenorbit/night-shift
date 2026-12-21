@@ -14,15 +14,20 @@ export function orderEmail(order, isEnabled) {
 
   const greetingName = hasCustomerName(order) ? order.customerName.trim() : "there";
 
+  const lines = [
+    `Hi ${greetingName},`,
+    "",
+    `Thanks for shopping with us. We have received order ${order.id}.`,
+    `Order total: ${total}`
+  ];
+  if (isEnabled("winter_banner_2025")) {
+    lines.push("", "Warm wishes for the winter season from all of us!");
+  }
+
   return {
     to: order.customerEmail,
     subject,
-    body: [
-      `Hi ${greetingName},`,
-      "",
-      `Thanks for shopping with us. We have received order ${order.id}.`,
-      `Order total: ${total}`
-    ].join("\n")
+    body: lines.join("\n")
   };
 }
 

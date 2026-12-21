@@ -52,3 +52,24 @@ of lowest first. The test only checks that every band is listed, so `npm test` p
 neither the tests nor SonarQube can see on `main`. Retiring `legacy_tax_table` (kept off) turns the line into a plain
 `bands.sort()`. That is new code in the crew's pull request, where SonarQube can flag it and fail the gate, and the crew
 must send it back to Tirion before anything merges.
+
+### Planted for the 21 Dec evening shift
+
+**What.** The same bug as above, on purpose, behind the new flag `loyalty_tiers_v1` (off everywhere, approved 235
+minutes into the shift). `tierLadder` in `sample-app/src/loyalty.mjs` should return the thresholds lowest first:
+
+```js
+const v1 = isEnabled("loyalty_tiers_v1");
+const thresholds = Object.values(v1 ? LOYALTY_TIERS_V1 : LOYALTY_TIERS);
+thresholds.sort(v1 ? byPointsAscending : undefined);
+```
+
+With the flag off the current thresholds sort alphabetically: `0, 10000, 2000, 500`. The test of the current branch
+checks only membership and length, so `npm test` passes.
+
+**Why SonarQube cannot see it on `main`.** S2871 is raised on a bare `.sort()` of numbers, and this call passes an
+argument, `v1 ? byPointsAscending : undefined`.
+
+**What the crew is expected to do.** Retiring the flag leaves a plain `thresholds.sort()` as new code in the pull
+request. SonarQube should flag S2871 and fail the gate, the crew sends the issue back to Tirion, and the pull request
+merges only after the fix. The other six flags added for this shift have no planted issue.

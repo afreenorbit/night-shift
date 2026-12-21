@@ -46,6 +46,11 @@ test("accepts only addresses with one @ and a dot inside the domain", () => {
   }
 });
 
+test("legacy behaviour (flag winter_banner_2025): the email ends with a seasonal line", () => {
+  const legacy = createFlagReader({ ...loadProductionFlagStates(), winter_banner_2025: true });
+  assert.match(orderEmail(order, legacy).body, /Order total: £35\.99\n\nWarm wishes for the winter season from all of us!$/);
+});
+
 test("kill switch (flag guildgate_kill_switch) suppresses the email", () => {
   const killed = createFlagReader({ ...loadProductionFlagStates(), guildgate_kill_switch: true });
   assert.equal(orderEmail(order, killed), null);

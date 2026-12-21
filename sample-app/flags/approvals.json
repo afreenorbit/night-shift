@@ -110,6 +110,76 @@
         "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
         "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
       }
+    },
+    {
+      "name": "returns_window_60d",
+      "type": "boolean",
+      "retirementApproved": false,
+      "approvedAfterMinutes": null,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "order_notes_long",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 55,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "legacy_coupon_format",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 115,
+      "states": {
+        "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "winter_banner_2025",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 175,
+      "states": {
+        "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "loyalty_tiers_v1",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 235,
+      "states": {
+        "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "saved_cart_30d",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 295,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "express_checkout_button",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 60,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 1, "identityOverrides": 0 }
+      }
     }
   ]
 }
