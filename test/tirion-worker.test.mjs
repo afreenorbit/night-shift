@@ -218,6 +218,9 @@ test("cleanupPrompt adds previous failures and SonarQube issues when given", () 
   assert.ok(!text.includes("x".repeat(4001)));
   assert.match(text, /## SonarQube issues to fix/);
   assert.match(text, /- sample-app\/src\/checkout\.mjs:12 \[MINOR\] javascript:S1481: Remove unused variable/);
+  // After loyalty_tiers_v1 (PR #14), where a fix round silenced S2871 and rewrote the test to match the bug.
+  assert.match(text, /Fix the defect each issue points at, not only the warning/);
+  assert.match(text, /Never change a comment or a test's expected values to match code that SonarQube flagged as wrong/);
   assert.match(cleanupPrompt({ flag: "f", keep: true, failures: "tests failed" }), /tests failed/);
 });
 

@@ -221,7 +221,9 @@ export function cleanupPrompt({ flag, keep, files = [], brief = "", failures = [
   }
   pushBriefAndFailures(parts, brief, failures);
   if (sonarIssues.length > 0) {
-    parts.push("", "## SonarQube issues to fix", "SonarQube Cloud reported these open issues in the files you changed. Fix each one:", ...sonarIssues.map((issue) => issueLine(issue)));
+    parts.push("", "## SonarQube issues to fix", "SonarQube Cloud reported these open issues in the files you changed. Fix each one:", ...sonarIssues.map((issue) => issueLine(issue)),
+      "", "Fix the defect each issue points at, not only the warning: make the code do what its name, its comments and the retired branch say it should.",
+      "Never change a comment or a test's expected values to match code that SonarQube flagged as wrong.");
   }
   return `${parts.join("\n")}\n`;
 }
