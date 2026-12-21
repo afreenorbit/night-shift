@@ -30,14 +30,25 @@ can see five or six open issues.
 
 ## Planted for the rejection demo (21 Dec 2026)
 
-To show the crew refusing a change SonarQube does not accept, one more issue was planted on purpose. It sits **inside** the
-`gift_wrap_option` branch of `sample-app/src/shipping.mjs`, which the crew keeps when it retires the flag:
+**First attempt, did not work.** A `// TODO` (S1135) was planted inside the `gift_wrap_option` block of
+`sample-app/src/shipping.mjs`. The crew retired the flag (PR #7) and SonarQube passed it with 0 issues. A throwaway
+probe pull request (#8, closed unmerged) showed why: this project's SonarQube Cloud profile raises bugs and
+vulnerabilities but none of the minor code smells in the table above, so nothing was there to catch. The leftover
+comment was removed afterwards.
 
-| File | Planted pattern | Sonar rule |
-|---|---|---|
-| `sample-app/src/shipping.mjs` (in the `if (isEnabled("gift_wrap_option"))` block) | `// TODO: ask the courier whether gift-wrapped parcels can still make the express cut-off.` | S1135 Track uses of "TODO" tags (INFO code smell) |
+**Second attempt: a bug the flag hides from SonarQube.** The same probe showed that SonarQube raises S2871 (CRITICAL
+bug, "Provide a compare function to avoid sorting elements alphabetically") on a bare `.sort()` of numbers, but not on
+`.sort(flag ? compare : undefined)`. So `vatBandsFooter` in `sample-app/src/pricing.mjs` was added with exactly that
+shape:
 
-Retiring the flag moves that line out of the `if` block, so it becomes new code in the crew's pull request. The local checks
-(scope, flag name gone, `npm test`) cannot see it; only SonarQube's pull request analysis can. The crew merges only a pull
-request with a passing gate **and no open issues**, so this one has to go back to Tirion first. It is a comment, so it
-changes no behaviour.
+```js
+const legacy = isEnabled("legacy_tax_table");
+const bands = Object.values(legacy ? LEGACY_VAT_RATES_BP : VAT_BANDS_BP);
+bands.sort(legacy ? byRateAscending : undefined);
+```
+
+With the flag off, as in production, the current bands sort alphabetically, so the footer reads `0% / 20% / 5%` instead
+of lowest first. The test only checks that every band is listed, so `npm test` passes. That is a real latent bug which
+neither the tests nor SonarQube can see on `main`. Retiring `legacy_tax_table` (kept off) turns the line into a plain
+`bands.sort()`. That is new code in the crew's pull request, where SonarQube can flag it and fail the gate, and the crew
+must send it back to Tirion before anything merges.

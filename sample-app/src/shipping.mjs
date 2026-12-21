@@ -33,7 +33,6 @@ export function shippingQuote(cart, address, isEnabled) {
   ];
 
   const quote = { country, options };
-  // TODO: ask the courier whether gift-wrapped parcels can still make the express cut-off.
   quote.giftWrap = { extraDays: GIFT_WRAP_EXTRA_DAYS };
   return quote;
 }

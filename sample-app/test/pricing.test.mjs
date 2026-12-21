@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadProductionFlagStates } from "../src/flag-states.mjs";
 import { createFlagReader } from "../src/flags.mjs";
-import { priceCart } from "../src/pricing.mjs";
+import { priceCart, vatBandsFooter } from "../src/pricing.mjs";
 
 const isEnabled = createFlagReader(loadProductionFlagStates());
 
@@ -54,4 +54,16 @@ test("legacy behaviour (flag legacy_tax_table): 17.5% VAT from the old rate tabl
     vat: 5.25,
     total: 35.24
   });
+});
+
+test("the receipt footer lists every VAT band", () => {
+  const footer = vatBandsFooter(isEnabled).split(" / ");
+  assert.equal(footer.length, 3);
+  for (const band of ["0%", "5%", "20%"]) assert.ok(footer.includes(band), `missing ${band}`);
+  assert.throws(() => vatBandsFooter("flags"), TypeError);
+});
+
+test("legacy behaviour (flag legacy_tax_table): the footer lists the old bands", () => {
+  const legacy = createFlagReader({ ...loadProductionFlagStates(), legacy_tax_table: true });
+  assert.equal(vatBandsFooter(legacy), "5% / 17.5%");
 });

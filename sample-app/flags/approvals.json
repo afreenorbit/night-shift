@@ -74,8 +74,8 @@
     {
       "name": "legacy_tax_table",
       "type": "boolean",
-      "retirementApproved": false,
-      "approvedAfterMinutes": null,
+      "retirementApproved": true,
+      "approvedAfterMinutes": 0,
       "states": {
         "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
         "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }

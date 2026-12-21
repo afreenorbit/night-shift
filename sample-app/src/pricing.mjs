@@ -60,3 +60,18 @@ function vatRate(isEnabled) {
   }
   return VAT_RATE_BP;
 }
+
+// The VAT bands printed in the receipt footer, lowest first, for example "0% / 5% / 20%".
+const VAT_BANDS_BP = { zero: 0, reduced: 500, standard: VAT_RATE_BP };
+
+export function vatBandsFooter(isEnabled) {
+  assertFlagReader(isEnabled);
+  const legacy = isEnabled("legacy_tax_table");
+  const bands = Object.values(legacy ? LEGACY_VAT_RATES_BP : VAT_BANDS_BP);
+  bands.sort(legacy ? byRateAscending : undefined);
+  return bands.map((rateBp) => `${rateBp / 100}%`).join(" / ");
+}
+
+function byRateAscending(a, b) {
+  return a - b;
+}
