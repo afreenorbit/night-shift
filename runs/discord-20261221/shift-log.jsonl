@@ -1,0 +1,20 @@
+{"at":"2026-12-21T07:02:10.636Z","role":"Supervisor","message":"shift discord-20261221 started: 0.75 h, a check every 5 min","hours":0.75,"intervalMinutes":5}
+{"at":"2026-12-21T07:02:16.189Z","role":"Supervisor","message":"asked Discord to approve retiring `returns_window_60d` (keep on)","flag":"returns_window_60d","discord":"requested"}
+{"at":"2026-12-21T07:02:16.201Z","role":"Supervisor","message":"check 1: queued `gift_wrap_option` (keep on), `legacy_tax_table` (keep off), `old_checkout_flow` (keep on); skipped `ml_recommendations`, `checkout_v2`, `guildgate_kill_switch`, `express_checkout_button`; 11 waiting for approval; main gate passed","check":1,"queued":["gift_wrap_option","legacy_tax_table","old_checkout_flow"],"skipped":["ml_recommendations","checkout_v2","guildgate_kill_switch","express_checkout_button"],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:02:16.222Z","role":"Supervisor","message":"skipped `ml_recommendations`: inconsistent or invalid environment states","flag":"ml_recommendations"}
+{"at":"2026-12-21T07:02:16.238Z","role":"Supervisor","message":"skipped `checkout_v2`: retirement has not been approved","flag":"checkout_v2"}
+{"at":"2026-12-21T07:02:16.247Z","role":"Supervisor","message":"skipped `guildgate_kill_switch`: excluded control flag","flag":"guildgate_kill_switch"}
+{"at":"2026-12-21T07:02:16.253Z","role":"Supervisor","message":"skipped `express_checkout_button`: inconsistent or invalid environment states","flag":"express_checkout_button"}
+{"at":"2026-12-21T07:02:16.521Z","role":"Supervisor","message":"skipped `gift_wrap_option`: already removed from the code","flag":"gift_wrap_option"}
+{"at":"2026-12-21T07:02:16.800Z","role":"Supervisor","message":"skipped `legacy_tax_table`: already removed from the code","flag":"legacy_tax_table"}
+{"at":"2026-12-21T07:02:17.097Z","role":"Supervisor","message":"skipped `old_checkout_flow`: already removed from the code","flag":"old_checkout_flow"}
+{"at":"2026-12-21T07:07:14.952Z","role":"Supervisor","message":"check 2: nothing new; 11 waiting for approval; main gate passed","check":2,"queued":[],"skipped":[],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:12:13.303Z","role":"Supervisor","message":"check 3: nothing new; 11 waiting for approval; main gate passed","check":3,"queued":[],"skipped":[],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:17:13.976Z","role":"Supervisor","message":"check 4: nothing new; 11 waiting for approval; main gate passed","check":4,"queued":[],"skipped":[],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:22:13.972Z","role":"Supervisor","message":"check 5: nothing new; 11 waiting for approval; main gate passed","check":5,"queued":[],"skipped":[],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:27:13.243Z","role":"Supervisor","message":"check 6: nothing new; 11 waiting for approval; main gate passed","check":6,"queued":[],"skipped":[],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:32:13.871Z","role":"Supervisor","message":"check 7: nothing new; 11 waiting for approval; main gate passed","check":7,"queued":[],"skipped":[],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:37:13.413Z","role":"Supervisor","message":"check 8: nothing new; 11 waiting for approval; main gate passed","check":8,"queued":[],"skipped":[],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:42:13.260Z","role":"Supervisor","message":"check 9: nothing new; 11 waiting for approval; main gate passed","check":9,"queued":[],"skipped":[],"waiting":11,"mainGate":"passed"}
+{"at":"2026-12-21T07:47:12.272Z","role":"Supervisor","message":"final check: queued `rounding_v2` (keep on); 10 waiting for approval; main gate passed","check":10,"queued":["rounding_v2"],"skipped":[],"waiting":10,"mainGate":"passed"}
+{"at":"2026-12-21T07:47:12.281Z","role":"Supervisor","message":"shift over: 0 merged, 0 blocked, 0 failed, 7 skipped, 1 not started; 10 checks, 0 restarts"}

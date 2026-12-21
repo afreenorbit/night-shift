@@ -1,0 +1,337 @@
+{
+  "shiftId": "approve-20261221",
+  "startedAt": "2026-12-21T08:31:59.456Z",
+  "hours": 0.75,
+  "intervalMinutes": 5,
+  "updatedAt": "2026-12-21T09:17:01.365Z",
+  "finishedAt": "2026-12-21T09:17:01.365Z",
+  "mainGate": {
+    "status": "failed",
+    "at": "2026-12-21T09:16:59.473Z",
+    "url": "https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main",
+    "metrics": [
+      "new_reliability_rating"
+    ]
+  },
+  "checks": [
+    {
+      "number": 1,
+      "at": "2026-12-21T08:32:00.016Z",
+      "final": false,
+      "minutesSinceStart": 0,
+      "mainGate": "passed",
+      "queued": [
+        "gift_wrap_option",
+        "legacy_tax_table",
+        "old_checkout_flow"
+      ],
+      "skipped": [
+        "ml_recommendations",
+        "checkout_v2",
+        "guildgate_kill_switch",
+        "express_checkout_button"
+      ],
+      "waiting": 11,
+      "durationMs": 1379
+    },
+    {
+      "number": 2,
+      "at": "2026-12-21T08:37:00.018Z",
+      "final": false,
+      "minutesSinceStart": 5,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 1546
+    },
+    {
+      "number": 3,
+      "at": "2026-12-21T08:42:00.033Z",
+      "final": false,
+      "minutesSinceStart": 10,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 1701
+    },
+    {
+      "number": 4,
+      "at": "2026-12-21T08:47:00.039Z",
+      "final": false,
+      "minutesSinceStart": 15,
+      "mainGate": "passed",
+      "queued": [
+        "returns_window_60d"
+      ],
+      "skipped": [],
+      "waiting": 10,
+      "durationMs": 1644
+    },
+    {
+      "number": 5,
+      "at": "2026-12-21T08:57:29.877Z",
+      "final": false,
+      "minutesSinceStart": 26,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 10,
+      "durationMs": 2859
+    },
+    {
+      "number": 6,
+      "at": "2026-12-21T09:02:29.885Z",
+      "final": false,
+      "minutesSinceStart": 31,
+      "mainGate": "failed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 10,
+      "durationMs": 1935
+    },
+    {
+      "number": 7,
+      "at": "2026-12-21T09:07:29.889Z",
+      "final": false,
+      "minutesSinceStart": 36,
+      "mainGate": "failed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 10,
+      "durationMs": 1584
+    },
+    {
+      "number": 8,
+      "at": "2026-12-21T09:12:29.900Z",
+      "final": false,
+      "minutesSinceStart": 41,
+      "mainGate": "failed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 10,
+      "durationMs": 1712
+    },
+    {
+      "number": 9,
+      "at": "2026-12-21T09:16:59.473Z",
+      "final": true,
+      "minutesSinceStart": 45,
+      "mainGate": "failed",
+      "queued": [
+        "rounding_v2"
+      ],
+      "skipped": [],
+      "waiting": 9,
+      "durationMs": 1856
+    }
+  ],
+  "restarts": [],
+  "flags": {
+    "gift_wrap_option": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-21T08:32:00.016Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-21T08:32:02.680Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "legacy_tax_table": {
+      "state": "skipped",
+      "keep": false,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-21T08:32:00.016Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-21T08:32:02.803Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "old_checkout_flow": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-21T08:32:00.016Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-21T08:32:02.919Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "ml_recommendations": {
+      "state": "skipped",
+      "reason": "inconsistent or invalid environment states",
+      "approvedAfterMinutes": 120,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-21T08:32:00.016Z",
+      "result": null
+    },
+    "checkout_v2": {
+      "state": "skipped",
+      "reason": "retirement has not been approved",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-21T08:32:00.016Z",
+      "result": null
+    },
+    "guildgate_kill_switch": {
+      "state": "skipped",
+      "reason": "excluded control flag",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-21T08:32:00.016Z",
+      "result": null
+    },
+    "express_checkout_button": {
+      "state": "skipped",
+      "reason": "inconsistent or invalid environment states",
+      "approvedAfterMinutes": 60,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-21T08:32:00.016Z",
+      "result": null
+    },
+    "returns_window_60d": {
+      "state": "merged",
+      "keep": true,
+      "approvedAfterMinutes": 15,
+      "approvedVia": "discord",
+      "approvedBy": "1010234744606298162",
+      "queuedAt": "2026-12-21T08:47:00.039Z",
+      "startedAt": "2026-12-21T08:47:02.401Z",
+      "finishedAt": "2026-12-21T08:57:28.256Z",
+      "result": {
+        "flag": "returns_window_60d",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/returns_window_60d",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_30b086255867a503"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/returns.mjs",
+            "sample-app/test/returns.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_30b086255867a503",
+                "summary": "tirion: incomplete after 5m 48s, 20 tool calls, 2 incomplete, 5 files, claude-sonnet-5-5, 525,072 input and 11,292 output tokens, $0.47, session sess_30b086255867a503",
+                "restarted": false,
+                "durationMs": 353548
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/returns.mjs",
+                  "sample-app/test/returns.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 438753
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/returns_window_60d",
+          "sha": "358a947ae5ae44904e218f0caf2efc0ee0e06705",
+          "pr": {
+            "number": 10,
+            "url": "https://github.com/afreenorbit/night-shift/pull/10"
+          },
+          "title": "Retire feature flag returns_window_60d",
+          "sessions": [
+            "sess_30b086255867a503"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=10"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/50764442242"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "358a947ae5ae44904e218f0caf2efc0ee0e06705",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 5
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/50764442242"
+              },
+              "failedConditions": [],
+              "issueRules": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 159575
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 10,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/10",
+          "sha": "9c7dd64493986a4858e20ddbfb61e0a2432cf50c",
+          "gateRecheck": "passed",
+          "mergedHead": "358a947ae5ae44904e218f0caf2efc0ee0e06705",
+          "risk": {
+            "files": 2,
+            "lines": 9,
+            "reasons": []
+          },
+          "base": {
+            "behindBy": 0,
+            "mainSha": "f6a79e0ebb72c831f3a0b1e074d0d1f0b27a6314"
+          },
+          "localMainError": "Updating 6545bcc..9c7dd64\n\nerror: Your local changes to the following files would be overwritten by merge:\n\tREADME.md\n\tdocs/design.md\nPlease commit your changes or stash them before you merge.\nAborting",
+          "durationMs": 12475
+        },
+        "notes": "The `returns_window_60d` flag was successfully retired. The associated pull request passed all SonarQube quality gates and has been merged.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions passed and the SonarQube quality gate is satisfied with no open issues.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 1466
+      },
+      "pr": {
+        "number": 10,
+        "url": "https://github.com/afreenorbit/night-shift/pull/10"
+      }
+    },
+    "rounding_v2": {
+      "state": "queued",
+      "keep": true,
+      "approvedAfterMinutes": 45,
+      "queuedAt": "2026-12-21T09:16:59.473Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    }
+  },
+  "jobs": {}
+}

@@ -73,7 +73,7 @@ so they cannot disagree, and every one says what went wrong. Last night's, regen
 
 | Format | Last night's | |
 |---|---|---|
-| Discord message (handover card, then details) | [morning-report.md](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/morning-report.md) | posted by the crew to #night-shift |
+| Discord message (handover card, then details) | [morning-report.md](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/morning-report.md) | ![handover card in Discord](docs/screenshots/26-discord-handover-card.png) posted by the crew to #night-shift; this one is from the Discord approval run, and it says plainly that main's gate was failing at the time |
 | Email digest, every change linked | [rendered](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/digest.html) · [.eml](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/digest.eml) · [text](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/digest.txt) | written, not sent: sending needs a mail account |
 | One-page dashboard | [rendered](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/dashboard.html) | ![dashboard](docs/screenshots/20-report-dashboard.png) |
 | Voice note read out by the crew | [voice-note.mp3](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/voice-note.mp3) · [script](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/voice-note.txt) | edge-tts, with Windows' offline voice as fallback |

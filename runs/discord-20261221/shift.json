@@ -1,0 +1,216 @@
+{
+  "shiftId": "discord-20261221",
+  "startedAt": "2026-12-21T07:02:10.623Z",
+  "hours": 0.75,
+  "intervalMinutes": 5,
+  "updatedAt": "2026-12-21T07:47:12.277Z",
+  "finishedAt": "2026-12-21T07:47:12.277Z",
+  "mainGate": {
+    "status": "passed",
+    "at": "2026-12-21T07:47:10.626Z",
+    "url": "https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main",
+    "metrics": []
+  },
+  "checks": [
+    {
+      "number": 1,
+      "at": "2026-12-21T07:02:11.379Z",
+      "final": false,
+      "minutesSinceStart": 0,
+      "mainGate": "passed",
+      "queued": [
+        "gift_wrap_option",
+        "legacy_tax_table",
+        "old_checkout_flow"
+      ],
+      "skipped": [
+        "ml_recommendations",
+        "checkout_v2",
+        "guildgate_kill_switch",
+        "express_checkout_button"
+      ],
+      "waiting": 11,
+      "durationMs": 2507
+    },
+    {
+      "number": 2,
+      "at": "2026-12-21T07:07:11.388Z",
+      "final": false,
+      "minutesSinceStart": 5,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 2291
+    },
+    {
+      "number": 3,
+      "at": "2026-12-21T07:12:11.398Z",
+      "final": false,
+      "minutesSinceStart": 10,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 1323
+    },
+    {
+      "number": 4,
+      "at": "2026-12-21T07:17:11.413Z",
+      "final": false,
+      "minutesSinceStart": 15,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 2030
+    },
+    {
+      "number": 5,
+      "at": "2026-12-21T07:22:11.423Z",
+      "final": false,
+      "minutesSinceStart": 20,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 2034
+    },
+    {
+      "number": 6,
+      "at": "2026-12-21T07:27:11.438Z",
+      "final": false,
+      "minutesSinceStart": 25,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 1307
+    },
+    {
+      "number": 7,
+      "at": "2026-12-21T07:32:11.447Z",
+      "final": false,
+      "minutesSinceStart": 30,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 1865
+    },
+    {
+      "number": 8,
+      "at": "2026-12-21T07:37:11.461Z",
+      "final": false,
+      "minutesSinceStart": 35,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 1347
+    },
+    {
+      "number": 9,
+      "at": "2026-12-21T07:42:11.470Z",
+      "final": false,
+      "minutesSinceStart": 40,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 1302
+    },
+    {
+      "number": 10,
+      "at": "2026-12-21T07:47:10.626Z",
+      "final": true,
+      "minutesSinceStart": 45,
+      "mainGate": "passed",
+      "queued": [
+        "rounding_v2"
+      ],
+      "skipped": [],
+      "waiting": 10,
+      "durationMs": 1194
+    }
+  ],
+  "restarts": [],
+  "flags": {
+    "gift_wrap_option": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-21T07:02:11.379Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-21T07:02:16.517Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "legacy_tax_table": {
+      "state": "skipped",
+      "keep": false,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-21T07:02:11.379Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-21T07:02:16.796Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "old_checkout_flow": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-21T07:02:11.379Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-21T07:02:17.093Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "ml_recommendations": {
+      "state": "skipped",
+      "reason": "inconsistent or invalid environment states",
+      "approvedAfterMinutes": 120,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-21T07:02:11.379Z",
+      "result": null
+    },
+    "checkout_v2": {
+      "state": "skipped",
+      "reason": "retirement has not been approved",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-21T07:02:11.379Z",
+      "result": null
+    },
+    "guildgate_kill_switch": {
+      "state": "skipped",
+      "reason": "excluded control flag",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-21T07:02:11.379Z",
+      "result": null
+    },
+    "express_checkout_button": {
+      "state": "skipped",
+      "reason": "inconsistent or invalid environment states",
+      "approvedAfterMinutes": 60,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-21T07:02:11.379Z",
+      "result": null
+    },
+    "rounding_v2": {
+      "state": "queued",
+      "keep": true,
+      "approvedAfterMinutes": 45,
+      "queuedAt": "2026-12-21T07:47:10.626Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    }
+  },
+  "jobs": {}
+}
