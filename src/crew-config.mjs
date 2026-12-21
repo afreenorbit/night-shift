@@ -13,12 +13,19 @@ export const DEFAULT_CONFIG = Object.freeze({
   merge: { requireUpToDateWithMain: true, maxRefreshes: 1 }
 });
 
+/** `path` without its trailing slashes. A loop, because the regex for this backtracks super-linearly. */
+export function stripTrailingSlashes(path) {
+  let end = path.length;
+  while (path[end - 1] === "/") end -= 1;
+  return path.slice(0, end);
+}
+
 function relativePath(value, name) {
   if (typeof value !== "string" || !value.trim() || value.startsWith("/") || /^[A-Za-z]:/.test(value) ||
     value.split(/[\\/]/).includes("..")) {
     throw new TypeError(`night-shift.config.json: ${name} must be a relative path inside the repository, got ${JSON.stringify(value)}`);
   }
-  return value.replace(/\\/g, "/").replace(/\/+$/, "");
+  return stripTrailingSlashes(value.replace(/\\/g, "/"));
 }
 
 function positive(value, name) {

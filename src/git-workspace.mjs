@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { compareCodeUnits } from "./compare.mjs";
-import { CONFIG, reviewReasons } from "./crew-config.mjs";
+import { CONFIG, reviewReasons, stripTrailingSlashes } from "./crew-config.mjs";
 
 const APP = CONFIG.app;
 
@@ -42,6 +42,14 @@ function errorText(error) {
 
 function lastChars(text, limit = outputLimit) {
   return text.length > limit ? text.slice(-limit) : text;
+}
+
+/** The names of the failed tests in `node --test` TAP output, from its `not ok <n> - <name>` lines, indented or not. */
+function failedTestNames(output) {
+  const names = output.split(/[\n\r\u2028\u2029]/)
+    .map((line) => /^not ok \d+ - (.+)$/.exec(line.trimStart())?.[1].trim())
+    .filter((name) => name !== undefined);
+  return [...new Set(names)];
 }
 
 async function canonicalPath(path) {
@@ -204,7 +212,7 @@ export const GUARD_DIR = ".behaviour-guard";
 export async function behaviourGuard({ dir, flag, testDir = APP.test, base = "main", remote = "origin", run = defaultRun, timeoutMs = 5 * 60_000 }) {
   branchFor(flag);
   if (typeof testDir !== "string" || testDir.includes("..") || testDir.startsWith("/")) throw new TypeError(`bad test folder ${testDir}`);
-  const testRoot = testDir.replace(/\/+$/, "");
+  const testRoot = stripTrailingSlashes(testDir);
   const mergeBase = (await git(run, dir, ["merge-base", "HEAD", `${remote}/${base}`])).trim();
   const files = lines(await git(run, dir, ["-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", mergeBase, "--", testRoot]));
   const tests = files.filter((file) => /\.test\.m?js$/.test(file));
@@ -228,7 +236,7 @@ export async function behaviourGuard({ dir, flag, testDir = APP.test, base = "ma
       return { ok: true, ran: tests.length, output: lastChars(`${stdout ?? ""}${stderr ?? ""}`.trim()), problems: [] };
     } catch (error) {
       const output = lastChars(errorText(error));
-      const failed = [...new Set([...output.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((match) => match[1].trim()))].slice(0, 5);
+      const failed = failedTestNames(output).slice(0, 5);
       return {
         ok: false, ran: tests.length, output,
         problems: [`behaviour guard: ${base}'s own tests fail on this change${failed.length ? ` (${failed.join("; ")})` : ""}. ` +

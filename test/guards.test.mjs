@@ -99,6 +99,19 @@ test("the behaviour guard fails a change that edits a test to fit new behaviour,
   assert.equal(await git(dir, "status", "--porcelain", "--", "sample-app/.behaviour-guard"), "");
 });
 
+test("the behaviour guard names each failed test once, from indented and top-level TAP lines", async (context) => {
+  const { dir } = await makeRepo(context);
+  const tap = ["TAP version 13", "# Subtest: banner", "    not ok 1 - name", "ok 2 - routes", "not ok 2 - the banner stays off", "not ok 3 - name"];
+  // Git runs for real; only the node --test run is replaced by the failing output above.
+  const run = async (cmd, args, options) => {
+    if (cmd !== process.execPath) return defaultRun(cmd, args, options);
+    throw Object.assign(new Error("tests failed"), { stdout: tap.join("\r\n") });
+  };
+  const guard = await behaviourGuard({ dir, flag: "old_flow", testDir: "sample-app/test///", run });
+  assert.equal(guard.ran, 1);
+  assert.match(guard.problems[0], /main's own tests fail on this change \(name; the banner stays off\)\./);
+});
+
 test("small changes merge on their own; approvals, deletions and big changes wait for a person", async (context) => {
   const { dir } = await makeRepo(context);
   await writeFiles(dir, { "sample-app/src/app.mjs": cleaned });
@@ -258,5 +271,6 @@ test("the crew config rejects paths outside the repository and an app folder tha
   assert.throws(() => normaliseConfig({ app: { root: "../elsewhere" } }), /relative path inside the repository/);
   assert.throws(() => normaliseConfig({ app: { root: "shop", src: "shop/src", test: "tests", approvals: "shop/flags.json" } }), /app.test must be inside app.root/);
   assert.equal(normaliseConfig({ app: { root: "shop", src: "shop/src", test: "shop/test", approvals: "shop/flags.json" } }).app.test, "shop/test");
+  assert.equal(normaliseConfig({ app: { root: "shop///", src: "shop/src", test: "shop/test", approvals: "shop/flags.json" } }).app.root, "shop");
   assert.throws(() => normaliseConfig({ review: { maxChangedLines: -1 } }), /whole number/);
 });
