@@ -31,6 +31,30 @@ What did not go to plan, as it happened:
 | ![PR #6 with the Scout brief, Tirion summary and SonarQube comment](docs/screenshots/08-github-pr6-sonar-comment.png) | ![main gate after the shift](docs/screenshots/09-sonar-main-after-overnight.png) |
 | PR #6: the Scout brief, what Tirion changed (including its "incomplete" status), the SonarQube bot's gate, and the merge | `main` after the shift: gate passed, 0 open issues, 92.5% coverage |
 
+## SonarQube says no, the plug gets pulled: `plug-20261221`
+
+Every pull request overnight passed on the first try, so the morning after (10:32 to 11:32 IST) a one-hour shift tested the two things a team would worry about. Log: [`runs/plug-20261221/shift-log.md`](runs/plug-20261221/shift-log.md); report: [`runs/plug-20261221/morning-report.md`](runs/plug-20261221/morning-report.md). **2 merged · 0 blocked · 0 failed · 1 restart.**
+
+**1. Pull the plug, for real.** At 10:37:07, while the crew was waiting for SonarQube on PR #7 (`gift_wrap_option`), the whole process tree was killed with `taskkill /T /F`. There was no Ctrl+C and no chance to clean up. 45 seconds later the same command ran again. The new process took over the dead process's lock and logged `resuming (restart 1): gift_wrap_option after step build`. It did not run Tirion again: it reused the same commit (93b9996) and the same pull request, went back to waiting for SonarQube, and merged at 10:42.
+
+**2. SonarQube rejects a change, and Tirion fixes it.** Removing a flag can expose a bug that the flag was hiding. [`docs/seeded-sonar-issues.md`](docs/seeded-sonar-issues.md) shows how this one was planted, and also the first attempt that did not work. `vatBandsFooter` sorted with `bands.sort(legacy ? byRateAscending : undefined)`. SonarQube cannot see a bug in that form, and the tests didn't catch it, but with the flag off the footer read `0% / 20% / 5%`. Here is what happened when the crew retired `legacy_tax_table`:
+
+| Time | What happened |
+|---|---|
+| 11:07 | Tirion's change leaves a plain `bands.sort()`. The crew's local checks pass (scope, flag gone, `npm test`). It opens [PR #9](https://github.com/afreenorbit/night-shift/pull/9). |
+| 11:13 | **SonarQube fails the PR gate**: S2871, a CRITICAL reliability bug, "Provide a compare function to avoid sorting elements alphabetically". The crew does not merge. It logs `SonarQube fix round 1 of 2: sending 1 issue to Tirion`. |
+| 11:17 | Tirion writes `bands.sort((a, b) => a - b)` and, without being asked, tightens the test to `assert.equal(vatBandsFooter(isEnabled), "0% / 5% / 20%")`. Pushed to the same pull request. |
+| 11:24 | GitHub Actions pass, the gate passes with 0 issues, and the crew merges (6545bcc). The footer now reads `0% / 5% / 20%`. |
+
+| | |
+|---|---|
+| ![Pull-the-plug run: kill and resume](docs/screenshots/12-terminal-pull-the-plug.png) | ![Timeline with the restart marker](docs/screenshots/14-timeline-plug-shift.png) |
+| The kill and the resume, rendered from the real console output and shift log | `npm run timeline`: the dashed line is the restart; `legacy_tax_table` shows Tirion → SonarQube (failed) → Tirion → passed |
+| ![PR 9: red cross on the first commit, green on the fix](docs/screenshots/13-github-pr9-sonar-rejected-then-fixed.png) | ![Tirion's fix commit](docs/screenshots/16-github-pr9-fix-commit.png) |
+| PR #9: the first commit failed (✗), the crew's "Fix SonarQube findings" commit passed (✓), then the merge | Tirion's fix: a numeric comparator, and a test that checks the order |
+| ![SonarQube issue on PR 9, fixed](docs/screenshots/17-sonar-pr9-issue-fixed.png) | ![Overnight timeline](docs/screenshots/15-timeline-overnight-shift.png) |
+| SonarQube Cloud: the S2871 bug on PR #9, now Fixed | The overnight shift's timeline, 02:17 onwards |
+
 ### It doesn't only report good news
 
 `main` did not start out clean. Its first analysis failed the gate with 11 issues (some planted on purpose, see [docs/seeded-sonar-issues.md](docs/seeded-sonar-issues.md)). Tirion fixed them through the same loop before the shift, and the gate turned green.
@@ -105,7 +129,7 @@ CI needs the `SONAR_TOKEN` secret and the `SONAR_PROJECT_KEY` and `SONAR_ORGANIZ
 2. Kill it in the middle of a flag (Ctrl+C or close the window). Ctrl+C logs "stop requested ... run the same command to resume". The checkpoints stay on disk.
 3. Run the same command again. The log says `process stopped earlier; resuming (restart 1): <flag> after step <step>`. The flag continues from its Omega checkpoint, finished steps are not repeated, and merged or blocked flags are never redone. The shift keeps its original start time.
 
-Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A lock left by a dead process is taken over.
+Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A lock left by a dead process is taken over. This was tested for real with a hard kill on 21 Dec, see [`plug-20261221`](#sonarqube-says-no-the-plug-gets-pulled-plug-20261221). `npm run plug-test` runs the same check offline in a throwaway repository.
 
 ## Where to look
 
