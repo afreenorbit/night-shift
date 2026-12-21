@@ -46,24 +46,7 @@ test("prices an empty cart at zero and rejects bad input", () => {
   assert.throws(() => priceCart(smallCart, "flags"), TypeError);
 });
 
-test("legacy behaviour (flag legacy_tax_table): 17.5% VAT from the old rate table", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), legacy_tax_table: true });
-  assert.deepEqual(priceCart(smallCart, legacy), {
-    subtotal: 29.99,
-    discount: 0,
-    vat: 5.25,
-    total: 35.24
-  });
-});
-
 test("the receipt footer lists every VAT band", () => {
-  const footer = vatBandsFooter(isEnabled).split(" / ");
-  assert.equal(footer.length, 3);
-  for (const band of ["0%", "5%", "20%"]) assert.ok(footer.includes(band), `missing ${band}`);
+  assert.equal(vatBandsFooter(isEnabled), "0% / 5% / 20%");
   assert.throws(() => vatBandsFooter("flags"), TypeError);
-});
-
-test("legacy behaviour (flag legacy_tax_table): the footer lists the old bands", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), legacy_tax_table: true });
-  assert.equal(vatBandsFooter(legacy), "5% / 17.5%");
 });

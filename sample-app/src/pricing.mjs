@@ -14,7 +14,7 @@ export function priceCart(cart, isEnabled) {
 
   const discountCents = roundCents(applyRate(subtotalCents, discountRateBp));
   const taxableCents = subtotalCents - discountCents;
-  const vatCents = roundCents(applyRate(taxableCents, vatRate(isEnabled)));
+  const vatCents = roundCents(applyRate(taxableCents, vatRate()));
 
   return {
     subtotal: fromCents(subtotalCents),
@@ -51,13 +51,7 @@ function roundHalfToEven(value) {
   return floor % 2 === 0 ? floor : floor + 1;
 }
 
-// The VAT rates in force before the standard rate rose to 20%, in basis points.
-const LEGACY_VAT_RATES_BP = { standard: 1750, reduced: 500 };
-
-function vatRate(isEnabled) {
-  if (isEnabled("legacy_tax_table")) {
-    return LEGACY_VAT_RATES_BP.standard;
-  }
+function vatRate() {
   return VAT_RATE_BP;
 }
 
@@ -66,12 +60,7 @@ const VAT_BANDS_BP = { zero: 0, reduced: 500, standard: VAT_RATE_BP };
 
 export function vatBandsFooter(isEnabled) {
   assertFlagReader(isEnabled);
-  const legacy = isEnabled("legacy_tax_table");
-  const bands = Object.values(legacy ? LEGACY_VAT_RATES_BP : VAT_BANDS_BP);
-  bands.sort(legacy ? byRateAscending : undefined);
+  const bands = Object.values(VAT_BANDS_BP);
+  bands.sort((a, b) => a - b);
   return bands.map((rateBp) => `${rateBp / 100}%`).join(" / ");
-}
-
-function byRateAscending(a, b) {
-  return a - b;
 }
