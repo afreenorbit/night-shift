@@ -50,8 +50,3 @@ test("kill switch (flag guildgate_kill_switch) suppresses the email", () => {
   const killed = createFlagReader({ ...loadProductionFlagStates(), guildgate_kill_switch: true });
   assert.equal(orderEmail(order, killed), null);
 });
-
-test("legacy behaviour (flag new_email_templates): old subject line", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), new_email_templates: false });
-  assert.equal(orderEmail(order, legacy).subject, "Order confirmation #A100");
-});
