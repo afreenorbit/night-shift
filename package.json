@@ -10,7 +10,8 @@
     "test": "node --test test/*.test.mjs sample-app/test/*.test.mjs",
     "shift": "node --env-file-if-exists=.env src/cli.mjs",
     "plug-test": "node scripts/plug-test.mjs",
-    "timeline": "node scripts/timeline.mjs"
+    "timeline": "node scripts/timeline.mjs",
+    "report-pack": "node --env-file-if-exists=.env scripts/report-pack.mjs"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.8.0"

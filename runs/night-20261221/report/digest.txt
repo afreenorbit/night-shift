@@ -1,0 +1,28 @@
+Night shift night-20261221
+
+Good afternoon. Here is what happened while you were away:
+- 5 flags retired, 5 pull requests merged, all checks passed
+- No checks ran from 08:08 to 10:00 (1 h 52 min): the process was paused
+- SonarQube quality gate on main: Passed
+- Needs you: react ✅ on 2 flags in Discord
+
+Every change
+- rounding_v2: PR #2 https://github.com/afreenorbit/night-shift/pull/2 | commit 03f840d https://github.com/afreenorbit/night-shift/commit/03f840d815018f3430458db2ef33f2dd11e982ff | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=2
+- holiday_discount_2025: PR #3 https://github.com/afreenorbit/night-shift/pull/3 | commit 4804cfc https://github.com/afreenorbit/night-shift/commit/4804cfce708bcbf6594b91f5bbcf08bec901f21b | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=3
+- fuzzy_search: PR #4 https://github.com/afreenorbit/night-shift/pull/4 | commit 9b00ccd https://github.com/afreenorbit/night-shift/commit/9b00ccd60bafbce291f3dd2a288712d3a75e1e40 | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=4
+- free_shipping_threshold: PR #5 https://github.com/afreenorbit/night-shift/pull/5 | commit 4314da0 https://github.com/afreenorbit/night-shift/commit/4314da0cc6c16dcddaa916281b3277d025803ccb | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=5
+- new_email_templates: PR #6 https://github.com/afreenorbit/night-shift/pull/6 | commit 171d597 https://github.com/afreenorbit/night-shift/commit/171d597a295af94d6980eec4bf8a74c724c4c98a | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=6
+
+What went wrong
+- No checks ran from 08:08 to 10:00 (1 h 52 min): the process was paused, for example because the computer slept.
+- rounding_v2: Tirion exited incomplete (4 tool calls failed), but its change passed every check and was used.
+- holiday_discount_2025: Tirion exited failed, but its change passed every check and was used.
+- fuzzy_search: Tirion exited failed, but its change passed every check and was used.
+- free_shipping_threshold: Tirion exited incomplete (2 tool calls failed), but its change passed every check and was used.
+- new_email_templates: Tirion exited incomplete (2 tool calls failed), but its change passed every check and was used.
+
+Needs you
+- gift_wrap_option: react ✅ in #night-shift to approve retiring it.
+- legacy_tax_table: react ✅ in #night-shift to approve retiring it.
+
+Full report: https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/morning-report.md

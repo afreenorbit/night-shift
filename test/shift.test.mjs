@@ -393,6 +393,43 @@ test("Discord hears the start, each merge and block, the handover and the report
   assert.doesNotMatch(log, /Discord post failed/);
 });
 
+test("the report pack is posted after the morning report cards, and a failing synthesiser does not fail the shift", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true] }),
+    overrides: {
+      synthesiseVoice: async () => { throw new Error("no voice tonight"); },
+      svgToPng: async (svgPath, pngPath) => { await writeFile(pngPath, "png"); return { ok: true }; }
+    }
+  });
+  const posts = [];
+  const notifier = {
+    enabled: true,
+    post: async () => ({ ok: true }),
+    postEmbed: async (card) => { posts.push(card.title); return { ok: true }; },
+    postFiles: async ({ content, files }) => { posts.push({ content, names: files.map((file) => file.name) }); return { ok: true }; }
+  };
+  const state = await runShift({
+    root, shiftId: "pack", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier
+  });
+  assert.equal(state.flags.alpha_flow.state, "merged");
+  assert.ok(state.finishedAt);
+  assert.deepEqual(posts.slice(-3), [
+    "☀️ Morning report: shift pack",
+    "Details",
+    {
+      content: "Also from tonight's crew: the comic, a voice note, the dashboard and the email digest",
+      names: ["comic.png", "dashboard.html", "digest.html"]
+    }
+  ]);
+  const jsonl = (await readLines(join(root, "runs", "pack", "shift-log.jsonl"))).map((line) => JSON.parse(line));
+  assert.deepEqual(jsonl.filter((entry) => entry.message.startsWith("report pack")).map((entry) => [entry.role, entry.message]),
+    [["Supervisor", "report pack: voice-note.mp3 failed: no voice tonight"]]);
+  assert.ok(!(await missing(join(root, "runs", "pack", "report", "digest.eml"))));
+});
+
 test("Discord hears a restart with the flag and step it resumes from, not a fresh start", async (context) => {
   const root = await makeRoot(context);
   const shiftDir = join(root, "runs", "bounced");

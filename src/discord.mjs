@@ -1,5 +1,9 @@
+import { readFile } from "node:fs/promises";
+
 const maxMessageLength = 2000;
 const requestTimeoutMs = 10_000;
+const uploadTimeoutMs = 60_000;
+const maxAttachments = 4;
 const defaultRetryAfterSeconds = 1;
 const maxRetryAfterSeconds = 60;
 const username = "Night Shift";
@@ -166,12 +170,13 @@ export function buildEmbeds({ title, description, color, fields, url, footer } =
 
 /**
  * Posts to a Discord webhook. Disabled when no URL is configured.
- * `post` never throws, and no returned reason or thrown message contains the webhook URL (a secret).
+ * `post`, `postEmbed` and `postFiles` never throw, and no returned reason or thrown message contains the webhook
+ * URL (a secret).
  */
 export function createDiscordNotifier({ webhookUrl, fetch: request = globalThis.fetch, sleep = defaultSleep } = {}) {
   if (webhookUrl === undefined || webhookUrl === null || (typeof webhookUrl === "string" && webhookUrl.trim() === "")) {
     const skipped = async () => ({ ok: true, skipped: true });
-    return { enabled: false, post: skipped, postEmbed: skipped };
+    return { enabled: false, post: skipped, postEmbed: skipped, postFiles: skipped };
   }
   if (!isWebhookUrl(webhookUrl)) {
     throw new TypeError(
@@ -180,15 +185,19 @@ export function createDiscordNotifier({ webhookUrl, fetch: request = globalThis.
   }
 
   async function postOne(payload) {
+    return send(() => ({
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, ...payload }),
+      signal: AbortSignal.timeout(requestTimeoutMs)
+    }));
+  }
+
+  // One request, retried once after a 429; `init()` builds each attempt's headers, body and signal.
+  async function send(init) {
     for (let attempt = 0; ; attempt += 1) {
       let response;
       try {
-        response = await request(webhookUrl, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ username, ...payload }),
-          signal: AbortSignal.timeout(requestTimeoutMs)
-        });
+        response = await request(webhookUrl, { method: "POST", ...init() });
       } catch {
         // The error may carry the URL in its message or cause, so it is not passed on.
         return { ok: false, reason: "Discord could not be reached" };
@@ -244,7 +253,41 @@ export function createDiscordNotifier({ webhookUrl, fetch: request = globalThis.
     }
   }
 
-  return { enabled: true, post, postEmbed };
+  /**
+   * Posts one message with up to four attachments: `{ content, files: [{ path, name }] }`, as
+   * multipart/form-data with `payload_json` and `files[n]`. Never throws, like `post`.
+   */
+  async function postFiles({ content, files } = {}) {
+    try {
+      const wanted = (Array.isArray(files) ? files : []).slice(0, maxAttachments);
+      if (wanted.length === 0) return { ok: false, reason: "Nothing to post" };
+      const attachments = [];
+      for (const { path, name } of wanted) {
+        try {
+          attachments.push({ name, blob: new Blob([await readFile(path)]) });
+        } catch {
+          return { ok: false, reason: `Could not read the attachment ${name}` };
+        }
+      }
+      const payload = JSON.stringify({
+        username,
+        content: clip(content, maxMessageLength),
+        attachments: attachments.map(({ name }, id) => ({ id, filename: name }))
+      });
+      const result = await send(() => {
+        // fetch sets the multipart content type and its boundary from the form itself.
+        const body = new FormData();
+        body.append("payload_json", payload);
+        attachments.forEach(({ name, blob }, index) => body.append(`files[${index}]`, blob, name));
+        return { body, signal: AbortSignal.timeout(uploadTimeoutMs) };
+      });
+      return result.ok ? { ok: true, files: attachments.length } : result;
+    } catch {
+      return { ok: false, reason: "Posting to Discord failed" };
+    }
+  }
+
+  return { enabled: true, post, postEmbed, postFiles };
 }
 
 function splitRow(line) {

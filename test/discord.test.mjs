@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { buildEmbeds, COLORS, createDiscordNotifier, markdownForDiscord, sonarBranchUrl } from "../src/discord.mjs";
 
@@ -206,6 +209,60 @@ test("postEmbed retries a 429 once, reports failures without the URL, and refuse
   const offline = createDiscordNotifier({ webhookUrl, fetch: async (url) => { throw new Error(url); } });
   assertNoSecret(JSON.stringify(await offline.postEmbed({ title: "t" })));
   assert.deepEqual(await failing.postEmbed({ description: "  " }), { ok: false, reason: "Nothing to post" });
+});
+
+test("postFiles sends payload_json and the files in one multipart message, retrying a 429 once", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "night-shift-discord-"));
+  context.after(() => rm(directory, { force: true, recursive: true }));
+  const files = [];
+  for (const name of ["comic.png", "voice-note.mp3", "dashboard.html", "digest.html", "extra.txt"]) {
+    await writeFile(join(directory, name), `contents of ${name}`);
+    files.push({ path: join(directory, name), name });
+  }
+  const calls = [];
+  const responses = [Response.json({ retry_after: 0.5 }, { status: 429 }), new Response(null, { status: 204 })];
+  const sleeps = [];
+  const notifier = createDiscordNotifier({
+    webhookUrl,
+    fetch: async (url, init) => { calls.push({ url, init }); return responses.shift(); },
+    sleep: async (ms) => { sleeps.push(ms); }
+  });
+  assert.deepEqual(await notifier.postFiles({ content: "Also from tonight's crew", files }), { ok: true, files: 4 });
+  assert.deepEqual(sleeps, [500]);
+  assert.equal(calls.length, 2);
+  const { url, init } = calls[1];
+  assert.equal(url, webhookUrl);
+  assert.equal(init.method, "POST");
+  assert.ok(init.body instanceof FormData);
+  assert.equal(init.headers, undefined, "fetch sets the multipart boundary itself");
+  assert.deepEqual([...init.body.keys()], ["payload_json", "files[0]", "files[1]", "files[2]", "files[3]"]);
+  const payload = JSON.parse(init.body.get("payload_json"));
+  assert.equal(payload.username, "Night Shift");
+  assert.equal(payload.content, "Also from tonight's crew");
+  assert.equal(init.body.get("files[1]").name, "voice-note.mp3");
+  assert.equal(await init.body.get("files[1]").text(), "contents of voice-note.mp3");
+});
+
+test("postFiles never throws and its reasons never contain the webhook URL", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "night-shift-discord-"));
+  context.after(() => rm(directory, { force: true, recursive: true }));
+  const path = join(directory, "digest.html");
+  await writeFile(path, "<p>hi</p>");
+  const files = [{ path, name: "digest.html" }];
+  const fetches = [
+    async (url) => { throw new Error(`fetch failed for ${url}`); },
+    async () => new Response(webhookUrl, { status: 413 })
+  ];
+  for (const fetch of fetches) {
+    const result = await createDiscordNotifier({ webhookUrl, fetch }).postFiles({ content: "x", files });
+    assert.equal(result.ok, false);
+    assertNoSecret(JSON.stringify(result));
+  }
+  const notifier = createDiscordNotifier({ webhookUrl, fetch: async () => { throw new Error("must not be called"); } });
+  assert.deepEqual(await notifier.postFiles({ content: "x", files: [] }), { ok: false, reason: "Nothing to post" });
+  assert.deepEqual(await notifier.postFiles({ content: "x", files: [{ path: join(directory, "gone"), name: "gone" }] }),
+    { ok: false, reason: "Could not read the attachment gone" });
+  assert.deepEqual(await createDiscordNotifier().postFiles({ content: "x", files }), { ok: true, skipped: true });
 });
 
 test("buildEmbeds keeps every card inside Discord's limits and drops bad colours and links", () => {

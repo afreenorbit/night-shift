@@ -6,8 +6,10 @@ import { createCrewDeps } from "./crew-deps.mjs";
 import { createDiscordNotifier } from "./discord.mjs";
 import { createDiscordApprovals } from "./discord-approvals.mjs";
 import { DEFAULT_GITHUB_REPOSITORY, parseRepository } from "./github-checks.mjs";
+import { svgToPng } from "./render-png.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 import { createShiftLog, runShift } from "./shift.mjs";
+import { synthesiseVoice } from "./voice.mjs";
 
 const usage = "Usage: npm run shift -- --shift <id> [--hours 6] [--interval-minutes 10]";
 
@@ -102,14 +104,19 @@ try {
 } catch (error) {
   fail(`GITHUB_REPOSITORY is not usable: ${error.message}.`);
 }
-const deps = createCrewDeps({
-  root,
-  projectKey,
-  tirionBin: process.env.TIRION_BIN || "tirion",
-  tirionModel: process.env.TIRION_MODEL || "claude-opus-5-5",
-  githubRepository,
-  githubToken: process.env.GITHUB_TOKEN.trim()
-});
+const deps = {
+  ...createCrewDeps({
+    root,
+    projectKey,
+    tirionBin: process.env.TIRION_BIN || "tirion",
+    tirionModel: process.env.TIRION_MODEL || "claude-opus-5-5",
+    githubRepository,
+    githubToken: process.env.GITHUB_TOKEN.trim()
+  }),
+  // The report pack's mp3 and PNG. Only here, so tests and the plug test never call Python or Chrome.
+  synthesiseVoice,
+  svgToPng
+};
 
 try {
   await runShift({

@@ -14,6 +14,8 @@ runs/*/**
 !runs/*/flags/
 !runs/*/flags/*/
 !runs/*/flags/*/events.jsonl
+!runs/*/report/
+!runs/*/report/*
 # Never commit worktrees, checkpoints, journals, session stores or the lock.
 runs/*/flags/*/work/
 runs/*/**/checkpoint.json

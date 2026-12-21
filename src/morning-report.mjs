@@ -40,13 +40,13 @@ function cell(text) {
   return String(text).replaceAll("|", "\\|");
 }
 
-function flagEntries(state) {
+export function flagEntries(state) {
   return Object.entries(state.flags ?? {})
     .map(([name, entry]) => ({ name, ...entry }))
     .sort((a, b) => (a.approvedAfterMinutes ?? Infinity) - (b.approvedAfterMinutes ?? Infinity) || a.name.localeCompare(b.name));
 }
 
-function jobEntries(state) {
+export function jobEntries(state) {
   return Object.entries(state.jobs ?? {})
     .map(([name, entry]) => ({ name, ...entry }))
     .sort((a, b) => String(a.queuedAt ?? "").localeCompare(String(b.queuedAt ?? "")) || a.name.localeCompare(b.name));
@@ -277,7 +277,7 @@ function pauseLine(state, pause) {
 }
 
 /** Flags whose Discord approval request is still waiting for a ✅, by name. */
-function pendingApprovals(state, discordApprovals) {
+export function pendingApprovals(state, discordApprovals) {
   return Object.entries(discordApprovals?.requests ?? {})
     .filter(([name, request]) => {
       const entry = state.flags?.[name];
@@ -288,7 +288,7 @@ function pendingApprovals(state, discordApprovals) {
     .sort((a, b) => a.localeCompare(b));
 }
 
-function whatWentWrong(state, flags, jobs, discordApprovals) {
+export function whatWentWrong(state, flags, jobs, discordApprovals) {
   const lines = (state.restarts ?? []).map((restart) => restartLine(restart));
   for (const pause of findPauses(state)) lines.push(pauseLine(state, pause));
   for (const check of state.checks ?? []) {
@@ -597,7 +597,7 @@ export function renderMorningReport(state, { shiftDir, discordApprovals, now = D
   return out.join("\n");
 }
 
-async function readDiscordApprovals(shiftDir) {
+export async function readDiscordApprovals(shiftDir) {
   try {
     return JSON.parse(await readFile(join(shiftDir, "discord-approvals.json"), "utf8"));
   } catch {
@@ -626,7 +626,7 @@ async function readJsonLines(path) {
  * `state` with each restart's `stoppedAt`: the last shift-log line or workflow event the stopped process
  * left before it. A restart without one keeps no `stoppedAt`.
  */
-async function withStopTimes(state, shiftDir) {
+export async function withStopTimes(state, shiftDir) {
   if (!state.restarts?.length) return state;
   // The new process logs that it took over the lock just before it records the restart.
   const log = (await readJsonLines(join(shiftDir, "shift-log.jsonl")))

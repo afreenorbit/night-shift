@@ -14,6 +14,7 @@ import { runJanitorWorkflow as defaultRunJanitorWorkflow } from "./janitor-workf
 import {
   ALREADY_REMOVED, COMMIT_URL, commitLink, crewSignOff, handoverCard, localTime, needsHumanReason, prLink, prOf, writeMorningReport
 } from "./morning-report.mjs";
+import { writeReportPack } from "./report-pack.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
 import { compareCodeUnits } from "./compare.mjs";
 
@@ -27,6 +28,8 @@ export { ALREADY_REMOVED };
 // Where a shift's morning report lives once it is committed.
 const REPORT_URL = "https://github.com/afreenorbit/night-shift/blob/main/runs/";
 const DETAIL_SECTIONS = new Set(["Flags", "What went wrong", "Needs a human"]);
+const PACK_MESSAGE = "Also from tonight's crew: the comic, a voice note, the dashboard and the email digest";
+const PACK_ATTACHMENTS = ["comic.png", "voice-note.mp3", "dashboard.html", "digest.html"];
 
 function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -236,6 +239,8 @@ export function morningReportCards(markdown, state, { discordApprovals, now } = 
  * and once per flag per shift; a ✅ from a listed approver makes the flag due at once, and the request gets
  * a reply when the flag merges or is blocked. Requests and results live in `discord-approvals.json`.
  * Every flag and job with a pull request records it as `pr` (`{ number, url }`) as soon as it is opened.
+ * At the end the report pack (see writeReportPack) is written to `runs/<shiftId>/report/` and posted to Discord.
+ * `deps.synthesiseVoice` and `deps.svgToPng`, when given, add the voice note's mp3 and the comic's PNG.
  */
 export async function runShift({
   root, shiftId, hours = 6, intervalMinutes = 10, now = Date.now, sleep = defaultSleep,
@@ -683,6 +688,41 @@ export async function runShift({
       }
     }
 
+    // The report in its other formats. Each part is a courtesy: a failure is logged once and the shift still ends.
+    async function sendReportPack() {
+      const failed = (what, reason) => log("Supervisor", `report pack: ${what} failed: ${reason}`, { reportPack: "failed" });
+      let pack;
+      try {
+        pack = await writeReportPack(shiftDir, { now: clock(), synthesise: deps.synthesiseVoice });
+      } catch (error) {
+        await failed("writing it", error.message);
+        return;
+      }
+      const { files, errors } = pack;
+      for (const { format, message } of errors) await failed(format, message);
+      if (deps.svgToPng && files["comic.svg"]) {
+        const png = join(shiftDir, "report", "comic.png");
+        let result;
+        try {
+          await rm(png, { force: true });
+          result = await deps.svgToPng(files["comic.svg"], png, { width: 1600, height: 900 });
+        } catch (error) {
+          result = { ok: false, reason: error.message };
+        }
+        if (result?.ok) files["comic.png"] = png;
+        else await failed("comic.png", result?.reason ?? "no reason given");
+      }
+      const attachments = PACK_ATTACHMENTS.filter((name) => files[name]).map((name) => ({ path: files[name], name }));
+      if (!notifier?.enabled || typeof notifier.postFiles !== "function" || attachments.length === 0) return;
+      let result;
+      try {
+        result = await notifier.postFiles({ content: PACK_MESSAGE, files: attachments });
+      } catch {
+        result = { ok: false, reason: "the notifier threw an error" };
+      }
+      if (!result?.ok) await failed("posting it to Discord", result?.reason ?? "no reason given");
+    }
+
     if (resumeFlag) await runFlag(resumeFlag, { resume: true });
     if (resumeJob) await runJob(resumeJob, { resume: true });
 
@@ -708,6 +748,7 @@ export async function runShift({
 
     await check({ final: true });
     state.finishedAt = iso(clock());
+    if (sonarProjectKey) state.sonarProjectKey = sonarProjectKey;
     await save();
     const flags = Object.values(state.flags);
     const count = (name) => flags.filter((entry) => entry.state === name).length;
@@ -728,6 +769,7 @@ export async function runShift({
         title: `☀️ Night shift ${shiftId} finished`, color: COLORS.info, description: summary
       });
     }
+    await sendReportPack();
     return state;
   } finally {
     await releaseLock(lock.path);
