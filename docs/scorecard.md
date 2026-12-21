@@ -96,4 +96,4 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
 ## 5. Demo video (10)
 
 A 43-second intro is rendered (Graveyard Crew, with the morning report scene). The full demo, 3 minutes or less, is
-not recorded yet. Plan: [submission/demo-script.md](submission/demo-script.md).
+not recorded yet.

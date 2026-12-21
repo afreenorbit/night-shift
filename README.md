@@ -2,7 +2,7 @@
 
 Product owners approve feature-flag retirements during the day, and every approval leaves dead code behind: the `if (isEnabled(...))` checks, the branch nobody takes any more, the tests for it. Nobody wants to spend a sprint on that. Graveyard Crew, built for the WeMakeDevs Night Shift hackathon, does it overnight. While the team sleeps, it removes retired flags from the `sample-app/` storefront, has Tirion write each change, opens a pull request for it, and lets SonarQube decide whether that pull request is merged into `main`. At the end of the shift the team gets a short, honest report: what merged, what got stuck and why.
 
-Evidence for every judging criterion, in one place: [docs/evidence.md](docs/evidence.md) · Scorecard: [docs/scorecard.md](docs/scorecard.md)
+How it scores against each judging criterion, with evidence: [docs/scorecard.md](docs/scorecard.md)
 
 ## The judged run: `evening-20261221`, 6 hours unattended
 
