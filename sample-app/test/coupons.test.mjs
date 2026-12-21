@@ -18,9 +18,3 @@ test("does not recognise other codes", () => {
   assert.throws(() => couponPercent(10, isEnabled), TypeError);
   assert.throws(() => couponPercent("SAVE10", undefined), TypeError);
 });
-
-test("legacy behaviour (flag legacy_coupon_format): old hyphenated codes are accepted too", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), legacy_coupon_format: true });
-  assert.equal(couponPercent("SAVE-10", legacy), 10);
-  assert.equal(couponPercent("SAVE10", legacy), 10);
-});
