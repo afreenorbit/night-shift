@@ -60,7 +60,6 @@ export function assertDate(value, label) {
   }
 }
 
-const SAVED_CART_DAYS = 7;
 const LONG_SAVED_CART_DAYS = 30;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -69,6 +68,5 @@ export function isSavedCartExpired(savedAt, now, isEnabled) {
   assertFlagReader(isEnabled);
   assertDate(savedAt, "savedAt");
   assertDate(now, "now");
-  const days = isEnabled("saved_cart_30d") ? LONG_SAVED_CART_DAYS : SAVED_CART_DAYS;
-  return now.getTime() - savedAt.getTime() > days * MS_PER_DAY;
+  return now.getTime() - savedAt.getTime() > LONG_SAVED_CART_DAYS * MS_PER_DAY;
 }

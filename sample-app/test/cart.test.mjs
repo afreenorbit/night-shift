@@ -50,9 +50,3 @@ test("saved cart expiry needs valid dates and a flag reader", () => {
   assert.throws(() => isSavedCartExpired(savedAt, new Date("nonsense"), isEnabled), TypeError);
   assert.throws(() => isSavedCartExpired(savedAt, savedAt, undefined), TypeError);
 });
-
-test("legacy behaviour (flag saved_cart_30d): a saved cart expires after 7 days", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), saved_cart_30d: false });
-  assert.equal(isSavedCartExpired(savedAt, new Date("2025-12-08T00:00:00Z"), legacy), false);
-  assert.equal(isSavedCartExpired(savedAt, new Date("2025-12-08T00:00:00.001Z"), legacy), true);
-});
