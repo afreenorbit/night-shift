@@ -61,6 +61,6 @@ const VAT_BANDS_BP = { zero: 0, reduced: 500, standard: VAT_RATE_BP };
 export function vatBandsFooter(isEnabled) {
   assertFlagReader(isEnabled);
   const bands = Object.values(VAT_BANDS_BP);
-  bands.sort();
+  bands.sort((a, b) => a - b);
   return bands.map((rateBp) => `${rateBp / 100}%`).join(" / ");
 }

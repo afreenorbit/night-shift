@@ -47,8 +47,6 @@ test("prices an empty cart at zero and rejects bad input", () => {
 });
 
 test("the receipt footer lists every VAT band", () => {
-  const footer = vatBandsFooter(isEnabled).split(" / ");
-  assert.equal(footer.length, 3);
-  for (const band of ["0%", "5%", "20%"]) assert.ok(footer.includes(band), `missing ${band}`);
+  assert.equal(vatBandsFooter(isEnabled), "0% / 5% / 20%");
   assert.throws(() => vatBandsFooter("flags"), TypeError);
 });
