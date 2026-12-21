@@ -39,8 +39,6 @@ export function buildOrderSummary(cart, isEnabled) {
     subtotal: fromCents(cartSubtotalCents(cart)),
     nextStep: checkoutDestination(isEnabled)
   };
-  if (isEnabled("gift_wrap_option")) {
-    summary.giftWrap = { price: fromCents(GIFT_WRAP_CENTS) };
-  }
+  summary.giftWrap = { price: fromCents(GIFT_WRAP_CENTS) };
   return summary;
 }
