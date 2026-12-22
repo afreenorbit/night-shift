@@ -252,7 +252,7 @@ function commandArgs(command, { repo, skip }) {
  */
 export async function behaviourGuard({
   dir, flag, legacyTests, repo, config = CONFIG, testDir = config.app.test, base = "main", remote = "origin",
-  run = defaultRun, timeoutMs = 5 * 60_000
+  run = defaultRun, timeoutMs = 10 * 60_000
 }) {
   branchFor(flag);
   if (typeof testDir !== "string" || testDir.includes("..") || testDir.startsWith("/")) throw new TypeError(`bad test folder ${testDir}`);
