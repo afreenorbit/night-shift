@@ -1,5 +1,8 @@
+import { assertFlagReader } from "./cart.mjs";
+
 // Product search for the storefront search box.
-export function searchProducts(products, query) {
+export function searchProducts(products, query, isEnabled) {
+  assertFlagReader(isEnabled);
   if (!Array.isArray(products)) {
     throw new TypeError("products must be an array");
   }
@@ -9,7 +12,8 @@ export function searchProducts(products, query) {
   products.forEach((product, index) => assertProduct(product, index));
 
   const needle = query.trim();
-  if (needle === "") {
+  const minLength = isEnabled("search_min_two_chars") ? 2 : 1;
+  if (needle.length < minLength) {
     return [];
   }
 

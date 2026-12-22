@@ -180,6 +180,46 @@
         "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
         "production": { "enabled": true, "segmentOverrides": 1, "identityOverrides": 0 }
       }
+    },
+    {
+      "name": "gift_message_120",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 0,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "free_returns_label",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 0,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "search_min_two_chars",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 0,
+      "states": {
+        "staging": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": true, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
+    },
+    {
+      "name": "parcel_bands_v1",
+      "type": "boolean",
+      "retirementApproved": true,
+      "approvedAfterMinutes": 0,
+      "states": {
+        "staging": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 },
+        "production": { "enabled": false, "segmentOverrides": 0, "identityOverrides": 0 }
+      }
     }
   ]
 }

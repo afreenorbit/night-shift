@@ -73,3 +73,28 @@ argument, `v1 ? byPointsAscending : undefined`.
 **What the crew is expected to do.** Retiring the flag leaves a plain `thresholds.sort()` as new code in the pull
 request. SonarQube should flag S2871 and fail the gate, the crew sends the issue back to Tirion, and the pull request
 merges only after the fix. The other six flags added for this shift have no planted issue.
+
+## Planted for the 22 Dec live kill shift
+
+**What.** The same bug again, behind the new flag `parcel_bands_v1` (off in staging and production, approved 0 minutes
+into the shift). `parcelWeightBands` in `sample-app/src/shipping.mjs` should return the band limits in grams, lightest
+first (current `[500, 2000, 10000, 30000]`, legacy v1 `[1000, 5000, 20000]`):
+
+```js
+const v1 = isEnabled("parcel_bands_v1");
+const bands = [...(v1 ? PARCEL_BANDS_V1 : PARCEL_BANDS)];
+bands.sort(v1 ? byGramsAscending : undefined);
+```
+
+With the flag off the current bands sort alphabetically: `10000, 2000, 30000, 500`. The test of the current branch checks
+only membership and length, so `npm test` passes. The legacy test (`legacy behaviour (flag parcel_bands_v1): ...`) checks
+the order of the v1 bands.
+
+**Why SonarQube cannot see it on `main`.** S2871 is raised on a bare `.sort()` of numbers, and this call passes an
+argument, `v1 ? byGramsAscending : undefined`.
+
+**What the crew is expected to do.** Retiring the flag leaves a plain `bands.sort()` as new code in the pull request.
+SonarQube should flag S2871 and fail the gate, and the crew sends the issue back to Tirion. If Tirion changes a test while
+fixing it (for example to assert the order), the crew's guard may hold the repair for a person instead of pushing it.
+The other three flags added for this shift (`gift_message_120`, `free_returns_label`, `search_min_two_chars`) are clean
+code with no planted issue.
