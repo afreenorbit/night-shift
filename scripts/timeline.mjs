@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { COMMIT_URL, prOf } from "../src/morning-report.mjs";
+import { DEFAULT_GITHUB_REPOSITORY, parseRepository } from "../src/github-checks.mjs";
 import { resolveRunDirectory } from "../src/run-directory.mjs";
 
 /** The steps of a flag lane, in workflow order. */
@@ -50,8 +51,21 @@ function safeUrl(value) {
   }
 }
 
-function commitUrl(sha) {
-  return typeof sha === "string" && /^[0-9a-f]{7,64}$/i.test(sha) ? `${COMMIT_URL}${sha}` : null;
+/** The shift's own `owner/name` when it is a valid GitHub repository name, otherwise the default. */
+function repositoryOf(state) {
+  const value = state.githubRepository;
+  if (typeof value !== "string") return DEFAULT_GITHUB_REPOSITORY;
+  try {
+    const { owner, repo } = parseRepository(value);
+    return value === `${owner}/${repo}` ? value : DEFAULT_GITHUB_REPOSITORY;
+  } catch {
+    return DEFAULT_GITHUB_REPOSITORY;
+  }
+}
+
+function commitUrl(sha, repository = DEFAULT_GITHUB_REPOSITORY) {
+  if (typeof sha !== "string" || !/^[0-9a-f]{7,64}$/i.test(sha)) return null;
+  return repository === DEFAULT_GITHUB_REPOSITORY ? `${COMMIT_URL}${sha}` : `https://github.com/${repository}/commit/${sha}`;
 }
 
 function time(value) {
@@ -205,25 +219,42 @@ function flagEntries(state) {
   return Object.entries(state.flags ?? {}).map(([name, entry]) => ({ name, ...(entry ?? {}) }));
 }
 
+function jobEntries(state) {
+  const jobs = state.jobs && typeof state.jobs === "object" ? state.jobs : {};
+  return Object.entries(jobs).map(([name, entry]) => ({ name, ...(entry ?? {}) }));
+}
+
+/** `2 issues in app/components/error.js`, `1 issue in …`; null when the job lists no issues. */
+function jobSummary(job) {
+  if (!Array.isArray(job.issues)) return null;
+  const count = `${job.issues.length} ${job.issues.length === 1 ? "issue" : "issues"}`;
+  return typeof job.file === "string" && job.file ? `${count} in ${job.file}` : count;
+}
+
 /** The timeline page as HTML, from shift.json (`state`) and the shift log lines (`log`). */
 export function renderTimeline(state, log = []) {
   const shiftId = state.shiftId ?? "?";
   const flags = flagEntries(state);
+  const jobs = jobEntries(state);
+  const repository = repositoryOf(state);
   const restarts = (state.restarts ?? []).filter((restart) => time(restart?.at) !== null);
   const checks = (state.checks ?? []).filter((check) => time(check?.at) !== null);
-  const count = (name) => flags.filter((entry) => entry.state === name).length;
+  const count = (name) => [...flags, ...jobs].filter((entry) => entry.state === name).length;
   const logTimes = log.map((entry) => time(entry.at)).filter((ms) => ms !== null);
 
-  const lanes = flags
-    .filter((flag) => flag.state !== "skipped" && (flag.startedAt || log.some((entry) => entry.flag === flag.name && stageFor(entry))))
-    .map((flag) => {
-      const entries = log.filter((entry) => entry.flag === flag.name);
-      return {
-        flag, entries,
-        blocks: laneBlocks(entries, { startedAt: flag.startedAt, restarts: restarts.map((restart) => restart.at) })
-      };
-    })
-    .sort((a, b) => (time(a.flag.startedAt) ?? a.blocks[0]?.start ?? Infinity) - (time(b.flag.startedAt) ?? b.blocks[0]?.start ?? Infinity));
+  const laneFor = (kind) => (flag) => {
+    const entries = log.filter((entry) => entry[kind] === flag.name);
+    return {
+      kind, flag, entries,
+      blocks: laneBlocks(entries, { startedAt: flag.startedAt, restarts: restarts.map((restart) => restart.at) })
+    };
+  };
+  const started = (kind) => (flag) => flag.state !== "skipped" &&
+    (flag.startedAt || log.some((entry) => entry[kind] === flag.name && stageFor(entry)));
+  const lanes = [
+    ...flags.filter(started("flag")).map(laneFor("flag")),
+    ...jobs.filter(started("job")).map(laneFor("job"))
+  ].sort((a, b) => (time(a.flag.startedAt) ?? a.blocks[0]?.start ?? Infinity) - (time(b.flag.startedAt) ?? b.blocks[0]?.start ?? Infinity));
 
   const t0 = time(state.startedAt) ?? (logTimes.length > 0 ? Math.min(...logTimes) : 0);
   const endCandidates = [time(state.finishedAt) ?? time(state.updatedAt), ...logTimes, ...lanes.flatMap((lane) => lane.blocks.map((block) => block.end))]
@@ -292,7 +323,7 @@ export function renderTimeline(state, log = []) {
     `<div class="track checks">${checkMarks}${restartLines}</div></div>`);
 
   if (lanes.length === 0) out.push("<p class=\"empty\">No flag was worked on during this shift.</p>");
-  for (const { flag, entries, blocks } of lanes) {
+  for (const { kind, flag, entries, blocks } of lanes) {
     const result = flag.result ?? {};
     const sha = result.merge?.status === "merged" ? result.merge.sha : null;
     const sonarUrl = safeUrl(result.publish?.gate?.url) ?? mainGateUrl;
@@ -305,13 +336,13 @@ export function renderTimeline(state, log = []) {
     const outcomeClass = outcome === "merged" ? "done" : outcome === "failed" ? "failed" : "held";
     const links = [
       prUrl ? link(prUrl, `PR #${pr.number}`) : "",
-      sha && commitUrl(sha) ? link(commitUrl(sha), `commit ${sha.slice(0, 7)}`) : "",
+      sha && commitUrl(sha, repository) ? link(commitUrl(sha, repository), `commit ${sha.slice(0, 7)}`) : "",
       sonarUrl ? link(sonarUrl, "SonarQube") : "",
       ciUrl ? link(ciUrl, `GitHub Actions ${result.publish.ci.status ?? ""}`.trim()) : ""
     ].filter(Boolean).join(" · ");
     const branch = result.branch ?? result.publish?.branch ?? null;
     const sub = [
-      typeof flag.keep === "boolean" ? `kept ${flag.keep ? "on" : "off"}` : null,
+      kind === "job" ? jobSummary(flag) : typeof flag.keep === "boolean" ? `kept ${flag.keep ? "on" : "off"}` : null,
       started !== null && finished !== null ? formatDuration(finished - started) : null,
       branch
     ].filter(Boolean).map(escapeHtml).join(" · ");
@@ -340,7 +371,9 @@ export function renderTimeline(state, log = []) {
     out.push(`<p>Skipped, never touched: ${skipped.map((flag) =>
       `<code>${escapeHtml(flag.name)}</code> (${escapeHtml(flag.reason ?? "no reason recorded")})`).join(", ")}.</p>`);
   }
-  const waiting = flags.filter((flag) => flag.state === "queued" && !lanes.some((lane) => lane.flag.name === flag.name));
+  const waiting = [...flags.map((flag) => ({ kind: "flag", flag })), ...jobs.map((flag) => ({ kind: "job", flag }))]
+    .filter(({ kind, flag }) => flag.state === "queued" && !lanes.some((lane) => lane.kind === kind && lane.flag.name === flag.name))
+    .map(({ flag }) => flag);
   if (waiting.length > 0) out.push(`<p>Queued, not started: ${waiting.map((flag) => `<code>${escapeHtml(flag.name)}</code>`).join(", ")}.</p>`);
   out.push(`<p>Built from <code>runs/${escapeHtml(shiftId)}/shift.json</code> and <code>shift-log.jsonl</code>. ` +
     "Times are local. Each block runs from the end of the previous one to its log line.</p>", "</footer>", "</body>", "</html>", "");
