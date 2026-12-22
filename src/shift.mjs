@@ -338,11 +338,17 @@ export async function runShift({
       Object.assign(state, recorded);
       const endMs = Date.parse(state.startedAt) + hours * 3_600_000;
       if (state.finishedAt && clock() >= endMs) {
+        if (state.delivery && (!state.delivery.cards || !state.delivery.pack)) {
+          await log("Supervisor", `shift ${shiftId} finished at ${localTime(state.finishedAt)}, but its report was not fully sent; sending the rest`);
+          await deliverReport();
+          return state;
+        }
         await log("Supervisor", `shift ${shiftId} already finished at ${localTime(state.finishedAt)}; nothing to do`);
         await report();
         return state;
       }
       state.finishedAt = null;
+      state.delivery = null;
       resumeFlag = Object.entries(state.flags).find(([, entry]) => entry.state === "running")?.[0] ?? null;
       resumeJob = resumeFlag ? null : Object.entries(state.jobs).find(([, entry]) => entry.state === "running")?.[0] ?? null;
       let resumedStep = null;
@@ -733,6 +739,40 @@ export async function runShift({
       if (!result?.ok) await failed("posting it to Discord", result?.reason ?? "no reason given");
     }
 
+    function flagCounts() {
+      const flags = Object.values(state.flags);
+      return { flags, count: (name) => flags.filter((entry) => entry.state === name).length };
+    }
+
+    // The closing part of a shift: the report cards, then the report pack. Each part is saved as sent in `state.delivery`,
+    // so a restart after the end sends only what is missing. The one message that was in flight when the process died
+    // may be sent a second time; nothing else is.
+    async function deliverReport() {
+      if (!state.delivery.cards) {
+        const { count } = flagCounts();
+        const morningReport = await report();
+        const summary = `${count("merged")} merged, ${count("blocked")} blocked, ${count("failed")} failed, ${count("skipped")} skipped.` +
+          `${janitorCounts(state.jobs) ? ` ${janitorCounts(state.jobs)}.` : ""}`;
+        if (morningReport) {
+          const [handover, details] = morningReportCards(morningReport.text, morningReport.state, morningReport);
+          await notify(`${handover.title}\n${handover.description}\n${handover.url}`, handover);
+          await notify(details.description, details);
+        } else {
+          // Without a report there is no handover card, so this is how Discord learns the shift is over.
+          await notify(`☀️ Night shift **${shiftId}** finished: ${summary}`, {
+            title: `☀️ Night shift ${shiftId} finished`, color: COLORS.info, description: summary
+          });
+        }
+        state.delivery.cards = iso(clock());
+        await save();
+      }
+      if (!state.delivery.pack) {
+        await sendReportPack();
+        state.delivery.pack = iso(clock());
+        await save();
+      }
+    }
+
     if (resumeFlag) await runFlag(resumeFlag, { resume: true });
     if (resumeJob) await runJob(resumeJob, { resume: true });
 
@@ -758,28 +798,15 @@ export async function runShift({
 
     await check({ final: true });
     state.finishedAt = iso(clock());
+    state.delivery = { cards: null, pack: null };
     if (sonarProjectKey) state.sonarProjectKey = sonarProjectKey;
     await save();
-    const flags = Object.values(state.flags);
-    const count = (name) => flags.filter((entry) => entry.state === name).length;
+    const { count, flags } = flagCounts();
     await log("Supervisor", `shift over: ${count("merged")} merged, ${count("blocked")} blocked, ${count("failed")} failed, ` +
       `${count("skipped")} skipped, ${flags.filter((entry) => !finishedStates.has(entry.state)).length} not started; ` +
       `${janitorCounts(state.jobs) ? `${janitorCounts(state.jobs)}; ` : ""}` +
       `${state.checks.length} checks, ${state.restarts.length} restarts`);
-    const morningReport = await report();
-    const summary = `${count("merged")} merged, ${count("blocked")} blocked, ${count("failed")} failed, ${count("skipped")} skipped.` +
-      `${janitorCounts(state.jobs) ? ` ${janitorCounts(state.jobs)}.` : ""}`;
-    if (morningReport) {
-      const [handover, details] = morningReportCards(morningReport.text, morningReport.state, morningReport);
-      await notify(`${handover.title}\n${handover.description}\n${handover.url}`, handover);
-      await notify(details.description, details);
-    } else {
-      // Without a report there is no handover card, so this is how Discord learns the shift is over.
-      await notify(`☀️ Night shift **${shiftId}** finished: ${summary}`, {
-        title: `☀️ Night shift ${shiftId} finished`, color: COLORS.info, description: summary
-      });
-    }
-    await sendReportPack();
+    await deliverReport();
     return state;
   } finally {
     await releaseLock(lock.path);

@@ -430,6 +430,77 @@ test("the report pack is posted after the morning report cards, and a failing sy
   assert.ok(!(await missing(join(root, "runs", "pack", "report", "digest.eml"))));
 });
 
+test("a shift killed while sending its report sends only the missing parts when it is started again", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true] }),
+    overrides: {
+      synthesiseVoice: async () => { throw new Error("no voice tonight"); },
+      svgToPng: async (svgPath, pngPath) => { await writeFile(pngPath, "png"); return { ok: true }; }
+    }
+  });
+  const recorder = () => {
+    const posts = [];
+    return {
+      posts,
+      notifier: {
+        enabled: true,
+        post: async () => ({ ok: true }),
+        postEmbed: async (card) => { posts.push(card.title); return { ok: true }; },
+        postFiles: async ({ files }) => { posts.push(files.map((file) => file.name)); return { ok: true }; }
+      }
+    };
+  };
+  const statePath = join(root, "runs", "killed", "shift.json");
+  const run = (notifier) => runShift({
+    root, shiftId: "killed", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier
+  });
+  const first = recorder();
+  const finished = await run(first.notifier);
+  assert.deepEqual(finished.delivery && Object.values(finished.delivery).map(Boolean), [true, true]);
+  assert.ok(first.posts.some((post) => Array.isArray(post)));
+  const files = ["comic.png", "dashboard.html", "digest.html"];
+  const checks = finished.checks.length;
+
+  // Killed while the files were being made: the cards went out, the pack did not.
+  const saved = JSON.parse(await readFile(statePath, "utf8"));
+  saved.delivery = { cards: saved.finishedAt, pack: null };
+  await writeFile(statePath, JSON.stringify(saved));
+  const second = recorder();
+  const afterPack = await run(second.notifier);
+  assert.deepEqual(second.posts, [files]);
+  assert.equal(afterPack.checks.length, checks);
+  assert.equal(afterPack.restarts.length, 0);
+  assert.ok(afterPack.delivery.pack);
+  const log = await readFile(join(root, "runs", "killed", "shift-log.md"), "utf8");
+  assert.match(log, /shift killed finished at .*, but its report was not fully sent; sending the rest/);
+
+  // Killed before the cards: the cards come first, then the files.
+  const saved2 = JSON.parse(await readFile(statePath, "utf8"));
+  saved2.delivery = { cards: null, pack: null };
+  await writeFile(statePath, JSON.stringify(saved2));
+  const third = recorder();
+  const afterCards = await run(third.notifier);
+  assert.deepEqual(third.posts, ["☀️ Morning report: shift killed", "Details", files]);
+  assert.equal(afterCards.checks.length, checks);
+  assert.equal(afterCards.restarts.length, 0);
+
+  // Everything was sent: nothing more is posted.
+  const fourth = recorder();
+  await run(fourth.notifier);
+  assert.deepEqual(fourth.posts, []);
+
+  // An older finished shift without `delivery` posts nothing either.
+  const old = JSON.parse(await readFile(statePath, "utf8"));
+  delete old.delivery;
+  await writeFile(statePath, JSON.stringify(old));
+  const fifth = recorder();
+  await run(fifth.notifier);
+  assert.deepEqual(fifth.posts, []);
+});
+
 test("Discord hears a restart with the flag and step it resumes from, not a fresh start", async (context) => {
   const root = await makeRoot(context);
   const shiftDir = join(root, "runs", "bounced");
