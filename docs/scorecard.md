@@ -17,7 +17,7 @@ seeded. Where something is not done yet, it says so.
 
 ## 1. Tirion and SonarQube (25)
 
-- **Tirion built the crew.** Every module came from a prompt in [docs/prompts](prompts/), and every Tirion session is
+- **Tirion built most of the crew.** The modules came from prompts in [docs/prompts](prompts/), and every Tirion session is
   listed, including the ones that stopped, in [docs/tirion-sessions.md](tirion-sessions.md). Hand changes are listed
   there too.
 - **Tirion writes every change the crew makes overnight.** Each flag change is a Tirion worker session whose id is in

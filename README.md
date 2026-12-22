@@ -26,9 +26,11 @@ Started at 17:27 IST on 21 Dec 2026 with `npm run shift -- --shift evening-20261
 | `loyalty_tiers_v1` | [#14](https://github.com/afreenorbit/night-shift/pull/14) | 21:44 | **failed** (S2871), then passed | 1 + 1 fix round | see below |
 | `saved_cart_30d` | [#15](https://github.com/afreenorbit/night-shift/pull/15) | 22:34 | passed, 0 issues | 1 | [PR](docs/screenshots/52-github-pr15-merged-by-crew.png) · [Actions](docs/screenshots/53-github-actions-pr15.png) · [diff](docs/screenshots/54-github-pr15-diff.png) · [Discord](docs/screenshots/55-discord-pr15-merged.png) |
 
-Approvals arrived on a timer from `sample-app/flags/approvals.json` (one about every hour), and nobody touched the machine or Discord during the run. Flags already retired on earlier nights were skipped as "already removed from the code"; two with inconsistent environment states, one unapproved and one control flag were skipped with those reasons.
+Approvals arrived on a timer from `sample-app/flags/approvals.json` (one about every hour), and nobody gave the crew any input during the run. The laptop was in use meanwhile, for example to take the screenshots below as each pull request merged. Flags already retired on earlier nights were skipped as "already removed from the code"; two with inconsistent environment states, one unapproved and one control flag were skipped with those reasons.
 
 ### SonarQube said no, Tirion fixed it, and a review found the fix was wrong
+
+The sort bug was planted before the shift to test the gate ([how](docs/seeded-sonar-issues.md)). The rejection, the flawed fix and the review that caught it were not staged.
 
 | Time | What happened |
 |---|---|
@@ -164,7 +166,7 @@ Each approved flag runs through one checkpointed [Omega](https://www.npmjs.com/p
 | Merger | tool step `merge` | Only when GitHub Actions passed and the pull request gate passed (re-read at merge time): squash-merges the pull request through GitHub's API with the head sha, then fast-forwards the local `main`. A held pull request stays open and gets the reason as a comment. The crew never pushes to `main`. |
 | Reviewer | agent step `reviewer` | Writes the flag's notes for the morning report from the recorded results only. |
 
-## Nothing reaches main without SonarQube
+## Nothing the crew writes reaches main without SonarQube
 
 SonarQube Cloud's free plan analyses only `main` and pull requests, never other branches, so the crew works through pull requests.
 
@@ -239,4 +241,4 @@ Only one supervisor runs per shift (`runs/<shift>/shift.lock`). A restart takes 
 
 ## How it was built
 
-Tirion wrote the code from the prompts in [`docs/prompts/`](docs/prompts/). Every session, including the ones that stopped early, is listed in [`docs/tirion-sessions.md`](docs/tirion-sessions.md). Claude Code wrote the design brief ([`docs/design.md`](docs/design.md)) and the prompts and reviewed the results. Earlier, Codex helped set up the repository.
+Tirion wrote most of the code from the prompts in [`docs/prompts/`](docs/prompts/); the changes made without it are listed too. Every session, including the ones that stopped early, is listed in [`docs/tirion-sessions.md`](docs/tirion-sessions.md). Claude Code wrote the design brief ([`docs/design.md`](docs/design.md)) and the prompts and reviewed the results. Earlier, Codex helped set up the repository.
