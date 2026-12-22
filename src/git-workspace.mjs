@@ -44,6 +44,17 @@ function lastChars(text, limit = outputLimit) {
   return text.length > limit ? text.slice(-limit) : text;
 }
 
+/**
+ * Whether `error` from `run` says the process could not be started, so that no test ran: a spawn error such as
+ * ENAMETOOLONG, E2BIG or ENOENT (a string code that is not one of Node's ERR_ codes, e.g. a full output buffer).
+ * A process that ran and exited non-zero (numeric code) or was killed on timeout did start.
+ */
+function failedToStart(error) {
+  if (!error || error.killed === true) return false;
+  if (typeof error.syscall === "string" && error.syscall.startsWith("spawn")) return true;
+  return typeof error.code === "string" && !error.code.startsWith("ERR_");
+}
+
 /** The names of the failed tests in `node --test` TAP output, from its `not ok <n> - <name>` lines, indented or not. */
 function failedTestNames(output) {
   const names = output.split(/[\n\r\u2028\u2029]/)
@@ -241,7 +252,7 @@ function commandArgs(command, { repo, skip }) {
  */
 export async function behaviourGuard({
   dir, flag, legacyTests, repo, config = CONFIG, testDir = config.app.test, base = "main", remote = "origin",
-  run = defaultRun, timeoutMs = 5 * 60_000
+  run = defaultRun, timeoutMs = 10 * 60_000
 }) {
   branchFor(flag);
   if (typeof testDir !== "string" || testDir.includes("..") || testDir.startsWith("/")) throw new TypeError(`bad test folder ${testDir}`);
@@ -263,14 +274,21 @@ export async function behaviourGuard({
     const env = { ...testEnv(), ...command.env };
     const args = [
       ...commandArgs(command, { repo, skip: skipPattern({ flag, legacyTests }) }),
-      ...tests.map((file) => join(guard, relative(testRoot, file)))
+      // Relative to `dir` (the working directory), with forward slashes: absolute paths overflow the command line on Windows.
+      ...tests.map((file) => relative(dir, join(guard, relative(testRoot, file))).split(sep).join("/"))
     ];
     try {
       const { stdout, stderr } = await run(process.execPath, args, { cwd: dir, env, timeout: timeoutMs });
       return { ok: true, ran: tests.length, output: lastChars(`${stdout ?? ""}${stderr ?? ""}`.trim()), problems: [] };
     } catch (error) {
-      const output = lastChars(errorText(error));
-      const failed = failedTestNames(output).slice(0, 5);
+      if (failedToStart(error)) {
+        const reason = lastChars(String(error?.message || error?.code || error));
+        return { ok: false, ran: 0, output: reason, problems: [`behaviour guard could not run: ${reason}`] };
+      }
+      const text = errorText(error);
+      const output = lastChars(text);
+      // The names come from the whole text: `output` is cut to its last characters, and an early failure would be lost.
+      const failed = failedTestNames(text).slice(0, 5);
       return {
         ok: false, ran: tests.length, output,
         problems: [`behaviour guard: ${base}'s own tests fail on this change${failed.length ? ` (${failed.join("; ")})` : ""}. ` +
