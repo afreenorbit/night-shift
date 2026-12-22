@@ -32,7 +32,7 @@ export function findRetirementCandidates(approvals) {
     : flags;
   // planFlags applies every other rule (Boolean, valid unique name, agreeing states, no overrides, guildgate_).
   const { due } = planFlags({ ...approvals, flags: asIfApproved }, { minutesSinceStart: 0 });
-  return due.filter(({ name }) => unapproved.has(name)).map(({ name, keep }) => ({ name, keep }));
+  return due.filter(({ name }) => unapproved.has(name)).map(({ name, keep, legacyTests }) => ({ name, keep, ...(legacyTests ? { legacyTests } : {}) }));
 }
 
 /** One Discord API call. Waits `retry_after` once on HTTP 429. Never throws; errors never carry the token. */

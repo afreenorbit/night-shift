@@ -6,6 +6,7 @@ import {
   prNote, pullRequestBody, pushBranch, runCrewWorkflow, savedOutcome, shortSha, SONAR_WAIT_MS, STEP_ROLES, stepLogger, tirionRound
 } from "./crew-kit.mjs";
 import { compareCodeUnits } from "./compare.mjs";
+import { appLabel, CONFIG, searchPaths, testCommandText } from "./crew-config.mjs";
 import { branchFor } from "./git-workspace.mjs";
 import { cleanupPrompt as defaultCleanupPrompt } from "./tirion-worker.mjs";
 
@@ -15,12 +16,17 @@ export const MAX_SONAR_FIX_ROUNDS = 2;
 /** The workflow's working steps, in order (the input and output steps are left out). */
 export const FLAG_STEPS = CREW_STEPS;
 
-const scoutInstructions = [
-  "You are the Scout of a night crew that retires feature flags in the sample-app/ storefront.",
-  "From the flag, the value it is retired with and the git grep hits, write a short brief for Tirion, the coding agent:",
-  "which files mention the flag; for each check, which branch survives (say so plainly for a negated check such as !isEnabled(...));",
-  "and which tests exist only for the legacy behaviour. Facts only, taken from the hits; no code, no guesses, at most 12 lines."
-].join(" ");
+/** The Scout's instructions; `flagUsage` (from the config) says how this codebase reads a flag. */
+function scoutInstructions(config) {
+  const negated = config.flagUsage ? "a negated check" : "a negated check such as !isEnabled(...)";
+  return [
+    `You are the Scout of a night crew that retires feature flags in the ${appLabel(config)}.`,
+    ...(config.flagUsage ? [config.flagUsage] : []),
+    "From the flag, the value it is retired with and the git grep hits, write a short brief for Tirion, the coding agent:",
+    `which files mention the flag; for each check, which branch survives (say so plainly for ${negated});`,
+    "and which tests exist only for the legacy behaviour. Facts only, taken from the hits; no code, no guesses, at most 12 lines."
+  ].join(" ");
+}
 
 const gatekeeperInstructions = [
   "You are the Gatekeeper. You get the GitHub Actions result, the SonarQube Cloud quality gate and the open issues for a pull request that removes one feature flag.",
@@ -63,10 +69,12 @@ export function stepSummary(step, content, flag) {
  * Reviewer. It is checkpointed
  * in `directory`, so after a kill `resume: true` continues at the first unfinished step; finished tool
  * steps are not repeated. `log(role, message, data)`, when given, hears progress as it happens.
+ * `legacyTests` are the approver's exact titles of the tests that check only the behaviour being removed: Tirion is
+ * told to delete them, and the behaviour guard skips them.
  */
 export async function runFlagWorkflow({
-  directory, flag, keep, model, deps, resume = false, log, onEvent,
-  agentRetry = { maxAttempts: 3, backoffMs: 5_000 }
+  directory, flag, keep, legacyTests, model, deps, resume = false, log, onEvent,
+  agentRetry = { maxAttempts: 3, backoffMs: 5_000 }, config = CONFIG
 }) {
   branchFor(flag);
   if (typeof keep !== "boolean") throw new TypeError(`keep must be a boolean, got ${keep}`);
@@ -78,7 +86,10 @@ export async function runFlagWorkflow({
   const storePath = join(directory, "subagents.json");
   const kept = keep ? "on" : "off";
   const say = crewSay(log, { flag });
-  const checkScope = (dir) => () => deps.checkScope({ dir, flag });
+  const legacy = legacyTests?.length ? { legacyTests } : {};
+  const testCommand = testCommandText(config);
+  const searched = searchPaths(config);
+  const checkScope = (dir) => () => deps.checkScope({ dir, flag, ...legacy });
 
   async function reportRound(label, tirion, checks) {
     const session = tirion.sessionId ?? "no session id";
@@ -88,7 +99,7 @@ export async function runFlagWorkflow({
       : `worked on \`${flag}\`, ${files} changed (${label}, ${session}, ${tirion.status}): ${oneLine(tirion.summary, 200)}`,
     { sessionId: tirion.sessionId, tirionStatus: tirion.status, durationMs: tirion.durationMs });
     await say("Checks", checks.ok
-      ? `scope ok, npm test passed (${label})`
+      ? `scope ok, ${testCommand} passed (${label})`
       : `${label} failed: ${checks.problems.join("; ")}`,
     { ok: checks.ok, problems: checks.problems });
   }
@@ -106,7 +117,7 @@ export async function runFlagWorkflow({
   function build({ brief, files, dir }) {
     return buildRounds({
       deps, dir, storePath, checkScope: checkScope(dir), report: reportRound,
-      makeTask: (failures) => cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures }),
+      makeTask: (failures) => cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures, ...legacy }),
       onRetry: () => say("Supervisor", `retrying Tirion once on \`${flag}\` with the failures`, { retry: true })
     });
   }
@@ -131,7 +142,7 @@ export async function runFlagWorkflow({
     // One fix round (SonarQube findings or a GitHub Actions failure): Tirion, the local checks, and a new push.
     async function fixRound(entry, { kind, failures, sonarIssues = [], commit }) {
       const label = `${kind === "ci" ? "GitHub Actions" : "SonarQube"} fix round ${fixRounds}`;
-      const task = cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures, sonarIssues }) + "\nRepair round: leave the test directory unchanged. If tests must change, explain why for human review.";
+      const task = cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures, sonarIssues, ...legacy }) + "\nRepair round: leave the test directory unchanged. If tests must change, explain why for human review.";
       const tirion = await tirionRound(deps, { dir, task, storePath });
       if (tirion.sessionId) tirionSessions.push(tirion.sessionId);
       const checks = await localChecks(deps, { dir, checkScope: checkScope(dir) });
@@ -165,7 +176,7 @@ export async function runFlagWorkflow({
           return finish("failed", { reason: `${ciFailureLine(ci, branch, sha)} after ${plural(fixRounds, "fix round")}` });
         }
         fixRounds += 1;
-        await say("Supervisor", `GitHub Actions fix round ${fixRounds} of ${MAX_SONAR_FIX_ROUNDS}: sending ${describeFailedJobs(ci) || "the failed run"} and the npm test output to Tirion`, { retry: true });
+        await say("Supervisor", `GitHub Actions fix round ${fixRounds} of ${MAX_SONAR_FIX_ROUNDS}: sending ${describeFailedJobs(ci) || "the failed run"} and the ${testCommand} output to Tirion`, { retry: true });
         const { failures, tests } = await ciFailures(deps, { dir, ci, branch, sha });
         entry.localTests = tests;
         const failed = await fixRound(entry, { kind: "ci", failures, commit: `Fix GitHub Actions failures for ${flag} (round ${fixRounds})` });
@@ -233,7 +244,7 @@ export async function runFlagWorkflow({
   const tools = new ToolRegistry();
   const register = (name, description, execute) =>
     tools.register(tool({ name, description, inputSchema: {}, annotations: { idempotent: true }, execute }));
-  register("scan_flag", "List git grep hits for the flag in sample-app/src and sample-app/test", () => scan());
+  register("scan_flag", `List git grep hits for the flag in ${searched.join(" and ")}`, () => scan());
   register("open_workspace", "Open the flag's git worktree", () => openWorkspaceStep(deps, { dir: join(directory, "work"), name: flag }));
   register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
   register("publish_branch", "Push the branch, open its pull request and read its checks and SonarQube gate, with fix rounds", (args) => publish(args));
@@ -241,7 +252,7 @@ export async function runFlagWorkflow({
   register("assemble_result", "Collect the flag's recorded results", (args) => result(args));
 
   const { agent, fallback } = crewAgents(model, agentRetry);
-  const scout = agent("scout", "Scout", scoutInstructions);
+  const scout = agent("scout", "Scout", scoutInstructions(config));
   const gatekeeper = agent("gatekeeper", "Gatekeeper", gatekeeperInstructions);
   const reviewer = agent("reviewer", "Reviewer", reviewerInstructions);
   // A model outage must not fail a flag (least of all after it merged): the step then records that.
@@ -258,7 +269,7 @@ export async function runFlagWorkflow({
       toolStep("scan", "scan_flag"),
       agentStep("scout", scout, {
         input: "Flag `{{input.flag}}` is retired as {{input.kept}}: keep the behaviour it has when {{input.kept}}.\n" +
-          "git grep -n {{input.flag}} -- sample-app/src sample-app/test:\n{{nodes.scan.content.hitsText}}",
+          `git grep -n {{input.flag}} -- ${searched.join(" ")}:\n{{nodes.scan.content.hitsText}}`,
         ...fallback("(The Scout could not write a brief: the model did not answer.)")
       }),
       toolStep("workspace", "open_workspace"),

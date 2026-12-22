@@ -5,6 +5,7 @@ import {
   LocalSandbox,
   SubagentSupervisor
 } from "@future-agi/omega-core";
+import { CONFIG, scopeLabel, searchPaths, testCommandText } from "./crew-config.mjs";
 import { branchFor } from "./git-workspace.mjs";
 
 export const TIRION_PROFILE_ID = "tirion-builder";
@@ -155,18 +156,50 @@ function issueLine({ rule, severity, message, file, line }) {
   return `- ${where} [${severity ?? "UNKNOWN"}] ${rule ?? "rule?"}: ${message ?? ""}`.trimEnd();
 }
 
+/** "a", "a or b", "a, b or c". */
+function orList(items) {
+  if (items.length < 3) return items.join(" or ");
+  return `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
+}
+
+/** The app folder as the prompts name it: `sample-app/`, or the whole repository for `app.root` `.`. */
+function areaOf(config) {
+  return config.app.root === "." ? "the repository" : `${config.app.root}/`;
+}
+
+/** The test command in backticks, with the environment it needs, for a configured `commands.test`. */
+function configuredTestCommand(config, repo) {
+  const env = Object.entries(config.commands.test.env).map(([key, value]) => `${key}=${value}`);
+  const note = env.length > 0 ? ` (with ${env.join(" ")} in the environment)` : "";
+  return `\`${testCommandText(config, repo)}\`${note}`;
+}
+
 // Tirion runs with `--prompt-permission-mode fail-on-ask`, so every prompt keeps it to commands that need no approval.
-const commandRules = [
-  "## Commands",
-  "Nobody can approve commands during this run, so anything that needs approval fails.",
-  "- Read and edit files only with your file tools.",
-  "- The only commands you may run are `npm test`, `node --test sample-app/test/*.test.mjs` and plain `git` commands such as `git status` or `git diff`.",
-  "- No inline code: no `node -e` or `--eval`, no `$(...)` command substitution, and no piping code into an interpreter."
-];
+function commandRules(config, repo) {
+  const allowed = config.commands.test
+    ? configuredTestCommand(config, repo)
+    : `\`npm test\`, \`node --test ${config.app.test}/*.test.mjs\``;
+  return [
+    "## Commands",
+    "Nobody can approve commands during this run, so anything that needs approval fails.",
+    "- Read and edit files only with your file tools.",
+    `- The only commands you may run are ${allowed} and plain \`git\` commands such as \`git status\` or \`git diff\`.`,
+    "- No inline code: no `node -e` or `--eval`, no `$(...)` command substitution, and no piping code into an interpreter."
+  ];
+}
 
 // The crew runs the whole suite before it pushes, and GitHub Actions runs it on the branch.
-const wholeSuiteRule = "- The whole repository's tests must pass, not only sample-app's: run `npm test` too. " +
-  "If a failing test outside sample-app/ can only be fixed outside sample-app/, change nothing there and say so in your summary.";
+function testRules(config, repo) {
+  const { root, test } = config.app;
+  const outside = root === "." ? ""
+    : ` If a failing test outside ${root}/ can only be fixed outside ${root}/, change nothing there and say so in your summary.`;
+  if (config.commands.test) {
+    return [`- Run ${configuredTestCommand(config, repo)} and make sure every test passes before you finish. The whole repository's tests must pass.${outside}`];
+  }
+  const whole = root === "." ? "- The whole repository's tests must pass: run `npm test` too."
+    : `- The whole repository's tests must pass, not only ${root}'s: run \`npm test\` too.${outside}`;
+  return [`- Run \`node --test ${test}/*.test.mjs\` and make sure every test passes before you finish.`, whole];
+}
 
 function failureList(failures) {
   return (Array.isArray(failures) ? failures : [failures])
@@ -190,31 +223,46 @@ function pushBriefAndFailures(parts, brief, failures) {
 }
 
 /**
- * The task text for Tirion: retire one flag in sample-app/, plus the Scout's brief and what the previous
- * round got wrong. Tirion runs with `--prompt-permission-mode fail-on-ask`, so the prompt keeps it to
- * commands that need no approval.
+ * The task text for Tirion: retire one flag in the app folder (`config.app`), plus the Scout's brief and what the
+ * previous round got wrong. `legacyTests`, the approver's exact titles of the tests that check only the behaviour
+ * being removed, are named as the tests to delete. `repo` is the checkout (`{root}` in the test command). Tirion runs
+ * with `--prompt-permission-mode fail-on-ask`, so the prompt keeps it to commands that need no approval.
  */
-export function cleanupPrompt({ flag, keep, files = [], brief = "", failures = [], sonarIssues = [] }) {
+export function cleanupPrompt({
+  flag, keep, files = [], brief = "", failures = [], sonarIssues = [], legacyTests = [], config = CONFIG, repo
+}) {
   branchFor(flag);
   if (typeof keep !== "boolean") throw new TypeError(`keep must be a boolean, got ${keep}`);
   const kept = keep ? "on" : "off";
   const dropped = keep ? "off" : "on";
+  const { src, test, approvals, alsoSearch } = config.app;
+  const checks = config.flagUsage
+    ? `- Wherever ${src} checks \`${flag}\`, keep the branch that runs when the flag is ${kept}, delete the branch for ${dropped}, and drop the check itself, negated checks included. ${config.flagUsage}`
+    : `- Wherever ${src} checks \`${flag}\` (isEnabled("${flag}", ...), including negated checks such as !isEnabled(...)), keep the branch that runs when the flag is ${kept}, delete the branch for ${dropped}, and drop the check itself.`;
+  const tests = legacyTests.length > 0
+    ? [
+      `- In ${test}, delete exactly the tests with these titles, which the approver named because they check only the legacy behaviour (the flag ${dropped}), and no other test:`,
+      ...legacyTests.map((title) => `  - ${JSON.stringify(title)}`),
+      `  Update the remaining tests so they no longer mention \`${flag}\` and still cover the kept behaviour.`
+    ]
+    : [`- In ${test}, delete only tests that exist solely for the legacy behaviour (the flag ${dropped}); update the remaining tests so they no longer mention \`${flag}\` and still cover the kept behaviour.`];
+  const scope = config.app.root === "." ? "- Touch only the files that removing the flag needs." : `- Touch nothing outside ${scopeLabel(config)}.`;
 
   const parts = [
-    `Remove the retired feature flag \`${flag}\` from sample-app/.`,
+    `Remove the retired feature flag \`${flag}\` from ${areaOf(config)}.`,
     "",
     `The flag is retired as "${kept}": keep the behaviour the code has when \`${flag}\` is ${kept}, permanently.`,
-    `- Wherever sample-app/src checks \`${flag}\` (isEnabled("${flag}", ...), including negated checks such as !isEnabled(...)), keep the branch that runs when the flag is ${kept}, delete the branch for ${dropped}, and drop the check itself.`,
+    checks,
+    ...(alsoSearch.length > 0 ? [`- The flag also appears in ${alsoSearch.join(", ")}: remove it there too.`] : []),
     "- Remove helpers, parameters and imports that become unused because of this, and nothing else.",
-    `- In sample-app/test, delete only tests that exist solely for the legacy behaviour (the flag ${dropped}); update the remaining tests so they no longer mention \`${flag}\` and still cover the kept behaviour.`,
-    `- When you are done, the text \`${flag}\` must not appear anywhere under sample-app/src or sample-app/test.`,
-    "- Leave every other flag, and sample-app/flags/approvals.json, as they are.",
-    "- Touch nothing outside sample-app/.",
+    ...tests,
+    `- When you are done, the text \`${flag}\` must not appear anywhere under ${orList(searchPaths(config))}.`,
+    `- Leave every other flag, and ${approvals}, as they are.`,
+    scope,
     "- Do not commit, push or switch branches; leave the changes in the working tree.",
-    "- Run `node --test sample-app/test/*.test.mjs` and make sure every test passes before you finish.",
-    wholeSuiteRule,
+    ...testRules(config, repo),
     "",
-    ...commandRules
+    ...commandRules(config, repo)
   ];
   if (files.length > 0) {
     parts.push("", `Files that mention \`${flag}\` now:`, ...files.map((file) => `- ${file}`));
@@ -228,15 +276,16 @@ export function cleanupPrompt({ flag, keep, files = [], brief = "", failures = [
   return `${parts.join("\n")}\n`;
 }
 
-const janitorFilePattern = /^sample-app\/src\/[A-Za-z0-9_./-]+$/;
+const janitorFilePattern = /^[A-Za-z0-9_./-]+$/;
 
 /**
- * The task text for the SonarQube janitor: fix exactly the listed issues in one sample-app/src file without
- * changing behaviour, plus the Scout's brief and what the previous round got wrong.
+ * The task text for the SonarQube janitor: fix exactly the listed issues in one file under the app's src folder
+ * without changing behaviour, plus the Scout's brief and what the previous round got wrong.
  */
-export function sonarFixPrompt({ file, issues = [], brief = "", failures = [] }) {
-  if (typeof file !== "string" || !janitorFilePattern.test(file) || file.includes("..")) {
-    throw new TypeError(`The SonarQube janitor only fixes files under sample-app/src, got ${file}`);
+export function sonarFixPrompt({ file, issues = [], brief = "", failures = [], config = CONFIG, repo }) {
+  const { src, test, approvals } = config.app;
+  if (typeof file !== "string" || !file.startsWith(`${src}/`) || !janitorFilePattern.test(file.slice(src.length + 1)) || file.includes("..")) {
+    throw new TypeError(`The SonarQube janitor only fixes files under ${src}, got ${file}`);
   }
   if (!Array.isArray(issues) || issues.length === 0) {
     throw new TypeError("sonarFixPrompt needs at least one SonarQube issue");
@@ -250,14 +299,13 @@ export function sonarFixPrompt({ file, issues = [], brief = "", failures = [] })
     "",
     "## Rules",
     "- This is a maintainability clean-up: the behaviour must not change. Same exports, same results, same errors for the same inputs.",
-    `- Touch only \`${file}\` and, where a test needs adjusting, its tests in sample-app/test. Change no other file.`,
+    `- Touch only \`${file}\` and, where a test needs adjusting, its tests in ${test}. Change no other file.`,
     "- Do not fix other issues, rename things, reformat or refactor beyond what these issues need.",
-    "- Leave every feature flag check and sample-app/flags/approvals.json as they are.",
+    `- Leave every feature flag check and ${approvals} as they are.`,
     "- Do not commit, push or switch branches; leave the changes in the working tree.",
-    "- Run `node --test sample-app/test/*.test.mjs` and make sure every test passes before you finish.",
-    wholeSuiteRule,
+    ...testRules(config, repo),
     "",
-    ...commandRules
+    ...commandRules(config, repo)
   ];
   pushBriefAndFailures(parts, brief, failures);
   return `${parts.join("\n")}\n`;

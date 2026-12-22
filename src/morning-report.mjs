@@ -1,8 +1,24 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { FLAG_STEPS } from "./flag-workflow.mjs";
+import { DEFAULT_GITHUB_REPOSITORY } from "./github-checks.mjs";
 
-export const COMMIT_URL = "https://github.com/afreenorbit/night-shift/commit/";
+export const COMMIT_URL = `https://github.com/${DEFAULT_GITHUB_REPOSITORY}/commit/`;
+
+/** The link to a commit on GitHub; `repository` is `owner/repo` (the shift's `githubRepository`). */
+export function commitUrl(sha, repository = DEFAULT_GITHUB_REPOSITORY) {
+  return `https://github.com/${repository}/commit/${sha}`;
+}
+
+/** Where a shift's morning report lives once it is committed. */
+export function reportUrl(shiftId, repository = DEFAULT_GITHUB_REPOSITORY) {
+  return `https://github.com/${repository}/blob/main/runs/${encodeURIComponent(shiftId)}/morning-report.md`;
+}
+
+/** The test command the shift ran, for the report's wording: `npm test` unless the shift recorded another. */
+function testCommandOf(state) {
+  return typeof state?.testCommand === "string" && state.testCommand ? state.testCommand : "npm test";
+}
 /** Why a due flag with no git grep hits on origin/main is skipped instead of started. */
 export const ALREADY_REMOVED = "already removed from the code";
 // A gap between two checks longer than this many intervals, with no work running, is a pause.
@@ -62,9 +78,9 @@ function branchGate(result) {
   return publish.status ?? "—";
 }
 
-export function commitLink(result) {
+export function commitLink(result, repository) {
   const sha = result?.merge?.status === "merged" ? result.merge.sha : null;
-  return sha ? `[${shortSha(sha)}](${COMMIT_URL}${sha})` : "—";
+  return sha ? `[${shortSha(sha)}](${commitUrl(sha, repository)})` : "—";
 }
 
 /** The flag's or job's pull request as `{ number, url }`, or null when none was opened. */
@@ -83,39 +99,39 @@ function kept(entry) {
   return entry.keep ? "on" : "off";
 }
 
-function roundProblems(round) {
+function roundProblems(round, testCommand) {
   const problems = [];
   if (round.tirion && round.tirion.status !== "succeeded") {
     problems.push(`Tirion ended ${round.tirion.status}${round.tirion.summary ? ` (${oneLine(round.tirion.summary, 160)})` : ""}`);
   }
   if (round.scope && !round.scope.ok) problems.push(`scope check: ${(round.scope.problems ?? []).join("; ")}`);
-  if (round.tests && !round.tests.ok) problems.push("the repository tests (npm test) failed");
+  if (round.tests && !round.tests.ok) problems.push(`the repository tests (${testCommand}) failed`);
   return problems;
 }
 
-/** True when Tirion exited badly, but the round's own scope check and npm test passed. */
+/** True when Tirion exited badly, but the round's own scope check and test run passed. */
 function exitedBadlyButPassed(round) {
   return ["failed", "incomplete"].includes(round.tirion?.status) && round.scope?.ok === true && round.tests?.ok === true;
 }
 
 /** One line for every Tirion exit whose change was used anyway, so a merged flag is not reported as a failed build. */
-function tirionExitLine(name, exits, merged) {
+function tirionExitLine(name, exits, merged, testCommand) {
   // The summary line is more precise than the exit status: "tirion: incomplete after ...".
   const status = /^tirion: (\w+) after/.exec(exits[0].summary ?? "")?.[1] ?? exits[0].status;
   const failedCalls = exits.reduce((sum, tirion) => sum + Number(/, (\d+) failed,/.exec(tirion.summary ?? "")?.[1] ?? 0), 0);
   const calls = failedCalls > 0 ? ` (${plural(failedCalls, "tool call")} failed)` : "";
-  const passed = merged ? "every check" : "the scope check and npm test";
+  const passed = merged ? "every check" : `the scope check and ${testCommand}`;
   return `${name}: Tirion exited ${status}${calls}, but its change passed ${passed} and was used.`;
 }
 
-function flagProblems(entry) {
+function flagProblems(entry, testCommand) {
   const name = code(entry.name);
   const result = entry.result ?? {};
   const lines = [];
   const exits = [];
   // `used`: the round's change went on to a pull request.
   const problemsOf = (round, used) => {
-    if (!used || !exitedBadlyButPassed(round)) return roundProblems(round);
+    if (!used || !exitedBadlyButPassed(round)) return roundProblems(round, testCommand);
     exits.push(round.tirion);
     return [];
   };
@@ -182,7 +198,7 @@ function flagProblems(entry) {
     lines.push(`${name}: merged, but the local main could not be updated: ${oneLine(result.merge.localMainError)}.`);
   }
   if (result.closeError) lines.push(`${name}: the worktree could not be removed: ${oneLine(result.closeError)}.`);
-  if (exits.length > 0) lines.unshift(tirionExitLine(name, exits, entry.state === "merged"));
+  if (exits.length > 0) lines.unshift(tirionExitLine(name, exits, entry.state === "merged", testCommand));
   return lines;
 }
 
@@ -298,13 +314,14 @@ export function whatWentWrong(state, flags, jobs, discordApprovals) {
   if (failedGate.length > 0) {
     lines.push(`The SonarQube gate on main read failed in ${plural(failedGate.length, "check")} (first at ${localTime(failedGate[0].at)}); no new flag was started while it did.`);
   }
-  for (const entry of flags) lines.push(...flagProblems(entry));
+  const testCommand = testCommandOf(state);
+  for (const entry of flags) lines.push(...flagProblems(entry, testCommand));
   for (const entry of jobs) {
     for (const earlier of entry.earlierAttempts ?? []) {
       lines.push(`${code(entry.name)}: SonarQube janitor attempt ${earlier.attempt} ${earlier.state}: ` +
         `${needsHumanReason({ result: earlier.result })}; it was tried again.`);
     }
-    lines.push(...flagProblems(entry));
+    lines.push(...flagProblems(entry, testCommand));
   }
   for (const [name, request] of Object.entries(discordApprovals?.requests ?? {})) {
     if (request.status === "unposted") {
@@ -321,14 +338,14 @@ function issueCount(entry) {
 }
 
 /** The janitor's jobs and every SonarQube issue it fixed on main. */
-function janitorSections(out, jobs) {
+function janitorSections(out, jobs, repository) {
   if (jobs.length === 0) return;
   out.push("", "## SonarQube janitor", "");
   out.push("| Job | File | Outcome | Pull request | Commit on main | SonarQube PR gate | Issues fixed | Tirion rounds |");
   out.push("|---|---|---|---|---|---|---|---|");
   for (const entry of jobs) {
     const result = entry.result ?? {};
-    out.push(`| ${code(entry.name)} | ${code(entry.file)} | ${entry.state} | ${prLink(entry)} | ${commitLink(result)} | ${cell(branchGate(result))} | ` +
+    out.push(`| ${code(entry.name)} | ${code(entry.file)} | ${entry.state} | ${prLink(entry)} | ${commitLink(result, repository)} | ${cell(branchGate(result))} | ` +
       `${issueCount(entry)} | ${result.build?.rounds ?? "—"} |`);
   }
   out.push("", "## SonarQube issues fixed", "");
@@ -340,7 +357,7 @@ function janitorSections(out, jobs) {
   out.push("| Rule | Message | File | Commit on main |", "|---|---|---|---|");
   for (const { issue, entry } of fixed) {
     const where = `${issue.file ?? entry.file}${issue.line ? `:${issue.line}` : ""}`;
-    out.push(`| ${code(issue.rule ?? "?")} | ${cell(oneLine(issue.message, 200))} | ${code(where)} | ${commitLink(entry.result)} |`);
+    out.push(`| ${code(issue.rule ?? "?")} | ${cell(oneLine(issue.message, 200))} | ${code(where)} | ${commitLink(entry.result, repository)} |`);
   }
 }
 
@@ -374,9 +391,9 @@ export function crewSignOff(state) {
   });
 }
 
-function discordOutcome(entry) {
+function discordOutcome(entry, repository) {
   if (!entry) return "not started: it is no longer a retirement candidate";
-  if (entry.state === "merged") return `merged (${commitLink(entry.result)})`;
+  if (entry.state === "merged") return `merged (${commitLink(entry.result, repository)})`;
   if (entry.state === "queued" || entry.state === "running") return `${entry.state}, not finished`;
   return entry.state;
 }
@@ -393,7 +410,7 @@ function discordSection(out, state, discordApprovals) {
   if (approved.length === 0) return;
   out.push("", "## Approved in Discord", "");
   for (const [name, request] of approved) {
-    out.push(`- ${code(name)}: ✅ from ${request.approvedBy ?? "an approver"} at ${localTime(request.approvedAt)}; ${discordOutcome(state.flags?.[name])}.`);
+    out.push(`- ${code(name)}: ✅ from ${request.approvedBy ?? "an approver"} at ${localTime(request.approvedAt)}; ${discordOutcome(state.flags?.[name], state.githubRepository)}.`);
   }
 }
 
@@ -555,7 +572,7 @@ export function renderMorningReport(state, { shiftDir, discordApprovals, now = D
     out.push("|---|---|---|---|---|---|---|---|");
     for (const entry of worked) {
       const result = entry.result ?? {};
-      out.push(`| ${code(entry.name)} | ${kept(entry)} | ${entry.state} | ${prLink(entry)} | ${commitLink(result)} | ${cell(branchGate(result))} | ` +
+      out.push(`| ${code(entry.name)} | ${kept(entry)} | ${entry.state} | ${prLink(entry)} | ${commitLink(result, state.githubRepository)} | ${cell(branchGate(result))} | ` +
         `${result.build?.rounds ?? "—"} | ${result.publish?.fixRounds ?? "—"} |`);
     }
   }
@@ -565,7 +582,7 @@ export function renderMorningReport(state, { shiftDir, discordApprovals, now = D
     for (const entry of skippedFlags) out.push(`- ${code(entry.name)}: ${entry.reason ?? "no reason recorded"}`);
   }
   discordSection(out, state, discordApprovals);
-  janitorSections(out, jobs);
+  janitorSections(out, jobs, state.githubRepository);
 
   out.push("", "## What went wrong", "");
   const problems = whatWentWrong(state, flags, jobs, discordApprovals);

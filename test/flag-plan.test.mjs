@@ -75,6 +75,31 @@ test("requires valid states that agree, with no overrides, in every environment"
   }
 });
 
+test("legacyTests, the approver's test titles, are passed on for a due flag, once each, and for no other", () => {
+  const titles = ["charges the old fee", "charges the old fee", "sends the old notice"];
+  const plan = planFlags(envelope([
+    { ...flag("with_titles", 0), legacyTests: titles },
+    flag("without_titles", 0),
+    { ...flag("later", 30), legacyTests: ["not yet"] }
+  ]), { minutesSinceStart: 10 });
+  assert.deepEqual(plan.due, [
+    { name: "with_titles", keep: true, legacyTests: ["charges the old fee", "sends the old notice"] },
+    { name: "without_titles", keep: true }
+  ]);
+  assert.ok(!Object.hasOwn(plan.due[1], "legacyTests"), "a flag without titles keeps today's rule");
+  assert.deepEqual(plan.waiting, [{ name: "later", approvedAfterMinutes: 30 }]);
+  assert.deepEqual(plan.skipped, []);
+});
+
+test("a flag whose legacyTests are unusable is skipped, never guessed at", () => {
+  const reason = "legacyTests must be a non-empty list of test titles";
+  const bad = [[], "a title", { 0: "a title" }, [""], ["   "], [3], [null], ["fine", 7], null];
+  const plan = planFlags(envelope(bad.map((legacyTests, index) => ({ ...flag(`flag${index}`, 0), legacyTests }))), { minutesSinceStart: 10 });
+  assert.deepEqual(plan.due, []);
+  assert.deepEqual(plan.waiting, []);
+  assert.deepEqual(plan.skipped, bad.map((_, index) => ({ name: `flag${index}`, reason })));
+});
+
 test("rejects non-Boolean, duplicate, malformed and badly timed flags", () => {
   const plan = planFlags(envelope([
     { ...flag("multivariate", 0), type: "string" },

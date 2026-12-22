@@ -5,7 +5,7 @@ import { access, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { OmegaRuntime, ProviderRegistry } from "@future-agi/omega-core";
 import { runCheckpointed } from "./run-checkpointed.mjs";
-import { CONFIG } from "./crew-config.mjs";
+import { CONFIG, testCommandText } from "./crew-config.mjs";
 
 /** How long the crew waits for SonarQube to analyse a pull request. */
 export const SONAR_WAIT_MS = 25 * 60_000;
@@ -94,15 +94,16 @@ export async function tirionRound(deps, { dir, task, storePath }) {
   }
 }
 
-/** Runs `checkScope()` and then the repository's whole test suite (`npm test`) in `dir`, and combines them. */
+/** Runs `checkScope()` and then the repository's whole test suite (`npm test`, or `commands.test`) in `dir`, and combines them. */
 export async function localChecks(deps, { dir, checkScope }) {
   const scope = await checkScope();
   const tests = await deps.runTests({ dir });
   const problems = [...(scope.problems ?? [])];
   const failures = problems.map((problem) => `scope check: ${problem}`);
   if (!tests.ok) {
-    problems.push("the repository tests (npm test) failed");
-    failures.push(`npm test failed:\n${tests.output ?? ""}`);
+    const command = testCommandText();
+    problems.push(`the repository tests (${command}) failed`);
+    failures.push(`${command} failed:\n${tests.output ?? ""}`);
   }
   return {
     ok: Boolean(scope.ok && tests.ok),
@@ -312,13 +313,16 @@ export async function awaitPullRequestGate({ deps, say, branch, sha, title, body
 }
 
 /**
- * What Tirion gets after GitHub Actions failed: the failed jobs and steps, and the output of a fresh `npm test`
- * in the worktree (or a note that it passed locally).
+ * What Tirion gets after GitHub Actions failed: the failed jobs and steps, and the output of a fresh test run
+ * (`npm test`, or `commands.test`) in the worktree (or a note that it passed locally).
  */
 export async function ciFailures(deps, { dir, ci, branch, sha }) {
+  const command = testCommandText();
+  const { root } = CONFIG.app;
+  const notOnly = root === "." ? "." : `, not only the ${root} tests.`;
   const failures = [
     `${ciFailureLine(ci, branch, sha)}.${ci.url ? ` Run: ${ci.url}` : ""}\n` +
-    "The repository's whole test suite (npm test) must pass, not only the sample-app tests."
+    `The repository's whole test suite (${command}) must pass${notOnly}`
   ];
   let tests;
   try {
@@ -327,8 +331,8 @@ export async function ciFailures(deps, { dir, ci, branch, sha }) {
     tests = { ok: false, output: error?.message ?? String(error) };
   }
   failures.push(tests.ok
-    ? `npm test passes in the worktree, so the failure is in what GitHub Actions runs differently:\n${tail(tests.output)}`
-    : `npm test in the worktree failed:\n${tail(tests.output)}`);
+    ? `${command} passes in the worktree, so the failure is in what GitHub Actions runs differently:\n${tail(tests.output)}`
+    : `${command} in the worktree failed:\n${tail(tests.output)}`);
   return { failures, tests: { ok: Boolean(tests.ok), output: tail(tests.output) } };
 }
 
