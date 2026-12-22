@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { functionModel } from "@future-agi/omega-core/testing";
-import { SONAR_WAIT_MS } from "../src/crew-kit.mjs";
+import { declinedReason, SONAR_WAIT_MS } from "../src/crew-kit.mjs";
 import { matchTargetedIssues, runJanitorWorkflow } from "../src/janitor-workflow.mjs";
 import { createFakeDeps, failedChecks, failedGate, mainIssues, passedChecks } from "./helpers/fake-crew.mjs";
 
@@ -215,6 +215,24 @@ test("a decline is an answer alone, a denial alone, or nothing; other failures a
     overrides: { runTirion: tirionSaying({ answer: "Explained." }) }
   }))).output;
   assert.equal("declined" in changedInOne.build, false, "a round that changed a file is not a decline");
+});
+
+test("a decline drops every trailing full stop of Tirion's text, and only those", () => {
+  const decline = (extra) => declinedReason([{ scope: { changedFiles: [], problems: ["no files changed"] }, tirion: extra }]);
+  const denied = (reason) => decline({ denials: [{ tool: "apply_patch", reason }] });
+  const prefix = "Tirion's permission rules denied the edit: ";
+  assert.equal(denied("nope"), `${prefix}nope`);
+  assert.equal(denied("nope."), `${prefix}nope`);
+  assert.equal(denied("nope..."), `${prefix}nope`);
+  assert.equal(denied("no. pe.."), `${prefix}no. pe`);
+  assert.equal(denied("."), prefix);
+  assert.equal(denied("...."), prefix);
+  assert.equal(denied("nope. \n"), `${prefix}nope`);
+  assert.equal(denied("a".repeat(20_000) + ".".repeat(20_000)).length > prefix.length, true, "a long run of stops is cut and still fast");
+  assert.equal(decline({ answer: "Done.." }), "Tirion explained: Done");
+  assert.equal(decline({ answer: "..." }), "Tirion explained: ");
+  assert.equal(decline({ answer: "" }), null);
+  assert.equal(decline({ answer: "x".repeat(400) }).endsWith("…"), true, "a cut line keeps its ellipsis");
 });
 
 test("no analysis within 25 minutes blocks the job; an unreadable issue list fails publishing", async (context) => {

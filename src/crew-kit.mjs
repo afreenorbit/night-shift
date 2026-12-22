@@ -98,8 +98,11 @@ export async function tirionRound(deps, { dir, task, storePath }) {
 // Tirion's tools that change files; a denied search or command is not a refused edit.
 const editTools = /patch|write_file|edit|create_file|delete_file|replace|move_file|rename/i;
 
+/** `text` without its trailing full stops (none, one, several, or all of it). Plain scanning: no regular expression to backtrack. */
 function withoutStop(text) {
-  return text.replace(/\.+$/, "");
+  let end = text.length;
+  while (end > 0 && text[end - 1] === ".") end -= 1;
+  return text.slice(0, end);
 }
 
 /**

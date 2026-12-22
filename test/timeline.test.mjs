@@ -135,6 +135,57 @@ test("lane blocks follow the steps, split at the restart and carry their colours
   ]);
 });
 
+test("the wait between a finished attempt and the next starting line is not drawn as work", () => {
+  const line = (minutes, role, message, extra = {}) => ({ at: at(minutes), role, message, job: "fix-error", ...extra });
+  const first = [
+    line(0, "Supervisor", "SonarQube janitor starting `fix-error`: 2 issues in `app/error.js`"),
+    line(5, "Scout", "2 open issues in `app/error.js`", { step: "scout" }),
+    line(6, "Tirion", "could not produce a change", { tirionStatus: "failed" }),
+    line(7, "Supervisor", "SonarQube janitor: `fix-error` is failed: it broke", { outcome: "failed", sha: null })
+  ];
+  const second = [
+    line(30, "Supervisor", "SonarQube janitor starting `fix-error`: 2 issues in `app/error.js` (attempt 2)"),
+    line(32, "Scout", "2 open issues in `app/error.js`", { step: "scout" }),
+    line(40, "Tirion", "fixed 2 issues", { tirionStatus: "succeeded" }),
+    line(41, "Supervisor", "SonarQube janitor: `fix-error` is merged", { outcome: "merged", sha: null })
+  ];
+  const blocks = laneBlocks([...first, ...second], { startedAt: at(0) });
+  assert.deepEqual(blocks.map((block) => [block.stage, block.start, block.end]), [
+    ["Scout", Date.parse(at(0)), Date.parse(at(5))],
+    ["Tirion", Date.parse(at(5)), Date.parse(at(6))],
+    ["Scout", Date.parse(at(30)), Date.parse(at(32))],
+    ["Tirion", Date.parse(at(32)), Date.parse(at(40))]
+  ], "the second attempt's Scout starts at its starting line, not at the first attempt's end");
+
+  // The same for a flag: "starting `flag` (keep on)" after a "`flag` is failed" line.
+  const flag = (minutes, role, message, extra = {}) => ({ at: at(minutes), role, message, flag: "rounding_v2", ...extra });
+  const flagBlocks = laneBlocks([
+    flag(1, "Supervisor", "starting `rounding_v2` (keep on)"),
+    flag(2, "Scout", "found 3 mentions", { step: "scan" }),
+    flag(3, "Supervisor", "`rounding_v2` is failed: nope", { outcome: "failed", sha: null }),
+    flag(25, "Supervisor", "starting `rounding_v2` (keep on)"),
+    flag(26, "Scout", "found 3 mentions", { step: "scan" })
+  ], { startedAt: at(1) });
+  assert.deepEqual(flagBlocks.map((block) => [block.stage, block.start, block.end]), [
+    ["Scout", Date.parse(at(1)), Date.parse(at(2))],
+    ["Scout", Date.parse(at(25)), Date.parse(at(26))]
+  ]);
+
+  // Without a finished line before it, a starting line changes nothing; neither does a finished line without a later start.
+  const plain = laneBlocks([...first.slice(0, 3), ...second.slice(0, 3)], { startedAt: at(0) });
+  assert.deepEqual(plain.map((block) => [block.stage, block.start, block.end]), [
+    ["Scout", Date.parse(at(0)), Date.parse(at(5))],
+    ["Tirion", Date.parse(at(5)), Date.parse(at(6))],
+    ["Scout", Date.parse(at(6)), Date.parse(at(32))],
+    ["Tirion", Date.parse(at(32)), Date.parse(at(40))]
+  ]);
+  const noStart = laneBlocks([...first, ...second.slice(1, 3)], { startedAt: at(0) });
+  assert.deepEqual(noStart, plain, "a finished line alone changes nothing");
+
+  const html = renderTimeline({ shiftId: "x", startedAt: at(0), flags: {}, jobs: { "fix-error": { state: "merged", startedAt: at(0), finishedAt: at(41) } } }, [...first, ...second]);
+  assert.match(html, /Each block runs from the end of the previous one to its log line, except that a retry starts at its own starting line/);
+});
+
 test("npm run timeline writes a self-contained, escaped timeline.html", async (context) => {
   const { runs, shiftDir } = await fixtureRuns(context);
   const result = runScript("--shift", "night-09", "--runs-dir", runs);

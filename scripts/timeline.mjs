@@ -28,6 +28,8 @@ const STEP_STAGES = {
 const SUMMARY_STEPS = new Set(["build", "publish"]);
 const SEVERITY = { done: 0, held: 1, failed: 2 };
 const MAX_MESSAGES_PER_BLOCK = 8;
+// The Supervisor's lines that begin an attempt: "starting `flag` (keep on)" and "SonarQube janitor starting `job`: ...".
+const STARTING_LINE = /^(?:SonarQube janitor )?starting `/;
 
 export function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -162,6 +164,9 @@ function statusFor(stage, entry) {
 /**
  * Turns one flag's log lines into blocks. Blocks follow each other: each starts where the previous one ended
  * (or at a restart) and ends at its own log line, so time spent in Supervisor work is shown in the next step.
+ * The exception is a retry: after the Supervisor's "`name` is <state>" line (the one carrying `outcome`) ends an
+ * attempt, the next "starting `name`" line begins a new attempt, and its first block starts there, so the wait
+ * between the attempts is left empty.
  */
 export function laneBlocks(entries, { startedAt, restarts = [] } = {}) {
   const blocks = [];
@@ -169,6 +174,7 @@ export function laneBlocks(entries, { startedAt, restarts = [] } = {}) {
   let cursor = time(startedAt);
   let segment = 0;
   let nextRestart = 0;
+  let attemptEnded = false;
   for (const entry of entries) {
     const at = time(entry.at);
     if (at === null) continue;
@@ -181,6 +187,15 @@ export function laneBlocks(entries, { startedAt, restarts = [] } = {}) {
       nextRestart += 1;
     }
     cursor ??= at;
+    if (entry.role === "Supervisor" && !entry.error) {
+      if (typeof entry.outcome === "string") {
+        attemptEnded = true;
+      } else if (attemptEnded && STARTING_LINE.test(String(entry.message ?? ""))) {
+        attemptEnded = false;
+        cursor = Math.max(cursor, at);
+        segment += 1;
+      }
+    }
     const stage = stageFor(entry);
     if (!stage) continue;
     const status = statusFor(stage, entry);
@@ -376,7 +391,7 @@ export function renderTimeline(state, log = []) {
     .map(({ flag }) => flag);
   if (waiting.length > 0) out.push(`<p>Queued, not started: ${waiting.map((flag) => `<code>${escapeHtml(flag.name)}</code>`).join(", ")}.</p>`);
   out.push(`<p>Built from <code>runs/${escapeHtml(shiftId)}/shift.json</code> and <code>shift-log.jsonl</code>. ` +
-    "Times are local. Each block runs from the end of the previous one to its log line.</p>", "</footer>", "</body>", "</html>", "");
+    "Times are local. Each block runs from the end of the previous one to its log line, except that a retry starts at its own starting line, so the wait between attempts is not drawn.</p>", "</footer>", "</body>", "</html>", "");
   return out.join("\n");
 }
 
