@@ -50,11 +50,10 @@ function patternSource(value, name) {
     throw new TypeError(`night-shift.config.json: ${name} must be a regular expression as text, got ${JSON.stringify(value)}`);
   }
   try {
-    new RegExp(value).test("");
+    return new RegExp(value).source;
   } catch (error) {
     throw new TypeError(`night-shift.config.json: ${name} is not a valid regular expression (${error.message}): ${JSON.stringify(value)}`);
   }
-  return value;
 }
 
 const envNamePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;

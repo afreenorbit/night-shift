@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createProviderFromModel, withModelFallbacks } from "@future-agi/omega-core";
@@ -13,7 +13,7 @@ import { createShiftLog, runShift } from "./shift.mjs";
 import { prepareTarget } from "./target.mjs";
 import { synthesiseVoice } from "./voice.mjs";
 
-const usage = "Usage: npm run shift -- --shift <id> [--hours 6] [--interval-minutes 10] [--target <path of another git checkout>]";
+const usage = "Usage: npm run shift -- --shift <id> [--hours 6] [--interval-minutes 10] [--target <folder name or path of another git checkout inside NIGHT_SHIFT_TARGETS>]";
 
 function fail(message) {
   console.error(message);
@@ -44,7 +44,9 @@ if (!(intervalMinutes > 0)) fail(`--interval-minutes must be a positive number\n
 let target = null;
 if (values.target !== undefined) {
   try {
-    target = prepareTarget({ target: values.target });
+    // The one folder --target may name: NIGHT_SHIFT_TARGETS, else the folder that holds this repository's checkout.
+    const targetsRoot = process.env.NIGHT_SHIFT_TARGETS?.trim() || dirname(resolve(fileURLToPath(new URL("..", import.meta.url))));
+    target = prepareTarget({ target: values.target, targetsRoot });
   } catch (error) {
     fail(`${error.message}\n${usage}`);
   }
