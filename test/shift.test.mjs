@@ -679,6 +679,46 @@ test("a janitor job that failed is tried once more from a fresh worktree, and ne
   assert.match(report, /No SonarQube issue was fixed on main during this shift\./);
 });
 
+test("a job Tirion declined says why in the log, the card and the report, and is still tried twice and never published", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const reason = "Editing this protected content needs approval for this exact edit and its destinations.";
+  let runs = 0;
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ later_flag: [600, true] }),
+    openOnMain: [[mainIssues[2]]],
+    janitorScopes: [{ ok: false, changedFiles: [], problems: ["no files changed"] }],
+    overrides: {
+      runTirion: async () => {
+        runs += 1;
+        return {
+          status: "failed", exitCode: 1, sessionId: `sess_${runs}`, summary: "tirion: cancelled after 22s", durationMs: 4, restarted: false,
+          denials: [{ tool: "apply_patch", reason }], answer: "I made no change. The key must stay.\n\nSecond paragraph."
+        };
+      }
+    }
+  });
+  const discord = fakeNotifier();
+  const state = await runShift({
+    root, shiftId: "declined", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: discord.notifier
+  });
+  const entry = state.jobs["sonar-checkout"];
+  assert.equal(entry.state, "failed");
+  assert.equal(entry.attempts, 2);
+  assert.equal(runs, 4, "two Tirion rounds in each of the two attempts");
+  for (const name of ["commitAndPush", "findOrOpenPullRequest", "mergePullRequest"]) assert.equal(fake.count(name), 0, name);
+  const declined = "Tirion's permission rules denied the edit: Editing this protected content needs approval for this exact edit and its destinations. " +
+    "Tirion explained: I made no change. The key must stay";
+  assert.equal(entry.result.build.declined, declined);
+  assert.ok(discord.posts.some((post) => post.includes(`SonarQube janitor \`sonar-checkout\` failed: ${declined}.`)), discord.posts.join("\n"));
+  const report = await readFile(join(root, "runs", "declined", "morning-report.md"), "utf8");
+  assert.match(report, new RegExp(`- \`sonar-checkout\`: SonarQube janitor attempt 1 failed: ${declined.replaceAll(".", "\\.")}; it was tried again\\.`));
+  assert.match(report, new RegExp(`- \`sonar-checkout\` \\(failed\\): ${declined.replaceAll(".", "\\.")}\\. Branch:`));
+  const log = await readFile(join(root, "runs", "declined", "shift-log.md"), "utf8");
+  assert.match(log, /could not produce a clean change for `sample-app\/src\/checkout\.mjs` in 2 rounds: Tirion's permission rules denied the edit/);
+});
+
 test("a restart resumes the running janitor job and never redoes a finished one", async (context) => {
   const root = await makeRoot(context);
   const shiftDir = join(root, "runs", "janitor-restart");

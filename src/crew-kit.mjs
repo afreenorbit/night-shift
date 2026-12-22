@@ -84,14 +84,49 @@ export async function tirionRound(deps, { dir, task, storePath }) {
     const result = await deps.runTirion({ dir, task, storePath });
     return {
       status: result.status, exitCode: result.exitCode ?? null, sessionId: result.sessionId ?? null,
-      summary: result.summary ?? null, restarted: Boolean(result.restarted), durationMs: result.durationMs ?? Date.now() - started
+      summary: result.summary ?? null, restarted: Boolean(result.restarted), durationMs: result.durationMs ?? Date.now() - started,
+      denials: Array.isArray(result.denials) ? result.denials : [], answer: typeof result.answer === "string" ? result.answer : ""
     };
   } catch (error) {
     return {
       status: "error", exitCode: null, sessionId: null, summary: error?.message ?? String(error),
-      restarted: false, durationMs: Date.now() - started
+      restarted: false, durationMs: Date.now() - started, denials: [], answer: ""
     };
   }
+}
+
+// Tirion's tools that change files; a denied search or command is not a refused edit.
+const editTools = /patch|write_file|edit|create_file|delete_file|replace|move_file|rename/i;
+
+/** `text` without its trailing full stops (none, one, several, or all of it). Plain scanning: no regular expression to backtrack. */
+function withoutStop(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === ".") end -= 1;
+  return text.slice(0, end);
+}
+
+/**
+ * Why Tirion made no change, from the build's rounds, or null. Only a build in which no round changed a file (and
+ * nothing else was wrong) is a decline. Records from before `denials` and `answer` existed have neither, so they
+ * give null. Tirion's text is untrusted: it goes through `oneLine`.
+ */
+export function declinedReason(history) {
+  const rounds = Array.isArray(history) ? history : [];
+  if (rounds.length === 0) return null;
+  // With nothing changed, "flag ... still appears" can only follow from it, so "no files changed" is the test.
+  const nothingChanged = rounds.every((round) => (round.scope?.changedFiles ?? []).length === 0
+    && (round.scope?.problems ?? []).includes("no files changed") && round.tests?.ok !== false);
+  if (!nothingChanged) return null;
+  const parts = [];
+  const denial = rounds.flatMap((round) => round.tirion?.denials ?? [])
+    .find((entry) => editTools.test(String(entry?.tool ?? "")) && String(entry?.reason ?? "").trim());
+  if (denial) parts.push(`Tirion's permission rules denied the edit: ${withoutStop(oneLine(denial.reason, 300))}`);
+  const answer = rounds.map((round) => String(round.tirion?.answer ?? "").trim()).filter(Boolean).at(-1);
+  if (answer) {
+    const line = oneLine(answer.split(/\r?\n\s*\r?\n/)[0], 300);
+    if (line) parts.push(`Tirion explained: ${line.endsWith("…") ? line : withoutStop(line)}`);
+  }
+  return parts.length > 0 ? parts.join(". ") : null;
 }
 
 /** Runs `checkScope()` and then the repository's whole test suite (`npm test`, or `commands.test`) in `dir`, and combines them. */
@@ -140,7 +175,11 @@ export async function buildRounds({ deps, dir, storePath, makeTask, checkScope, 
     failures = checks.failures;
     if (round === 1) await onRetry?.();
   }
-  return json({ status: "failed", rounds: 2, tirionSessions, problems, changedFiles, history, durationMs: Date.now() - started });
+  const declined = declinedReason(history);
+  return json({
+    status: "failed", rounds: 2, tirionSessions, problems, changedFiles, history, ...(declined ? { declined } : {}),
+    durationMs: Date.now() - started
+  });
 }
 
 /**

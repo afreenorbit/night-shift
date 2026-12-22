@@ -135,6 +135,57 @@ test("lane blocks follow the steps, split at the restart and carry their colours
   ]);
 });
 
+test("the wait between a finished attempt and the next starting line is not drawn as work", () => {
+  const line = (minutes, role, message, extra = {}) => ({ at: at(minutes), role, message, job: "fix-error", ...extra });
+  const first = [
+    line(0, "Supervisor", "SonarQube janitor starting `fix-error`: 2 issues in `app/error.js`"),
+    line(5, "Scout", "2 open issues in `app/error.js`", { step: "scout" }),
+    line(6, "Tirion", "could not produce a change", { tirionStatus: "failed" }),
+    line(7, "Supervisor", "SonarQube janitor: `fix-error` is failed: it broke", { outcome: "failed", sha: null })
+  ];
+  const second = [
+    line(30, "Supervisor", "SonarQube janitor starting `fix-error`: 2 issues in `app/error.js` (attempt 2)"),
+    line(32, "Scout", "2 open issues in `app/error.js`", { step: "scout" }),
+    line(40, "Tirion", "fixed 2 issues", { tirionStatus: "succeeded" }),
+    line(41, "Supervisor", "SonarQube janitor: `fix-error` is merged", { outcome: "merged", sha: null })
+  ];
+  const blocks = laneBlocks([...first, ...second], { startedAt: at(0) });
+  assert.deepEqual(blocks.map((block) => [block.stage, block.start, block.end]), [
+    ["Scout", Date.parse(at(0)), Date.parse(at(5))],
+    ["Tirion", Date.parse(at(5)), Date.parse(at(6))],
+    ["Scout", Date.parse(at(30)), Date.parse(at(32))],
+    ["Tirion", Date.parse(at(32)), Date.parse(at(40))]
+  ], "the second attempt's Scout starts at its starting line, not at the first attempt's end");
+
+  // The same for a flag: "starting `flag` (keep on)" after a "`flag` is failed" line.
+  const flag = (minutes, role, message, extra = {}) => ({ at: at(minutes), role, message, flag: "rounding_v2", ...extra });
+  const flagBlocks = laneBlocks([
+    flag(1, "Supervisor", "starting `rounding_v2` (keep on)"),
+    flag(2, "Scout", "found 3 mentions", { step: "scan" }),
+    flag(3, "Supervisor", "`rounding_v2` is failed: nope", { outcome: "failed", sha: null }),
+    flag(25, "Supervisor", "starting `rounding_v2` (keep on)"),
+    flag(26, "Scout", "found 3 mentions", { step: "scan" })
+  ], { startedAt: at(1) });
+  assert.deepEqual(flagBlocks.map((block) => [block.stage, block.start, block.end]), [
+    ["Scout", Date.parse(at(1)), Date.parse(at(2))],
+    ["Scout", Date.parse(at(25)), Date.parse(at(26))]
+  ]);
+
+  // Without a finished line before it, a starting line changes nothing; neither does a finished line without a later start.
+  const plain = laneBlocks([...first.slice(0, 3), ...second.slice(0, 3)], { startedAt: at(0) });
+  assert.deepEqual(plain.map((block) => [block.stage, block.start, block.end]), [
+    ["Scout", Date.parse(at(0)), Date.parse(at(5))],
+    ["Tirion", Date.parse(at(5)), Date.parse(at(6))],
+    ["Scout", Date.parse(at(6)), Date.parse(at(32))],
+    ["Tirion", Date.parse(at(32)), Date.parse(at(40))]
+  ]);
+  const noStart = laneBlocks([...first, ...second.slice(1, 3)], { startedAt: at(0) });
+  assert.deepEqual(noStart, plain, "a finished line alone changes nothing");
+
+  const html = renderTimeline({ shiftId: "x", startedAt: at(0), flags: {}, jobs: { "fix-error": { state: "merged", startedAt: at(0), finishedAt: at(41) } } }, [...first, ...second]);
+  assert.match(html, /Each block runs from the end of the previous one to its log line, except that a retry starts at its own starting line/);
+});
+
 test("npm run timeline writes a self-contained, escaped timeline.html", async (context) => {
   const { runs, shiftDir } = await fixtureRuns(context);
   const result = runScript("--shift", "night-09", "--runs-dir", runs);
@@ -157,6 +208,7 @@ test("npm run timeline writes a self-contained, escaped timeline.html", async (c
 
   // Lanes, blocks, restart lines and links.
   assert.match(html, /<code>rounding_v2<\/code><\/strong> <span class="badge done">merged<\/span>/);
+  assert.match(html, /\.label \.badge\{align-self:flex-start\}/, "the state badge is as wide as its text, not the whole column");
   assert.match(html, /<code>search_v3<\/code><\/strong> <span class="badge held">blocked<\/span>/);
   assert.equal(html.match(/class="block /g).length, 20);
   assert.match(html, /<div class="block failed" style="left:[\d.]+%;width:[\d.]+%" title="SonarQube \(failed\)/);
@@ -178,6 +230,107 @@ test("npm run timeline writes a self-contained, escaped timeline.html", async (c
   // Self-contained: inline CSS, no scripts, stylesheets, images or fonts from elsewhere.
   assert.match(html, /<style>[^<]+<\/style>/);
   assert.doesNotMatch(html, /<link|<img|<iframe|\ssrc=|@import|url\(/i);
+});
+
+function janitorFixture() {
+  const state = fixtureState();
+  state.flags = { rounding_v2: state.flags.rounding_v2 };
+  state.githubRepository = "someone/else-repo";
+  const jobSha = "fedcba9876543210fedcba9876543210fedcba98";
+  state.jobs = {
+    "fix-error": {
+      state: "merged", file: "app/components/error.js", attempts: 1, startedAt: at(0), finishedAt: at(8),
+      issues: [{ rule: "js:S1", message: "Remove <this>", line: 3 }, { rule: "js:S2", message: "And that", line: 9 }],
+      result: {
+        outcome: "merged", branch: "night-shift/sonar-error",
+        publish: { status: "passed", branch: "night-shift/sonar-error", gate: { status: "passed", url: dashboard }, pr: { number: 7, url: "https://github.com/someone/else-repo/pull/7" } },
+        merge: { status: "merged", sha: jobSha }
+      }
+    },
+    "fix-broken": {
+      state: "failed", file: "app/broken.js", attempts: 2, startedAt: at(30), finishedAt: at(40),
+      issues: [{ rule: "js:S3", message: "One", line: 1 }],
+      result: { outcome: "failed", branch: "night-shift/sonar-broken" }
+    },
+    "fix-later": { state: "queued", file: "app/later.js", issues: [{ rule: "js:S4", message: "x", line: 1 }], attempts: 1 }
+  };
+  const job = (name) => (minutes, role, message, extra = {}) => ({ at: at(minutes), role, message, job: name, ...extra });
+  const a = job("fix-error");
+  const b = job("fix-broken");
+  const log = fixtureLog().filter((entry) => entry.flag === "rounding_v2" || !entry.flag).concat([
+    a(2, "Tirion", "fixed 2 issues in error.js", { tirionStatus: "succeeded" }),
+    a(4, "SonarQube", "branch gate passed", { gate: "passed", issues: 0 }),
+    a(8, "Merger", "merged the janitor job into main", { step: "merge" }),
+    b(31, "Tirion", "could not produce a change <b>x</b>", { tirionStatus: "failed" }),
+    b(40, "Supervisor", "janitor job failed", { step: "build", error: "it broke" })
+  ]);
+  return { state, log, jobSha };
+}
+
+test("janitor jobs get lanes next to flags, count in the header and link to the shift's repository", () => {
+  const { state, log, jobSha } = janitorFixture();
+  const html = renderTimeline(state, log);
+  assert.match(html, /<dt>Merged<\/dt><dd><span class="count done-text">2<\/span><\/dd>/);
+  assert.match(html, /<dt>Failed<\/dt><dd><span class="count failed-text">1<\/span><\/dd>/);
+  assert.match(html, /<dt>Blocked<\/dt><dd><span class="count held-text">0<\/span><\/dd>/);
+
+  // Lanes ordered together by start time: fix-error (0), rounding_v2 (1), fix-broken (30).
+  const order = [...html.matchAll(/<section class="row lane"><div class="label"><strong><code>([^<]+)<\/code>/g)].map((match) => match[1]);
+  assert.deepEqual(order, ["fix-error", "rounding_v2", "fix-broken"]);
+  assert.match(html, /<code>fix-error<\/code><\/strong> <span class="badge done">merged<\/span><span class="sub">2 issues in app\/components\/error\.js \u00b7 8 min \u00b7 night-shift\/sonar-error<\/span>/);
+  assert.match(html, /<code>fix-broken<\/code><\/strong> <span class="badge failed">failed<\/span><span class="sub">1 issue in app\/broken\.js \u00b7 10 min \u00b7 night-shift\/sonar-broken<\/span>/);
+  assert.doesNotMatch(html, /kept on[^<]*sonar-error/);
+
+  // Commit links use the shift's repository, for the flag and the job alike.
+  assert.match(html, new RegExp(`<a href="https://github\\.com/someone/else-repo/commit/${jobSha}">commit fedcba9</a>`));
+  assert.match(html, new RegExp(`<a href="https://github\\.com/someone/else-repo/commit/${sha}">commit 0123456</a>`));
+  assert.doesNotMatch(html, /afreenorbit\/night-shift\/commit/);
+
+  // Log lines come from the job's own entries.
+  assert.match(html, /<summary>fix-error: 3 log lines<\/summary>/);
+  assert.match(html, /<summary>fix-broken: 2 log lines<\/summary>/);
+  assert.match(html, /<b>Merger<\/b> merged the janitor job into main/);
+  assert.match(html, /could not produce a change &lt;b&gt;x&lt;\/b&gt;/);
+  assert.doesNotMatch(html, /<b>x<\/b>|Remove <this>/);
+
+  // Queued jobs are listed in the footer.
+  assert.match(html, /Queued, not started: <code>fix-later<\/code>\./);
+  assert.doesNotMatch(html, /No flag was worked on/);
+});
+
+test("a malicious githubRepository and job file name never reach a URL or the markup", () => {
+  const { state, log, jobSha } = janitorFixture();
+  state.jobs["fix-error"].file = "\"><script>alert(1)</script>.js";
+  for (const bad of ["x/y\"><script>", "javascript:alert(1)//x", "a/b/c", "../..", " a/b", "a b/c", "", 42, { toString: () => "a/b" }]) {
+    state.githubRepository = bad;
+    const html = renderTimeline(state, log);
+    assert.match(html, new RegExp(`https://github\\.com/afreenorbit/night-shift/commit/${jobSha}`), `default repository for ${JSON.stringify(bad)}`);
+    assert.doesNotMatch(html, /<script|<\/script|javascript:/i);
+  }
+  const html = renderTimeline(state, log);
+  assert.match(html, /2 issues in &quot;&gt;&lt;script&gt;alert\(1\)&lt;\/script&gt;\.js/);
+});
+
+test("jobs alone fill the page; a shift with no flag or job lane still says nothing was worked on", () => {
+  const { state, log } = janitorFixture();
+  state.flags = {};
+  const html = renderTimeline(state, log.filter((entry) => !entry.flag));
+  assert.doesNotMatch(html, /No flag was worked on/);
+  assert.match(html, /<code>fix-error<\/code>/);
+  const none = renderTimeline({ ...state, jobs: { later: state.jobs["fix-later"] } }, []);
+  assert.match(none, /No flag was worked on during this shift\./);
+});
+
+test("an old record without jobs or githubRepository renders as before", () => {
+  const state = fixtureState();
+  const log = fixtureLog();
+  const html = renderTimeline(state, log);
+  assert.equal(html, renderTimeline({ ...state, jobs: {}, githubRepository: undefined }, log));
+  assert.equal(html, renderTimeline({ ...state, jobs: null }, log));
+  assert.equal(html.match(/<section class="row lane">/g).length, 2);
+  assert.match(html, /kept on/);
+  assert.match(html, new RegExp(`<a href="https://github\\.com/afreenorbit/night-shift/commit/${sha}">commit 0123456</a>`));
+  assert.doesNotMatch(html, /<span class="sub">\d+ issues? in /);
 });
 
 test("npm run timeline explains a bad or unknown shift", async (context) => {

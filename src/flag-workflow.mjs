@@ -48,7 +48,7 @@ export function stepSummary(step, content, flag) {
     case "build":
       return content?.status === "ready"
         ? `change for ${name} ready after ${plural(content.rounds, "round")} (${content.tirionSessions?.join(", ") || "no session id"})`
-        : `could not produce a clean change for ${name} in ${plural(content?.rounds ?? 0, "round")}: ${oneLine(content?.problems?.join("; "))}`;
+        : `could not produce a clean change for ${name} in ${plural(content?.rounds ?? 0, "round")}: ${content?.declined ? oneLine(content.declined, 700) : oneLine(content?.problems?.join("; "))}`;
     case "publish":
       if (content?.status === "skipped") return `nothing published for ${name}: ${content.reason}`;
       if (content?.status === "timed_out") {

@@ -77,7 +77,7 @@ export function janitorStepSummary(step, content, job, file) {
     case "build":
       return content?.status === "ready"
         ? `SonarQube janitor change for ${where} ready after ${plural(content.rounds, "round")} (${content.tirionSessions?.join(", ") || "no session id"})`
-        : `SonarQube janitor could not produce a clean change for ${where} in ${plural(content?.rounds ?? 0, "round")}: ${oneLine(content?.problems?.join("; "))}`;
+        : `SonarQube janitor could not produce a clean change for ${where} in ${plural(content?.rounds ?? 0, "round")}: ${content?.declined ? oneLine(content.declined, 700) : oneLine(content?.problems?.join("; "))}`;
     case "publish":
       if (content?.status === "skipped") return `nothing published for \`${job}\`: ${content.reason}`;
       if (content?.status === "timed_out") {
