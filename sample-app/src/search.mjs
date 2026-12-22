@@ -12,8 +12,7 @@ export function searchProducts(products, query, isEnabled) {
   products.forEach((product, index) => assertProduct(product, index));
 
   const needle = query.trim();
-  const minLength = isEnabled("search_min_two_chars") ? 2 : 1;
-  if (needle.length < minLength) {
+  if (needle.length < 2) {
     return [];
   }
 

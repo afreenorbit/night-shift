@@ -36,12 +36,6 @@ test("returns nothing for searches shorter than 2 characters", () => {
   assert.deepEqual(names(searchProducts(products, "ki", isEnabled)), ["Blue Mug", "Teapot"]);
 });
 
-test("legacy behaviour (flag search_min_two_chars): one character is enough", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), search_min_two_chars: false });
-  assert.deepEqual(names(searchProducts(products, "k", legacy)), ["Blue Mug", "Green Tea", "Teapot"]);
-  assert.deepEqual(searchProducts(products, "   ", legacy), []);
-});
-
 test("rejects malformed input", () => {
   assert.throws(() => searchProducts(null, "mug", isEnabled), TypeError);
   assert.throws(() => searchProducts(products, 42, isEnabled), TypeError);
