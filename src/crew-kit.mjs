@@ -154,8 +154,8 @@ export async function openWorkspaceStep(deps, { dir, name, fresh = false }) {
 }
 
 /** Commits and pushes the branch; returns the pushed sha. */
-export async function pushBranch({ deps, say, dir, name, branch, message }) {
-  const sha = await deps.commitAndPush({ dir, flag: name, message });
+export async function pushBranch({ deps, say, dir, name, branch, message, repairBase }) {
+  const sha = await deps.commitAndPush({ dir, flag: name, message, repairBase });
   await say("Supervisor", `pushed ${branch} at ${shortSha(sha)}`, { sha });
   return sha;
 }

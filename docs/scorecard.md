@@ -12,8 +12,8 @@ seeded. Where something is not done yet, it says so.
 | Agents running on Omega | `@future-agi/omega-core` 1.8.0: one checkpointed workflow per flag ([src/flag-workflow.mjs](../src/flag-workflow.mjs)), a supervisor ([src/shift.mjs](../src/shift.mjs)) | done |
 | A 6-hour run log | [`evening-20261221`](../runs/evening-20261221/shift-log.md): 17:27 to 23:27 IST on 21 Dec 2026, one process, a timestamped check every 10 minutes, 6.0 active hours, 0 restarts, 5 merged. Also the overnight [`night-20261221`](../runs/night-20261221/shift-log.md) (5.9 h active; the laptop slept 08:08 to 10:00, disclosed) | done |
 | Pull-the-plug test | Real hard kill of the crew mid-flag ([plug-20261221](../runs/plug-20261221/shift-log.md)), and `npm run plug-test -- --every-step` (all 9 step boundaries pass) | done |
-| Working demo video | | not yet |
-| Feedback form | | not yet |
+| Working demo video | Graveyard Crew, 2:34, 1080p with narration and captions | Render verified locally, delivery pending |
+| Feedback form | Draft prepared | Submission pending |
 
 ## 1. Tirion and SonarQube (25)
 
@@ -71,6 +71,7 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
 
 ## 4. Would a real team leave this running? (20)
 
+- **Repair safety after PR #14.** [Replay and reproduction steps](repair-verification.md) show the actual bad patch held before push, a source-only control allowed, and the same policy applied to two independent npm/node-semver patches. A clean clone with the guard applied passed [216 tests and all nine checkpoint restarts](repair-checks.txt).
 - **A real chore:** stale feature flags that a product owner approved for retirement.
 - **Guarded behaviour, not just flag removal:** main's own tests run unedited on every change (the behaviour guard).
   Replayed on the 8 merged pull requests, it catches [PR #4](https://github.com/afreenorbit/night-shift/pull/4),
@@ -95,5 +96,4 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
 
 ## 5. Demo video (10)
 
-A 43-second intro is rendered (Graveyard Crew, with the morning report scene). The full demo, 3 minutes or less, is
-not recorded yet.
+The original 43-second intro grew into a 2:34 narrated demo with subtitles. Find the Tirion session at 0:52, the saved Omega checkpoint at 1:18, SonarQube's rejection at 1:32, the post-shift guard replay at 1:48 and the pull-the-plug sequence at 1:52. The offline restart demonstration is separate from the live run linked above.

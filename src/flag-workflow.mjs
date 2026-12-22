@@ -131,14 +131,21 @@ export async function runFlagWorkflow({
     // One fix round (SonarQube findings or a GitHub Actions failure): Tirion, the local checks, and a new push.
     async function fixRound(entry, { kind, failures, sonarIssues = [], commit }) {
       const label = `${kind === "ci" ? "GitHub Actions" : "SonarQube"} fix round ${fixRounds}`;
-      const task = cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures, sonarIssues });
+      const task = cleanupPrompt({ flag, keep, files: files ?? [], brief: brief ?? "", failures, sonarIssues }) + "\nRepair round: leave the test directory unchanged. If tests must change, explain why for human review.";
       const tirion = await tirionRound(deps, { dir, task, storePath });
       if (tirion.sessionId) tirionSessions.push(tirion.sessionId);
       const checks = await localChecks(deps, { dir, checkScope: checkScope(dir) });
       entry.fix = { kind, tirion, scope: checks.scope, tests: checks.tests };
       await reportRound(label, tirion, checks);
       if (!checks.ok) return `local checks failed after ${label}: ${checks.problems.join("; ")}`;
-      sha = await pushBranch({ deps, say, dir, name: flag, branch, message: commit });
+      try {
+        sha = await pushBranch({ deps, say, dir, name: flag, branch, message: commit, repairBase: sha });
+      } catch (error) {
+        if (error.code !== "REPAIR_CHANGED_TESTS") throw error;
+        entry.fix.hold = error.message;
+        await say("Supervisor", error.message, { error: true });
+        return error.message;
+      }
       return null;
     }
 

@@ -68,7 +68,7 @@ export function createCrewDeps({
     refreshBranch: ({ dir, sha, branch, push }) => refreshBranch({ dir, sha, branch, push, run }),
     worktreeHead: async ({ dir }) => String((await run("git", ["rev-parse", "HEAD"], { cwd: dir })).stdout).trim(),
     runTests: ({ dir }) => runTests({ dir, run }),
-    commitAndPush: ({ dir, flag, message }) => commitAndPush({ dir, flag, message, run }),
+    commitAndPush: ({ dir, flag, message, repairBase }) => commitAndPush({ dir, flag, message, repairBase, run }),
     // Only the pull request's own run counts: it has the pull request scan. The push run's branch scan is
     // refused by SonarQube Cloud's free plan.
     waitForBranchChecks: ({ branch, sha, timeoutMs, signal }) =>

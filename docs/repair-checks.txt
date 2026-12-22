@@ -1,0 +1,44 @@
+Selected clean-clone output
+npm test
+✔ sonar repair changing tests leaves the original PR blocked for review (669.0857ms)
+✔ ci repair changing tests leaves the original PR blocked for review (543.8112ms)
+✔ PR #14 replay: hold the actual S2871 repair before push, allow a source-only repair (4852.9835ms)
+✔ repair guard checks new tests and locally committed deletions against the published SHA (2987.7604ms)
+ℹ tests 216
+ℹ suites 0
+ℹ pass 216
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 57445.3926
+
+npm run plug-test -- --every-step
+=== Kill right after step: scan ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (31.4 s).
+=== Kill right after step: scout ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (28.8 s).
+=== Kill right after step: workspace ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (43.6 s).
+=== Kill right after step: build ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (28.1 s).
+=== Kill right after step: publish ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (30.8 s).
+=== Kill right after step: gatekeeper ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (29.8 s).
+=== Kill right after step: merge ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (48.7 s).
+=== Kill right after step: reviewer ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (29.6 s).
+=== Kill right after step: result ===
+PASS: the shift survived a hard kill and finished without repeating any finished step (23.0 s).
+   [ok]   killed after scan: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after scout: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after workspace: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after build: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after publish: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after gatekeeper: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after merge: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after reviewer: resumed, nothing repeated, one pull request, one merge
+   [ok]   killed after result: resumed, nothing repeated, one pull request, one merge
+PASS at all 9 boundaries.

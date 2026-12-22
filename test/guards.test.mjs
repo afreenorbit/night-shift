@@ -274,3 +274,30 @@ test("the crew config rejects paths outside the repository and an app folder tha
   assert.equal(normaliseConfig({ app: { root: "shop///", src: "shop/src", test: "shop/test", approvals: "shop/flags.json" } }).app.root, "shop");
   assert.throws(() => normaliseConfig({ review: { maxChangedLines: -1 } }), /whole number/);
 });
+
+test("PR #14 replay: hold the actual S2871 repair before push, allow a source-only repair", async (context) => {
+  const { dir } = await makeRepo(context);
+  const { default: snapshots } = await import("./fixtures/pr14.json", { with: { type: "json" } });
+  await writeFiles(dir, snapshots["54d3893"]);
+  const flag = "old_flow";
+  const repairBase = await commitAndPush({ dir, flag, message: "pre-repair" });
+  const repair = () => commitAndPush({ dir, flag, message: "fix", repairBase });
+  await writeFiles(dir, snapshots.b8f94bb);
+  await assert.rejects(repair, { code: "REPAIR_CHANGED_TESTS", message: /loyalty.test.mjs/ });
+  assert.equal(await git(dir, "rev-parse", "HEAD"), repairBase);
+  assert.equal((await git(dir, "ls-remote", "origin", "refs/heads/night-shift/old_flow")).split(/\s/)[0], repairBase);
+  const src = "sample-app/src/loyalty.mjs";
+  await writeFiles(dir, { ...snapshots["54d3893"], [src]: snapshots["54d3893"][src].replace("thresholds.sort()", "thresholds.sort((a, b) => a - b)") });
+  assert.notEqual(await repair(), repairBase);
+});
+
+test("repair guard checks new tests and locally committed deletions against the published SHA", async (context) => {
+  const { dir } = await makeRepo(context);
+  const repairBase = await git(dir, "rev-parse", "HEAD");
+  const repair = () => commitAndPush({ dir, flag: "old_flow", message: "fix", repairBase });
+  await git(dir, "rm", "sample-app/test/app.test.mjs");
+  await commitAll(dir, "remove assertion");
+  await assert.rejects(repair, { code: "REPAIR_CHANGED_TESTS", message: /app.test.mjs/ });
+  await writeFiles(dir, { "sample-app/test/app.test.mjs": appTest, "sample-app/test/new.test.mjs": appTest });
+  await assert.rejects(repair, { code: "REPAIR_CHANGED_TESTS", message: /new.test.mjs/ });
+});

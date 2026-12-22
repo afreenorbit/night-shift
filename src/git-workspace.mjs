@@ -292,10 +292,19 @@ export async function runTests({ dir, timeoutMs = 10 * 60_000, run = defaultRun 
 }
 
 /** Commits the sample-app/ changes and force-pushes (with lease) the flag branch. Returns the commit sha. */
-export async function commitAndPush({ dir, flag, message, remote = "origin", run = defaultRun }) {
+export async function commitAndPush({ dir, flag, message, repairBase, remote = "origin", run = defaultRun }) {
   const branch = branchFor(flag);
   await clearStaleIndexLock({ dir, run });
   await git(run, dir, ["add", "-A", "--", APP.root]);
+  // Compare exactly what would ship, including new files and any local commits by the worker.
+  if (repairBase !== undefined) {
+    const paths = lines(await git(run, dir, ["diff", "--cached", "--name-only", "--no-renames", repairBase, "--", APP.test]));
+    if (paths.length) {
+      const error = new Error("Human review required: repair changed tests since " + repairBase + ": " + paths.join(", "));
+      error.code = "REPAIR_CHANGED_TESTS";
+      throw error;
+    }
+  }
   let staged = false;
   try {
     await git(run, dir, ["diff", "--cached", "--quiet"]);

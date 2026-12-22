@@ -1,5 +1,13 @@
 # Graveyard Crew: feature-flag cleanup overnight
 
+[Six-hour log](runs/evening-20261221/shift-log.md) · [SonarQube gate](https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift) · [Live restart](runs/plug-20261221/shift-log.md) · [Run the checks](docs/repair-verification.md) · [Scorecard](docs/scorecard.md)
+
+**Demo guide · 2:34** — In the accompanying video, see Tirion at 0:52, Omega at 1:18, the failed gate and repair at 1:32, and the restart at 1:52.
+
+**What stops a bad repair?** In [PR #14](https://github.com/afreenorbit/night-shift/pull/14), a passing fix rewrote a test to expect the wrong order. After the shift we added a check before push. If a flag repair changes tests, the crew holds the PR for a person. Replaying the original patch left the remote unchanged. A numeric fix that preserved the tests went through.
+
+[Verification results](docs/repair-verification.md) · **216 tests passed** · **9/9 restart boundaries** · [Two independent npm/node-semver patch replays](docs/repair-verification.md#independent-patches-from-npmnode-semver)
+
 Product owners approve feature-flag retirements during the day, and every approval leaves dead code behind: the `if (isEnabled(...))` checks, the branch nobody takes any more, the tests for it. Nobody wants to spend a sprint on that. Graveyard Crew, built for the WeMakeDevs Night Shift hackathon, does it overnight. While the team sleeps, it removes retired flags from the `sample-app/` storefront, has Tirion write each change, opens a pull request for it, and lets SonarQube decide whether that pull request is merged into `main`. At the end of the shift the team gets a short, honest report: what merged, what got stuck and why.
 
 How it scores against each judging criterion, with evidence: [docs/scorecard.md](docs/scorecard.md)

@@ -383,3 +383,22 @@ test("a step that throws fails the workflow with the step named", async (context
   assert.match(outcome.error, /worktree is on another branch/);
   await assert.rejects(runFlagWorkflow({ directory, flag: "bad flag", keep: true, model: crewModel(), deps: fake.deps }), /Invalid flag name/);
 });
+
+for (const kind of ["sonar", "ci"]) {
+  test(kind + " repair changing tests leaves the original PR blocked for review", async (context) => {
+    const directory = await tempDir(context);
+    const fake = createFakeDeps(kind === "sonar" ? { gates: [failedGate], issues: [[sampleIssue]] } :
+      { ci: [failedChecks], overrides: { waitForPullRequestAnalysis: sonarBlockedByCi().waitForPullRequestAnalysis } });
+    const publish = fake.deps.commitAndPush;
+    fake.deps.commitAndPush = async (args) => {
+      if (args.repairBase === undefined) return publish(args);
+      assert.equal(args.repairBase, "1".repeat(40));
+      throw Object.assign(new Error("Human review required: repair changed tests"), { code: "REPAIR_CHANGED_TESTS" });
+    };
+    const { output } = await runFlagWorkflow({ directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps });
+    assert.equal(output.outcome, "blocked");
+    assert.match(output.publish.reason, /Human review required/);
+    assert.equal(fake.count("commitAndPush"), 1);
+    assert.equal(fake.count("mergePullRequest"), 0);
+  });
+}
