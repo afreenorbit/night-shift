@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift livekill-20261222</title>
+<style>
+  body { margin: 0; background: #0b1030; color: #e8ebff; font: 15px/1.5 "Segoe UI", Arial, sans-serif; }
+  main { max-width: 1320px; margin: 0 auto; padding: 32px 24px; }
+  h1 { color: #ffd27a; margin: 0; }
+  h2 { color: #ffd27a; font-size: 18px; margin: 32px 0 12px; }
+  .dim, .note, .when { color: #9aa3d6; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 24px; }
+  .tile { background: #151c48; border-radius: 10px; padding: 14px 16px; }
+  .value { font-size: 30px; font-weight: 700; }
+  .note { font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; background: #151c48; border-radius: 10px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid #0b1030; overflow-wrap: anywhere; }
+  .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; color: #0b1030; font-weight: 700; white-space: nowrap; }
+  .lane { display: grid; grid-template-columns: 240px 1fr 330px; gap: 12px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .who { overflow-wrap: anywhere; }
+  .track { position: relative; height: 14px; background: #151c48; border-radius: 7px; overflow: hidden; }
+  .bar { position: absolute; top: 0; bottom: 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>&#9790; Night shift livekill-20261222</h1>
+<p class="dim">11:30 to 14:06. <a href="https://github.com/afreenorbit/night-shift/blob/main/runs/livekill-20261222/morning-report.md" style="color:#7c8cff">Full morning report</a></p>
+<div class="tiles">
+<div class="tile"><div class="value" style="color:#4be3a3">3</div><div class="label">merged</div></div>
+<div class="tile"><div class="value" style="color:#ffb347">0</div><div class="label">held or blocked</div></div>
+<div class="tile"><div class="value" style="color:#ff5d73">1</div><div class="label">failed</div></div>
+<div class="tile"><div class="value" style="color:#7c8cff">12</div><div class="label">skipped</div></div>
+<div class="tile"><div class="value" style="color:#e8ebff">7</div><div class="label">checks</div></div>
+<div class="tile"><div class="value" style="color:#ff5d73">6</div><div class="label">restarts</div></div>
+<div class="tile"><div class="value" style="color:#ffd27a">0.7</div><div class="label">active hours</div></div>
+<div class="tile"><div class="value" style="color:#4be3a3">passed</div><div class="label">main gate</div></div>
+</div>
+<h2>Every flag and job</h2>
+<table>
+<tr><th>Name</th><th>Outcome</th><th>Links</th><th>Details</th></tr>
+<tr><td>free_returns_label</td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/night-shift/pull/17" style="color:#7c8cff">PR #17</a> · <a href="https://github.com/afreenorbit/night-shift/commit/d12d54a13eda0df906aa922e1c91d9ccbe420229" style="color:#7c8cff">commit d12d54a</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&amp;pullRequest=17" style="color:#7c8cff">SonarQube</a></td><td>Tirion sess_b48e1ffcc275ec57</td></tr>
+<tr><td>gift_message_120</td><td><span class="pill" style="background:#ff5d73">failed</span></td><td>—</td><td>Tirion could not produce a clean change: the repository tests (npm test) failed · Tirion sess_3b81440c20cc9f29, sess_d53b32281f12e150</td></tr>
+<tr><td>gift_wrap_option</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>already removed from the code</td></tr>
+<tr><td>legacy_tax_table</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>already removed from the code</td></tr>
+<tr><td>old_checkout_flow</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>already removed from the code</td></tr>
+<tr><td>parcel_bands_v1</td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/night-shift/pull/19" style="color:#7c8cff">PR #19</a> · <a href="https://github.com/afreenorbit/night-shift/commit/004122827f28083a902ba07c147ef3bc89a80815" style="color:#7c8cff">commit 0041228</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&amp;pullRequest=19" style="color:#7c8cff">SonarQube</a></td><td>1 fix round · fixed javascript:S2871 · Tirion sess_516a1e814e0b798c, sess_f33951079ddb5bae</td></tr>
+<tr><td>search_min_two_chars</td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/night-shift/pull/20" style="color:#7c8cff">PR #20</a> · <a href="https://github.com/afreenorbit/night-shift/commit/9c56c6e7211e8a899539c538c100a4342bde0903" style="color:#7c8cff">commit 9c56c6e</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&amp;pullRequest=20" style="color:#7c8cff">SonarQube</a></td><td>Tirion sess_c76055e761a4f6a2</td></tr>
+<tr><td>rounding_v2</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>already removed from the code</td></tr>
+<tr><td>order_notes_long</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>already removed from the code</td></tr>
+<tr><td>express_checkout_button</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>inconsistent or invalid environment states</td></tr>
+<tr><td>holiday_discount_2025</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>already removed from the code</td></tr>
+<tr><td>legacy_coupon_format</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>already removed from the code</td></tr>
+<tr><td>ml_recommendations</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>inconsistent or invalid environment states</td></tr>
+<tr><td>fuzzy_search</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>already removed from the code</td></tr>
+<tr><td>checkout_v2</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>retirement has not been approved</td></tr>
+<tr><td>guildgate_kill_switch</td><td><span class="pill" style="background:#7c8cff">skipped</span></td><td>—</td><td>excluded control flag</td></tr>
+</table>
+<h2>What went wrong</h2>
+<ul><li>gift_message_120 failed: Tirion could not produce a clean change: the repository tests (npm test) failed.</li><li>11:30: the process stopped. 11:31: picked up again after step 3 of 9 (workspace) of free_returns_label, with nothing finished done twice.</li><li>11:51: the process stopped. 11:52: picked up again with no flag in progress, with nothing finished done twice.</li><li>11:52: the process stopped. 13:46: picked up again after step 3 of 9 (workspace) of parcel_bands_v1, with nothing finished done twice.</li><li>13:49: the process stopped. 13:50: picked up again after step 4 of 9 (build) of parcel_bands_v1, with nothing finished done twice.</li><li>14:04: the process stopped. 14:04: picked up again after step 5 of 9 (publish) of search_min_two_chars, with nothing finished done twice.</li><li>14:04: the process stopped. 14:05: picked up again with no flag in progress, with nothing finished done twice.</li><li>No checks ran from 11:52 to 13:46 (1 h 54 min): the process had stopped and was restarted.</li><li>free_returns_label: Tirion exited failed, but its change passed every check and was used.</li><li>free_returns_label: a Tirion session cut off by a restart was started again (round 1).</li><li>free_returns_label: merged, but the local main could not be updated: Updating 6545bcc..d12d54a error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md docs/submission/demo-script.md docs/submission/social-post.md Please commit your changes or stash them before you merge. Aborting.</li><li>gift_message_120: build round 1 failed: Tirion ended failed (tirion: failed after 3m 20s, 7 tool calls, 3 incomplete, 2 files, claude-sonnet-5-5, 257,997 input and 1,231 output tokens, $0.12, session sess_3b81440c20cc9f29); the repository tests (npm test) failed. Tirion got one retry with the failures.</li><li>gift_message_120: build round 2 failed: Tirion ended failed (tirion: failed after 4m 11s, 10 tool calls, 2 incomplete, 2 files, claude-sonnet-5-5, 372,916 input and 1,255 output tokens, $0.15, session sess_d53b32281f12e1…); the repository tests (npm test) failed.</li><li>parcel_bands_v1: Tirion exited failed (4 tool calls failed), but its change passed every check and was used.</li><li>parcel_bands_v1: a Tirion session cut off by a restart was started again (round 1).</li><li>parcel_bands_v1: SonarQube pull request gate failed with 1 open issue at 55a251e (new_reliability_rating).</li><li>parcel_bands_v1: Tirion ran SonarQube fix round 1.</li><li>parcel_bands_v1: merged, but the local main could not be updated: Updating 6545bcc..0041228 error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md docs/submission/demo-script.md docs/submission/social-post.md Please commit your changes or stash them before you merge. Aborting.</li><li>search_min_two_chars: Tirion exited failed (3 tool calls failed), but its change passed every check and was used.</li><li>search_min_two_chars: merged, but the local main could not be updated: Updating 6545bcc..9c56c6e error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md docs/submission/demo-script.md docs/submission/social-post.md Please commit your changes or stash them before you merge. Aborting.</li></ul>
+<h2>Needs you</h2>
+<ul><li>gift_message_120 (failed): Tirion could not produce a clean change: the repository tests (npm test) failed. Branch: night-shift/gift_message_120.</li><li>returns_window_60d: react ✅ in #night-shift to approve retiring it.</li></ul>
+<h2>Timeline</h2>
+<p class="dim">11:30 to 14:06; faint: queued, solid: being worked on.</p>
+<div class="lane"><div class="who">free_returns_label</div><div class="track"><div class="bar" style="left:0.01%;width:0.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:0.04%;width:4.24%;background:#4be3a3;"></div></div><div class="when">queued 11:30, started 11:30, finished 11:36</div></div>
+<div class="lane"><div class="who">gift_message_120</div><div class="track"><div class="bar" style="left:0.01%;width:4.30%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:4.31%;width:9.31%;background:#ff5d73;"></div></div><div class="when">queued 11:30, started 11:36, finished 11:51</div></div>
+<div class="lane"><div class="who">gift_wrap_option</div><div class="track"><div class="bar" style="left:0.01%;width:14.05%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 11:30, not started</div></div>
+<div class="lane"><div class="who">legacy_tax_table</div><div class="track"><div class="bar" style="left:0.01%;width:14.06%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 11:30, not started</div></div>
+<div class="lane"><div class="who">old_checkout_flow</div><div class="track"><div class="bar" style="left:0.01%;width:14.06%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 11:30, not started</div></div>
+<div class="lane"><div class="who">parcel_bands_v1</div><div class="track"><div class="bar" style="left:0.01%;width:14.07%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:14.07%;width:80.88%;background:#4be3a3;"></div></div><div class="when">queued 11:30, started 11:52, finished 13:58</div></div>
+<div class="lane"><div class="who">search_min_two_chars</div><div class="track"><div class="bar" style="left:0.01%;width:94.97%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:94.98%;width:4.06%;background:#4be3a3;"></div></div><div class="when">queued 11:30, started 13:58, finished 14:04</div></div>
+<div class="lane"><div class="who">rounding_v2</div><div class="track"><div class="bar" style="left:94.96%;width:4.10%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 13:58, not started</div></div>
+<div class="lane"><div class="who">order_notes_long</div><div class="track"><div class="bar" style="left:94.96%;width:4.11%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 13:58, not started</div></div>
+<div class="lane"><div class="who">express_checkout_button</div><div class="track"></div><div class="when">not started</div></div>
+<div class="lane"><div class="who">holiday_discount_2025</div><div class="track"><div class="bar" style="left:94.96%;width:4.11%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 13:58, not started</div></div>
+<div class="lane"><div class="who">legacy_coupon_format</div><div class="track"><div class="bar" style="left:94.96%;width:4.11%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 13:58, not started</div></div>
+<div class="lane"><div class="who">ml_recommendations</div><div class="track"></div><div class="when">not started</div></div>
+<div class="lane"><div class="who">fuzzy_search</div><div class="track"><div class="bar" style="left:99.05%;width:0.40%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 14:04, not started</div></div>
+<div class="lane"><div class="who">checkout_v2</div><div class="track"></div><div class="when">not started</div></div>
+<div class="lane"><div class="who">guildgate_kill_switch</div><div class="track"></div><div class="when">not started</div></div>
+</main>
+</body>
+</html>

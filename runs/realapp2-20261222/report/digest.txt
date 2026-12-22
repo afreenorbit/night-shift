@@ -1,0 +1,23 @@
+Night shift realapp2-20261222
+
+Good afternoon. Here is what happened while you were away:
+- 1 flag retired, 1 SonarQube janitor job done, 2 pull requests merged
+- 1 change blocked, 1 failed
+- SonarQube quality gate on main: Passed
+- Needs you: look at blocked sonar-index #4 (https://github.com/afreenorbit/probate-caveats-frontend/pull/4); look at failed sonar-localhost
+
+Every change
+- ft_probate_fee_increase_2026: PR #1 https://github.com/afreenorbit/probate-caveats-frontend/pull/1 | commit 1a48b0c https://github.com/afreenorbit/probate-caveats-frontend/commit/1a48b0c53c64ba9796ae8161e849003ae0883b2c | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&pullRequest=1
+- sonar-DateStep: PR #3 https://github.com/afreenorbit/probate-caveats-frontend/pull/3 | commit 2c27c91 https://github.com/afreenorbit/probate-caveats-frontend/commit/2c27c9135d9b9f7d44c21c184bd18d4d51d09e42 | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&pullRequest=3
+
+What went wrong
+- sonar-index was held: the SonarQube pull request gate reads pending at merge time.
+- sonar-localhost failed: Tirion could not produce a clean change: no files changed.
+- sonar-localhost: build round 1 failed: scope check: no files changed. Tirion got one retry with the failures.
+- sonar-localhost: build round 2 failed: Tirion ended failed (no tirion summary line (failed, exit code 1)); scope check: no files changed.
+
+Needs you
+- sonar-index (held): the SonarQube pull request gate reads pending at merge time. Branch: night-shift/sonar-index. PR #4: https://github.com/afreenorbit/probate-caveats-frontend/pull/4
+- sonar-localhost (failed): Tirion could not produce a clean change: no files changed. Branch: night-shift/sonar-localhost.
+
+Full report: https://github.com/afreenorbit/probate-caveats-frontend/blob/main/runs/realapp2-20261222/morning-report.md

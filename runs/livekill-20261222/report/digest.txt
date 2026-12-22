@@ -1,0 +1,43 @@
+Night shift livekill-20261222
+
+Good afternoon. Here is what happened while you were away:
+- 3 flags retired, 3 pull requests merged
+- 1 change failed
+- 1 change sent back by SonarQube and fixed by Tirion (parcel_bands_v1, S2871)
+- 6 restarts, the last one: 14:04: the process stopped. 14:05: picked up again with no flag in progress
+- No checks ran from 11:52 to 13:46 (1 h 54 min): the process was paused
+- SonarQube quality gate on main: Passed
+- Needs you: react ✅ on 1 flag in Discord; look at failed gift_message_120
+
+Every change
+- free_returns_label: PR #17 https://github.com/afreenorbit/night-shift/pull/17 | commit d12d54a https://github.com/afreenorbit/night-shift/commit/d12d54a13eda0df906aa922e1c91d9ccbe420229 | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=17
+- parcel_bands_v1: PR #19 https://github.com/afreenorbit/night-shift/pull/19 | commit 0041228 https://github.com/afreenorbit/night-shift/commit/004122827f28083a902ba07c147ef3bc89a80815 | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=19
+- search_min_two_chars: PR #20 https://github.com/afreenorbit/night-shift/pull/20 | commit 9c56c6e https://github.com/afreenorbit/night-shift/commit/9c56c6e7211e8a899539c538c100a4342bde0903 | SonarQube https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=20
+
+What went wrong
+- gift_message_120 failed: Tirion could not produce a clean change: the repository tests (npm test) failed.
+- 11:30: the process stopped. 11:31: picked up again after step 3 of 9 (workspace) of free_returns_label, with nothing finished done twice.
+- 11:51: the process stopped. 11:52: picked up again with no flag in progress, with nothing finished done twice.
+- 11:52: the process stopped. 13:46: picked up again after step 3 of 9 (workspace) of parcel_bands_v1, with nothing finished done twice.
+- 13:49: the process stopped. 13:50: picked up again after step 4 of 9 (build) of parcel_bands_v1, with nothing finished done twice.
+- 14:04: the process stopped. 14:04: picked up again after step 5 of 9 (publish) of search_min_two_chars, with nothing finished done twice.
+- 14:04: the process stopped. 14:05: picked up again with no flag in progress, with nothing finished done twice.
+- No checks ran from 11:52 to 13:46 (1 h 54 min): the process had stopped and was restarted.
+- free_returns_label: Tirion exited failed, but its change passed every check and was used.
+- free_returns_label: a Tirion session cut off by a restart was started again (round 1).
+- free_returns_label: merged, but the local main could not be updated: Updating 6545bcc..d12d54a error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md docs/submission/demo-script.md docs/submission/social-post.md Please commit your changes or stash them before you merge. Aborting.
+- gift_message_120: build round 1 failed: Tirion ended failed (tirion: failed after 3m 20s, 7 tool calls, 3 incomplete, 2 files, claude-sonnet-5-5, 257,997 input and 1,231 output tokens, $0.12, session sess_3b81440c20cc9f29); the repository tests (npm test) failed. Tirion got one retry with the failures.
+- gift_message_120: build round 2 failed: Tirion ended failed (tirion: failed after 4m 11s, 10 tool calls, 2 incomplete, 2 files, claude-sonnet-5-5, 372,916 input and 1,255 output tokens, $0.15, session sess_d53b32281f12e1…); the repository tests (npm test) failed.
+- parcel_bands_v1: Tirion exited failed (4 tool calls failed), but its change passed every check and was used.
+- parcel_bands_v1: a Tirion session cut off by a restart was started again (round 1).
+- parcel_bands_v1: SonarQube pull request gate failed with 1 open issue at 55a251e (new_reliability_rating).
+- parcel_bands_v1: Tirion ran SonarQube fix round 1.
+- parcel_bands_v1: merged, but the local main could not be updated: Updating 6545bcc..0041228 error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md docs/submission/demo-script.md docs/submission/social-post.md Please commit your changes or stash them before you merge. Aborting.
+- search_min_two_chars: Tirion exited failed (3 tool calls failed), but its change passed every check and was used.
+- search_min_two_chars: merged, but the local main could not be updated: Updating 6545bcc..9c56c6e error: Your local changes to the following files would be overwritten by merge: README.md docs/design.md docs/submission/demo-script.md docs/submission/social-post.md Please commit your changes or stash them before you merge. Aborting.
+
+Needs you
+- gift_message_120 (failed): Tirion could not produce a clean change: the repository tests (npm test) failed. Branch: night-shift/gift_message_120.
+- returns_window_60d: react ✅ in #night-shift to approve retiring it.
+
+Full report: https://github.com/afreenorbit/night-shift/blob/main/runs/livekill-20261222/morning-report.md

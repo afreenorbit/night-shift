@@ -1,0 +1,1 @@
+Good afternoon. We retired 3 flags. We failed on the gift message 120 flag, because Tirion could not produce a clean change. We also restarted 6 times. Tirion needed 1 fix round. Tirion's sessions ended early 6 times, though the checks passed what they wrote. We need you to look at 1 stuck change and approve 1 waiting flag.

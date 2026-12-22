@@ -1,6 +1,6 @@
 # Graveyard Crew: feature-flag cleanup overnight
 
-[Six-hour log](runs/evening-20261221/shift-log.md) · [SonarQube gate](https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift) · [Live restart](runs/plug-20261221/shift-log.md) · [Run the checks](docs/repair-verification.md) · [Scorecard](docs/scorecard.md)
+[Six-hour log](runs/evening-20261221/shift-log.md) · [SonarQube gate](https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift) · [Live restart](runs/plug-20261221/shift-log.md) · [**On a real codebase**](#on-a-real-codebase-a-fork-of-an-hmcts-app) · [Three more live kills](#killed-three-more-times-live-livekill-20261222) · [Run the checks](docs/repair-verification.md) · [Scorecard](docs/scorecard.md)
 
 **Demo guide · 2:34** — In the accompanying video, see Tirion at 0:52, Omega at 1:18, the failed gate and repair at 1:32, and the restart at 1:52.
 
@@ -60,6 +60,70 @@ More for PR #14: [SonarQube issues](docs/screenshots/41-sonar-pr14-issues-found.
 |---|---|
 | ![Handover card in Discord](docs/screenshots/60-discord-evening-handover-card.png) | ![The report pack in Discord](docs/screenshots/63-discord-evening-report-pack.png) |
 | 23:27, #night-shift: the handover card | Then the comic and the voice note, with the dashboard and digest as files |
+
+## On a real codebase: a fork of an HMCTS app
+
+On 22 Dec we pointed the crew at code we did not write: [our fork](https://github.com/afreenorbit/probate-caveats-frontend) of [`hmcts/probate-caveats-frontend`](https://github.com/hmcts/probate-caveats-frontend), a UK courts service with about 4,200 lines of JavaScript, its own mocha tests and its own [SonarQube project](https://sonarcloud.io/summary/overall?id=afreenorbit_probate-caveats-frontend&branch=main). This is a demo on a fork. We are not affiliated with HMCTS, nothing was sent to them, and we approved the flag ourselves.
+
+| Job | Pull request | Result |
+|---|---|---|
+| Fix a SonarQube issue that was already in the app (S8786, a slow regular expression) | [#2](https://github.com/afreenorbit/probate-caveats-frontend/pull/2) | merged; SonarQube marks the issue **Fixed**, the app went from 87 open issues to 86 |
+| Retire `ft_probate_fee_increase_2026`, keeping the 2026 fee | [#1](https://github.com/afreenorbit/probate-caveats-frontend/pull/1) | blocked on the first shift, merged on the second; no trace of the flag is left in the code, config or tests |
+| Fix 3 SonarQube issues in `DateStep.js` (S7773) | [#3](https://github.com/afreenorbit/probate-caveats-frontend/pull/3) | merged; all 3 gone |
+| Fix 2 SonarQube issues in the payment breakdown step (S7773) | [#4](https://github.com/afreenorbit/probate-caveats-frontend/pull/4) | **held**, still open: the gate had passed, but SonarQube read "pending" when the crew checked again just before merging, so it did not merge |
+| Remove a private key from the repository (S6706, for `localhost`) | none | **failed**: after two attempts of two sessions each, the crew found no changed file, so it published nothing. One session reported editing two files, and the records do not say what happened to that edit. This one needs a person |
+
+**Nobody planted that regular expression.** With the flag blocked, the crew's SonarQube janitor picked it up by itself. We compared the old and new versions separately: the same result on 500,000 random strings, and on 60,000 spaces the time fell from about 3 seconds to about 1 millisecond.
+
+| | |
+|---|---|
+| ![The regular expression fix](docs/screenshots/88-real-app-pr2-diff.png) | ![SonarQube marks it fixed](docs/screenshots/90-real-app-sonar-issue-fixed.png) |
+| PR #2: Tirion's one-line fix | SonarQube Cloud: status Fixed |
+| ![The flag's diff](docs/screenshots/92-real-app-pr1-diff.png) | ![PR 1 merged](docs/screenshots/95-real-app-pr1-merged.png) |
+| PR #1: the old fee path removed | PR #1: gate passed on the exact commit, then merged |
+| ![Merged, failed and held in Discord](docs/screenshots/99-real-app-discord-merged-failed-held.png) | ![PR 3 merged](docs/screenshots/98-real-app-pr3-merged.png) |
+| Discord: two merged, one failed, one held, each with its reason | PR #3: gate passed, 3 issues gone |
+
+What it took, and what went wrong:
+
+- **The first shift blocked the flag.** GitHub Actions could not install the app's packages: yarn's stricter check on public pull requests rejected an entry that was already in the app's lockfile. The crew used its two fix rounds and held the merge; Tirion did not touch the lockfile or the workflow to get a green check. We corrected the entry by hand on the fork and left the check on.
+- **We forgot to install the app's packages** before the first start, so its tests could not run. We stopped the crew, installed them and resumed the same shift.
+- **SonarQube could not see the fork's pull requests** until we gave its GitHub app access. The crew waited and did not merge without a verdict. We closed and reopened PR #2 to trigger its first analysis.
+- **Every pull request here needed that nudge.** Even with access, SonarQube's automatic analysis did not start by itself on the commits we needed, so we closed and reopened each of the four by hand, once. On PR #4 that probably also started the second analysis that made the crew hold it. The crew's code, checks and merges were its own, but these two shifts were not unattended. On our own repository, analysis starts without help.
+- **No coverage figure.** Automatic analysis does not import coverage, so the gate on the fork says nothing about it. The app's own unit tests ran on every change, in the crew's worktree and in GitHub Actions.
+- **A green result for the wrong commit.** On the second shift, SonarQube passed PR #1 on the commit from the first shift and missed the new one. The crew ignored that result, because it accepts only the exact commit it pushed. We reopened PR #1 to get the right one analysed, and then the crew merged.
+
+After these two shifts the app had 83 open issues: 79 are tests that SonarQube says have no assertion, which the crew did not touch.
+
+Logs: first shift [log](runs/realapp-20261222/shift-log.md) and [report](runs/realapp-20261222/morning-report.md) · second shift [log](runs/realapp2-20261222/shift-log.md) and [report](runs/realapp2-20261222/morning-report.md). More: [PR #1 opened](docs/screenshots/91-real-app-pr1-opened.png) · [Actions failed](docs/screenshots/93-real-app-pr1-actions-failed.png) · [PR #2 merged](docs/screenshots/89-real-app-pr2-merged.png) · [main's gate](docs/screenshots/94-real-app-sonar-main.png) · [ratings](docs/screenshots/100-real-app-sonar-ratings.png) · [first report in Discord](docs/screenshots/96-real-app-discord-report.png) · [second report](docs/screenshots/101-real-app-discord-second-report.png) and [details](docs/screenshots/102-real-app-discord-second-report-details.png)
+
+## Killed three more times, live: `livekill-20261222`
+
+After the judged run, on 22 Dec, we ran a shorter shift to answer one question: does it survive a kill at *any* step? A script stopped the whole process tree with `taskkill /T /F` at a planned step, waited 20 seconds or less, and ran the same command again. Log: [`shift-log.md`](runs/livekill-20261222/shift-log.md) · kills: [`kills.log`](runs/livekill-20261222/kills.log) · report: [`morning-report.md`](runs/livekill-20261222/morning-report.md).
+
+| Killed at (IST) | During | Came back | Result |
+|---|---|---|---|
+| 11:30:47 | `free_returns_label`: Tirion was editing | after `workspace`, with a fresh Tirion session | [PR #17](https://github.com/afreenorbit/night-shift/pull/17) merged |
+| 13:49:59 | `parcel_bands_v1`: waiting for SonarQube | after `build`: same commit, same pull request | [PR #19](https://github.com/afreenorbit/night-shift/pull/19) rejected, fixed, merged |
+| 14:04:14 | `search_min_two_chars`: just before the merge step | after `publish` | [PR #20](https://github.com/afreenorbit/night-shift/pull/20) merged once |
+
+**The same trap, a better fix.** `parcel_bands_v1` hid a second planted sort bug ([disclosed here](docs/seeded-sonar-issues.md)). SonarQube failed the pull request, and this time Tirion fixed the bug itself in one line, `bands.sort((a, b) => a - b)`, and left the tests alone. The [repair guard](docs/repair-verification.md) had nothing to hold. It has blocked the bad PR #14 patch in a replay, but it has not yet had to block one in a live shift.
+
+| | |
+|---|---|
+| ![PR 19 rejected](docs/screenshots/74-github-pr19-sonar-rejected.png) | ![PR 19 one-line fix](docs/screenshots/77-github-pr19-one-line-fix.png) |
+| SonarQube fails PR #19, minutes after the kill | Tirion's fix: one line, no test touched |
+| ![PR 19 merged](docs/screenshots/78-github-pr19-merged.png) | ![Restarts and merge in Discord](docs/screenshots/82-discord-livekill-restarts-then-merged.png) |
+| Red, green, merged | The same story in Discord |
+
+What did not go to plan:
+
+- **`gift_message_120` failed and was not published.** The laptop was at 19% battery and too slow, and a test with a 45 s limit timed out twice. The crew opened no pull request.
+- **One kill does not count.** The one at 11:51 landed after that flag had already failed, so it proved nothing.
+- **We paused the shift by hand** from 11:53 to 13:46, until the laptop was plugged in.
+- **An accidental kill found a real bug.** We stopped the process while it was sending its report. The restart said "nothing to do", and the comic, voice note and dashboard never reached Discord. (The copies in [`report/`](runs/livekill-20261222/report) were generated afterwards from the run record.) Tirion fixed it in [PR #21](https://github.com/afreenorbit/night-shift/pull/21) ([screenshot](docs/screenshots/87-github-pr21-merged.png)): a restart now sends the missing parts.
+
+More: [PR #17](docs/screenshots/71-github-pr17-merged-after-kill.png) · [PR #19 opened](docs/screenshots/72-github-pr19-opened.png) · [still one commit after the kill](docs/screenshots/73-github-pr19-one-commit-after-kill.png) · [the SonarQube issue](docs/screenshots/75-sonar-pr19-issue.png) · [the rejected code](docs/screenshots/76-github-pr19-rejected-diff.png) · [PR #20](docs/screenshots/79-github-pr20-merged-after-kill.png) · Discord: [first restart](docs/screenshots/80-discord-livekill-started-and-restart-1.png), [the failed flag](docs/screenshots/81-discord-livekill-failed-flag.png), [restart before the merge](docs/screenshots/83-discord-livekill-restart-before-merge.png), [the report](docs/screenshots/84-discord-livekill-report.png)
 
 ## The overnight shift: `night-20261221`
 
@@ -276,11 +340,11 @@ It lists the exact titles of the tests that check only the behaviour being remov
 What the target must provide:
 
 - A `main` branch with the approvals file committed on it. The crew branches from, and merges into, `origin/main`.
-- Its dependencies installed in the checkout you pass, so that the `{root}` commands can run.
-- SonarQube Cloud and GitHub Actions running on pull requests from `night-shift/**` branches, as they do here. The crew merges only when both pass on the exact commit it pushed.
+- Its dependencies installed in the checkout you pass, so that the `{root}` commands can run. Without them every test fails and the crew blames the change.
+- SonarQube Cloud and GitHub Actions running on pull requests from `night-shift/**` branches, as they do here. SonarQube's GitHub app needs access to the target repository. The crew merges only when both pass on the exact commit it pushed.
 - A `GITHUB_TOKEN` for the target repository, with Contents and Pull requests read and write (Actions read for a private repository).
 
-The guards are the same as for this repository: scope, the review rules, the test-change hold on repairs, the exact-commit check and failing closed on a missing SonarQube analysis. Offline tests cover them on a small fixture repository (`test/external-guards.test.mjs`, `test/external-shift.test.mjs`); this feature has not been run on a real project yet.
+The guards are the same as for this repository: scope, the review rules, the test-change hold on repairs, the exact-commit check and failing closed on a missing SonarQube analysis. Offline tests cover them on a small fixture repository (`test/external-guards.test.mjs`, `test/external-shift.test.mjs`); for a real run, see [On a real codebase](#on-a-real-codebase-a-fork-of-an-hmcts-app).
 
 ## Pull the plug
 

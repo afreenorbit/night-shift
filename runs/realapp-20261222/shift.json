@@ -1,0 +1,571 @@
+{
+  "shiftId": "realapp-20261222",
+  "startedAt": "2026-12-22T08:39:36.068Z",
+  "hours": 0.1,
+  "intervalMinutes": 5,
+  "updatedAt": "2026-12-22T08:59:54.928Z",
+  "finishedAt": "2026-12-22T08:59:15.282Z",
+  "mainGate": {
+    "status": "pending",
+    "at": "2026-12-22T08:59:14.060Z",
+    "url": "https://sonarcloud.io/summary/overall?id=afreenorbit_probate-caveats-frontend&branch=main",
+    "metrics": []
+  },
+  "checks": [
+    {
+      "number": 1,
+      "at": "2026-12-22T08:39:37.367Z",
+      "final": false,
+      "minutesSinceStart": 0,
+      "mainGate": "pending",
+      "queued": [
+        "ft_probate_fee_increase_2026"
+      ],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1149
+    },
+    {
+      "number": 2,
+      "at": "2026-12-22T08:48:26.816Z",
+      "final": false,
+      "minutesSinceStart": 9,
+      "mainGate": "pending",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1141,
+      "janitorQueued": [
+        "sonar-string-utils",
+        "sonar-DateStep",
+        "sonar-localhost",
+        "sonar-index"
+      ]
+    },
+    {
+      "number": 3,
+      "at": "2026-12-22T08:59:14.060Z",
+      "final": true,
+      "minutesSinceStart": 20,
+      "mainGate": "pending",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1207
+    }
+  ],
+  "restarts": [
+    {
+      "at": "2026-12-22T08:42:58.436Z",
+      "resumedFlag": "ft_probate_fee_increase_2026",
+      "resumedStep": "workspace"
+    },
+    {
+      "at": "2026-12-22T08:49:07.572Z",
+      "resumedFlag": null,
+      "resumedJob": "sonar-string-utils",
+      "resumedStep": "workspace"
+    }
+  ],
+  "flags": {
+    "ft_probate_fee_increase_2026": {
+      "state": "blocked",
+      "keep": true,
+      "legacyTests": [
+        "should return true when the ft_probate-fee-increase_2026 toggle is false",
+        "should return false when the ft_probate-fee-increase_2026 toggle is not set"
+      ],
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T08:39:37.367Z",
+      "startedAt": "2026-12-22T08:39:38.662Z",
+      "finishedAt": "2026-12-22T08:48:26.182Z",
+      "result": {
+        "flag": "ft_probate_fee_increase_2026",
+        "keep": true,
+        "outcome": "blocked",
+        "branch": "night-shift/ft_probate_fee_increase_2026",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_a55a84c0a8f5c6e8"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "app/featureToggles.js",
+            "app/steps/ui/startapply/index.js",
+            "config/default.yaml",
+            "test/unit/testStartPage.js"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "succeeded",
+                "exitCode": 0,
+                "sessionId": "sess_a55a84c0a8f5c6e8",
+                "summary": "tirion: completed in 39s, 8 tool calls, 2 files, claude-sonnet-5-5, 77,599 input and 1,480 output tokens, $0.07, session sess_a55a84c0a8f5c6e8",
+                "restarted": false,
+                "durationMs": 44213
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "app/featureToggles.js",
+                  "app/steps/ui/startapply/index.js",
+                  "config/default.yaml",
+                  "test/unit/testStartPage.js"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 62941
+        },
+        "publish": {
+          "status": "failed",
+          "branch": "night-shift/ft_probate_fee_increase_2026",
+          "sha": "bbe50c9609f769bb4170f19ea1dae2ad10ebaa1c",
+          "pr": {
+            "number": 1,
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/1"
+          },
+          "title": "Retire feature flag ft_probate_fee_increase_2026",
+          "sessions": [
+            "sess_a55a84c0a8f5c6e8",
+            "sess_c2a3f409853a8ab2",
+            "sess_307c7fdff9ecf977"
+          ],
+          "gate": null,
+          "issues": [],
+          "ci": {
+            "status": "failed",
+            "failedJobs": [
+              {
+                "job": "tests",
+                "step": "Run corepack enable && yarn install --immutable"
+              }
+            ],
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51013816024"
+          },
+          "fixRounds": 2,
+          "history": [
+            {
+              "round": 0,
+              "sha": "bbe50c9609f769bb4170f19ea1dae2ad10ebaa1c",
+              "analysis": {
+                "status": "cancelled",
+                "attempts": null
+              },
+              "gate": null,
+              "issues": null,
+              "ci": {
+                "status": "failed",
+                "failedJobs": [
+                  {
+                    "job": "tests",
+                    "step": "Run corepack enable && yarn install --immutable"
+                  }
+                ],
+                "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51013816024"
+              },
+              "localTests": {
+                "ok": true,
+                "output": "...from() methods instead.\ninfo: [LaunchDarkly] Variation called in offline mode. Returning default value.\n2026-12-22T14:14:45+05:30 - error: [caveat-frontend, sessionId: Init] FetchError: request to http://localhost:4000/health failed, reason: \r\n2026-12-22T14:14:46+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup token is invalid. Status: 401; error: HTTP 401\r\n2026-12-22T14:14:46+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup token is invalid. Status: 403; error: HTTP 403\r\n2026-12-22T14:14:46+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service outage/timeout. Status: 500; error: HTTP 500\r\n2026-12-22T14:14:46+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service outage/timeout. Status: 503; error: HTTP 503\r\n2026-12-22T14:14:46+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service outage/timeout. Status: undefined; error: HTTP request error\r\n2026-12-22T14:14:46+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service error. Status: 429; error: HTTP 429\r\n2026-12-22T14:14:46+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service error. Status: undefined; error: HTTP request error\r\n2026-12-22T14:14:46+05:30 - error: [caveat-frontend, sessionId: Init] TypeError: Only absolute URLs are supported\r\ninfo: [LaunchDarkly] Variation called in offline mode. Returning default value.\ninfo: [LaunchDarkly] Variation called in offline mode. Returning default value."
+              },
+              "fix": {
+                "kind": "ci",
+                "tirion": {
+                  "status": "succeeded",
+                  "exitCode": 0,
+                  "sessionId": "sess_c2a3f409853a8ab2",
+                  "summary": "tirion: completed in 1m 02s, 8 tool calls, 1 failed, claude-sonnet-5-5, 124,927 input and 2,053 output tokens, $0.09, session sess_c2a3f409853a8ab2",
+                  "restarted": false,
+                  "durationMs": 67350
+                },
+                "scope": {
+                  "ok": true,
+                  "problems": [],
+                  "changedFiles": [
+                    "app/featureToggles.js",
+                    "app/steps/ui/startapply/index.js",
+                    "config/default.yaml",
+                    "test/unit/testStartPage.js"
+                  ]
+                },
+                "tests": {
+                  "ok": true,
+                  "output": null
+                }
+              }
+            },
+            {
+              "round": 1,
+              "sha": "bbe50c9609f769bb4170f19ea1dae2ad10ebaa1c",
+              "analysis": {
+                "status": "cancelled",
+                "attempts": null
+              },
+              "gate": null,
+              "issues": null,
+              "ci": {
+                "status": "failed",
+                "failedJobs": [
+                  {
+                    "job": "tests",
+                    "step": "Run corepack enable && yarn install --immutable"
+                  }
+                ],
+                "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51013816024"
+              },
+              "localTests": {
+                "ok": true,
+                "output": "...from() methods instead.\ninfo: [LaunchDarkly] Variation called in offline mode. Returning default value.\n2026-12-22T14:16:30+05:30 - error: [caveat-frontend, sessionId: Init] FetchError: request to http://localhost:4000/health failed, reason: \r\n2026-12-22T14:16:32+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup token is invalid. Status: 401; error: HTTP 401\r\n2026-12-22T14:16:32+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup token is invalid. Status: 403; error: HTTP 403\r\n2026-12-22T14:16:32+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service outage/timeout. Status: 500; error: HTTP 500\r\n2026-12-22T14:16:32+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service outage/timeout. Status: 503; error: HTTP 503\r\n2026-12-22T14:16:32+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service outage/timeout. Status: undefined; error: HTTP request error\r\n2026-12-22T14:16:32+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service error. Status: 429; error: HTTP 429\r\n2026-12-22T14:16:32+05:30 - error: [caveat-frontend, sessionId: Init] Postcode lookup service error. Status: undefined; error: HTTP request error\r\n2026-12-22T14:16:32+05:30 - error: [caveat-frontend, sessionId: Init] TypeError: Only absolute URLs are supported\r\ninfo: [LaunchDarkly] Variation called in offline mode. Returning default value.\ninfo: [LaunchDarkly] Variation called in offline mode. Returning default value."
+              },
+              "fix": {
+                "kind": "ci",
+                "tirion": {
+                  "status": "succeeded",
+                  "exitCode": 0,
+                  "sessionId": "sess_307c7fdff9ecf977",
+                  "summary": "tirion: completed in 1m 23s, 11 tool calls, 1 failed, 1 file, claude-sonnet-5-5, 169,210 input and 2,273 output tokens, $0.11, session sess_307c7fdff9ecf977",
+                  "restarted": false,
+                  "durationMs": 89325
+                },
+                "scope": {
+                  "ok": true,
+                  "problems": [],
+                  "changedFiles": [
+                    "app/featureToggles.js",
+                    "app/steps/ui/startapply/index.js",
+                    "config/default.yaml",
+                    "test/unit/testStartPage.js"
+                  ]
+                },
+                "tests": {
+                  "ok": true,
+                  "output": null
+                }
+              }
+            },
+            {
+              "round": 2,
+              "sha": "bbe50c9609f769bb4170f19ea1dae2ad10ebaa1c",
+              "analysis": {
+                "status": "cancelled",
+                "attempts": null
+              },
+              "gate": null,
+              "issues": null,
+              "ci": {
+                "status": "failed",
+                "failedJobs": [
+                  {
+                    "job": "tests",
+                    "step": "Run corepack enable && yarn install --immutable"
+                  }
+                ],
+                "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51013816024"
+              }
+            }
+          ],
+          "tirionSessions": [
+            "sess_c2a3f409853a8ab2",
+            "sess_307c7fdff9ecf977"
+          ],
+          "durationMs": 260573,
+          "reason": "GitHub Actions failed `tests` (Run corepack enable && yarn install --immutable) on night-shift/ft_probate_fee_increase_2026 at bbe50c9 after 2 fix rounds"
+        },
+        "merge": {
+          "status": "held",
+          "prNumber": 1,
+          "prUrl": "https://github.com/afreenorbit/probate-caveats-frontend/pull/1",
+          "reason": "GitHub Actions failed `tests` (Run corepack enable && yarn install --immutable) on night-shift/ft_probate_fee_increase_2026 at bbe50c9 after 2 fix rounds",
+          "durationMs": 1355
+        },
+        "notes": "The flag `ft_probate_fee_increase_2026` has been retired. The build failed due to a SonarQube gate error and GitHub Actions test failures, which prevented the pull request from being merged.",
+        "gatekeeper": "The change may not be merged into main because the GitHub Actions pipeline failed during the dependency installation step. Tirion must resolve the failure in the `tests` job by fixing the `corepack enable && yarn install --immutable` command.",
+        "workspaceClosed": false,
+        "closeError": null,
+        "durationMs": 1
+      },
+      "pr": {
+        "number": 1,
+        "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/1"
+      }
+    }
+  },
+  "jobs": {
+    "sonar-string-utils": {
+      "state": "merged",
+      "file": "app/components/string-utils.js",
+      "issues": [
+        {
+          "key": "AaKcWZuZGl5p6JeAYOb4",
+          "rule": "javascript:S8786",
+          "severity": "MAJOR",
+          "type": "CODE_SMELL",
+          "message": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+          "file": "app/components/string-utils.js",
+          "line": 10
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-22T08:48:26.816Z",
+      "startedAt": "2026-12-22T08:48:28.223Z",
+      "finishedAt": "2026-12-22T08:59:12.822Z",
+      "result": {
+        "job": "sonar-string-utils",
+        "file": "app/components/string-utils.js",
+        "outcome": "merged",
+        "branch": "night-shift/sonar-string-utils",
+        "issues": [
+          {
+            "key": "AaKcWZuZGl5p6JeAYOb4",
+            "rule": "javascript:S8786",
+            "severity": "MAJOR",
+            "type": "CODE_SMELL",
+            "message": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+            "file": "app/components/string-utils.js",
+            "line": 10
+          }
+        ],
+        "fixedIssues": [
+          {
+            "key": "AaKcWZuZGl5p6JeAYOb4",
+            "rule": "javascript:S8786",
+            "severity": "MAJOR",
+            "type": "CODE_SMELL",
+            "message": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+            "file": "app/components/string-utils.js",
+            "line": 10
+          }
+        ],
+        "remainingIssues": [],
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_f418c9f2e60a2b3c"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "app/components/string-utils.js"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "succeeded",
+                "exitCode": 0,
+                "sessionId": "sess_f418c9f2e60a2b3c",
+                "summary": "tirion: completed in 32s, 4 tool calls, 1 file, claude-sonnet-5-5, 53,331 input and 1,659 output tokens, $0.06, session sess_f418c9f2e60a2b3c",
+                "restarted": true,
+                "durationMs": 36186
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "app/components/string-utils.js"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 42749
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/sonar-string-utils",
+          "sha": "104b1af20618f918c4e96790691f72612bac3f57",
+          "pr": {
+            "number": 2,
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/2"
+          },
+          "title": "SonarQube janitor: fix 1 issue in app/components/string-utils.js",
+          "sessions": [
+            "sess_f418c9f2e60a2b3c"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&pullRequest=2"
+          },
+          "issues": [],
+          "fixedIssues": [
+            {
+              "key": "AaKcWZuZGl5p6JeAYOb4",
+              "rule": "javascript:S8786",
+              "severity": "MAJOR",
+              "type": "CODE_SMELL",
+              "message": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+              "file": "app/components/string-utils.js",
+              "line": 10
+            }
+          ],
+          "remainingIssues": [],
+          "otherIssues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51014903122"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "104b1af20618f918c4e96790691f72612bac3f57",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 19
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51014903122"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 550392
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 2,
+          "prUrl": "https://github.com/afreenorbit/probate-caveats-frontend/pull/2",
+          "sha": "93088bf2374ed93592767d3c15ff9a88f805960c",
+          "gateRecheck": "passed",
+          "mergedHead": "104b1af20618f918c4e96790691f72612bac3f57",
+          "risk": {
+            "files": 1,
+            "lines": 2,
+            "reasons": []
+          },
+          "base": {
+            "behindBy": 0,
+            "mainSha": "c470d1c33c938ba3b97224f34b6fceb273454765"
+          },
+          "durationMs": 7490
+        },
+        "notes": "The janitor job for `sonar-string-utils` successfully fixed the regular expression performance issue in `app/components/string-utils.js`. This change was merged into main and passed all SonarQube quality gates.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions and SonarQube quality gate have both passed. All targeted issues for `app/components/string-utils.js` have been successfully resolved.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 534
+      },
+      "pr": {
+        "number": 2,
+        "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/2"
+      }
+    },
+    "sonar-DateStep": {
+      "state": "queued",
+      "file": "app/core/steps/DateStep.js",
+      "issues": [
+        {
+          "key": "AaKcWZwYGl5p6JeAYOb7",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/core/steps/DateStep.js",
+          "line": 26
+        },
+        {
+          "key": "AaKcWZwYGl5p6JeAYOb8",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/core/steps/DateStep.js",
+          "line": 27
+        },
+        {
+          "key": "AaKcWZwYGl5p6JeAYOb9",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/core/steps/DateStep.js",
+          "line": 28
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-22T08:48:26.816Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-localhost": {
+      "state": "queued",
+      "file": "app/resources/localhost-ssl/localhost.key",
+      "issues": [
+        {
+          "key": "AaKcWZwzGl5p6JeAYOb-",
+          "rule": "secrets:S6706",
+          "severity": "BLOCKER",
+          "type": "VULNERABILITY",
+          "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+          "file": "app/resources/localhost-ssl/localhost.key",
+          "line": 2
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-22T08:48:26.816Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index": {
+      "state": "queued",
+      "file": "app/steps/ui/payment/breakdown/index.js",
+      "issues": [
+        {
+          "key": "AaKcWZv2Gl5p6JeAYOb5",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/payment/breakdown/index.js",
+          "line": 33
+        },
+        {
+          "key": "AaKcWZv2Gl5p6JeAYOb6",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/payment/breakdown/index.js",
+          "line": 34
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-22T08:48:26.816Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    }
+  },
+  "githubRepository": "afreenorbit/probate-caveats-frontend",
+  "testCommand": "node {root}/node_modules/mocha/bin/mocha.js --require ./.night-shift/test-env.cjs test/unit --reporter dot --recursive --timeout 10000 --exit",
+  "delivery": {
+    "cards": "2026-12-22T08:59:16.352Z",
+    "pack": "2026-12-22T08:59:54.928Z"
+  },
+  "sonarProjectKey": "afreenorbit_probate-caveats-frontend"
+}

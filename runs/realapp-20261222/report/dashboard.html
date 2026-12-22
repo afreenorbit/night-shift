@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift realapp-20261222</title>
+<style>
+  body { margin: 0; background: #0b1030; color: #e8ebff; font: 15px/1.5 "Segoe UI", Arial, sans-serif; }
+  main { max-width: 1320px; margin: 0 auto; padding: 32px 24px; }
+  h1 { color: #ffd27a; margin: 0; }
+  h2 { color: #ffd27a; font-size: 18px; margin: 32px 0 12px; }
+  .dim, .note, .when { color: #9aa3d6; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 24px; }
+  .tile { background: #151c48; border-radius: 10px; padding: 14px 16px; }
+  .value { font-size: 30px; font-weight: 700; }
+  .note { font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; background: #151c48; border-radius: 10px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid #0b1030; overflow-wrap: anywhere; }
+  .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; color: #0b1030; font-weight: 700; white-space: nowrap; }
+  .lane { display: grid; grid-template-columns: 240px 1fr 330px; gap: 12px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .who { overflow-wrap: anywhere; }
+  .track { position: relative; height: 14px; background: #151c48; border-radius: 7px; overflow: hidden; }
+  .bar { position: absolute; top: 0; bottom: 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>&#9790; Night shift realapp-20261222</h1>
+<p class="dim">14:09 to 14:29. <a href="https://github.com/afreenorbit/probate-caveats-frontend/blob/main/runs/realapp-20261222/morning-report.md" style="color:#7c8cff">Full morning report</a></p>
+<div class="tiles">
+<div class="tile"><div class="value" style="color:#4be3a3">1</div><div class="label">merged</div><div class="note">0 flags · 1 janitor job</div></div>
+<div class="tile"><div class="value" style="color:#ffb347">1</div><div class="label">held or blocked</div><div class="note">1 flag · 0 janitor jobs</div></div>
+<div class="tile"><div class="value" style="color:#ff5d73">0</div><div class="label">failed</div><div class="note">0 flags · 0 janitor jobs</div></div>
+<div class="tile"><div class="value" style="color:#7c8cff">0</div><div class="label">skipped</div><div class="note">0 flags · 0 janitor jobs</div></div>
+<div class="tile"><div class="value" style="color:#e8ebff">3</div><div class="label">checks</div></div>
+<div class="tile"><div class="value" style="color:#ff5d73">2</div><div class="label">restarts</div></div>
+<div class="tile"><div class="value" style="color:#ffd27a">0.3</div><div class="label">active hours</div></div>
+<div class="tile"><div class="value" style="color:#ffb347">pending</div><div class="label">main gate</div></div>
+</div>
+<h2>Every flag and job</h2>
+<table>
+<tr><th>Name</th><th>Outcome</th><th>Links</th><th>Details</th></tr>
+<tr><td>ft_probate_fee_increase_2026</td><td><span class="pill" style="background:#ffb347">held</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/1" style="color:#7c8cff">PR #1</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=1" style="color:#7c8cff">SonarQube</a></td><td>GitHub Actions failed tests (Run corepack enable &amp;&amp; yarn install --immutable) on night-shift/ft_probate_fee_increase_2026 at bbe50c9 after 2 fix rounds · 2 fix rounds · Tirion sess_a55a84c0a8f5c6e8, sess_c2a3f409853a8ab2, sess_307c7fdff9ecf977</td></tr>
+<tr><td>sonar-DateStep <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#7c8cff">queued</span></td><td>—</td><td>—</td></tr>
+<tr><td>sonar-index <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#7c8cff">queued</span></td><td>—</td><td>—</td></tr>
+<tr><td>sonar-localhost <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#7c8cff">queued</span></td><td>—</td><td>—</td></tr>
+<tr><td>sonar-string-utils <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/2" style="color:#7c8cff">PR #2</a> · <a href="https://github.com/afreenorbit/probate-caveats-frontend/commit/93088bf2374ed93592767d3c15ff9a88f805960c" style="color:#7c8cff">commit 93088bf</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=2" style="color:#7c8cff">SonarQube</a></td><td>fixed javascript:S8786 · Tirion sess_f418c9f2e60a2b3c</td></tr>
+</table>
+<h2>What went wrong</h2>
+<ul><li>ft_probate_fee_increase_2026 was held: GitHub Actions failed tests (Run corepack enable &amp;&amp; yarn install --immutable) on night-shift/ft_probate_fee_increase_2026 at bbe50c9 after 2 fix rounds.</li><li>14:10: the process stopped. 14:12: picked up again after step 3 of 9 (workspace) of ft_probate_fee_increase_2026, with nothing finished done twice.</li><li>14:18: the process stopped. 14:19: picked up again after step 3 of 9 (workspace) of the SonarQube janitor job sonar-string-utils, with nothing finished done twice.</li><li>ft_probate_fee_increase_2026: GitHub Actions failed tests (Run corepack enable &amp;&amp; yarn install --immutable) at bbe50c9, so the crew stopped waiting for SonarQube (https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51013816024).</li><li>ft_probate_fee_increase_2026: Tirion ran GitHub Actions fix round 1.</li><li>ft_probate_fee_increase_2026: GitHub Actions failed tests (Run corepack enable &amp;&amp; yarn install --immutable) at bbe50c9, so the crew stopped waiting for SonarQube (https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51013816024).</li><li>ft_probate_fee_increase_2026: Tirion ran GitHub Actions fix round 2.</li><li>ft_probate_fee_increase_2026: GitHub Actions failed tests (Run corepack enable &amp;&amp; yarn install --immutable) at bbe50c9, so the crew stopped waiting for SonarQube (https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51013816024).</li><li>sonar-string-utils: a Tirion session cut off by a restart was started again (round 1).</li><li>Not finished: sonar-DateStep (queued), sonar-index (queued), sonar-localhost (queued).</li></ul>
+<h2>Needs you</h2>
+<ul><li>ft_probate_fee_increase_2026 (held): GitHub Actions failed tests (Run corepack enable &amp;&amp; yarn install --immutable) on night-shift/ft_probate_fee_increase_2026 at bbe50c9 after 2 fix rounds. Branch: night-shift/ft_probate_fee_increase_2026. <a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/1" style="color:#7c8cff">PR #1</a></li></ul>
+<h2>Timeline</h2>
+<p class="dim">14:09 to 14:29; faint: queued, solid: being worked on.</p>
+<div class="lane"><div class="who">ft_probate_fee_increase_2026</div><div class="track"><div class="bar" style="left:0.11%;width:0.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:0.22%;width:44.73%;background:#ffb347;"></div></div><div class="when">queued 14:09, started 14:09, finished 14:18</div></div>
+<div class="lane"><div class="who">sonar-DateStep</div><div class="track"><div class="bar" style="left:45.01%;width:54.99%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 14:18, not started</div></div>
+<div class="lane"><div class="who">sonar-index</div><div class="track"><div class="bar" style="left:45.01%;width:54.99%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 14:18, not started</div></div>
+<div class="lane"><div class="who">sonar-localhost</div><div class="track"><div class="bar" style="left:45.01%;width:54.99%;background:#7c8cff;opacity:.45;"></div></div><div class="when">queued 14:18, not started</div></div>
+<div class="lane"><div class="who">sonar-string-utils</div><div class="track"><div class="bar" style="left:45.01%;width:0.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:45.13%;width:54.66%;background:#4be3a3;"></div></div><div class="when">queued 14:18, started 14:18, finished 14:29</div></div>
+</main>
+</body>
+</html>

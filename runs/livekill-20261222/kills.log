@@ -1,0 +1,14 @@
+2026-12-22T06:00:02.296Z started the shift, pid 14548
+2026-12-22T06:00:47.000Z KILLED pid 14548 in free_returns_label step build (while Tirion was editing); finished before the kill: input, scan, scout, workspace
+2026-12-22T06:00:48.001Z shift process ended, code 1
+2026-12-22T06:00:59.101Z started the shift, pid 23888
+2026-12-22T06:21:31.440Z too late: gift_message_120 step gatekeeper had already finished; killing anyway
+2026-12-22T06:21:31.867Z KILLED pid 23888 in gift_message_120 step gatekeeper (just before the merge step); finished before the kill: input, scan, scout, workspace, build, publish, gatekeeper, merge, reviewer, result, final
+2026-12-22T06:21:51.890Z started the shift, pid 21328
+2026-12-22T06:23:20.000Z PAUSED by hand during parcel_bands_v1 step build: the laptop was on battery at 19% and too slow, which had failed gift_message_120's local tests on a 45 s time limit
+2026-12-22T08:15:59.253Z started the shift, pid 3992
+2026-12-22T08:19:59.968Z KILLED pid 3992 in parcel_bands_v1 step publish (while publishing, waiting for SonarQube); finished before the kill: input, scan, scout, workspace, build
+2026-12-22T08:20:19.979Z started the shift, pid 4772
+2026-12-22T08:34:14.329Z KILLED pid 4772 in search_min_two_chars step gatekeeper (just before the merge step); finished before the kill: input, scan, scout, workspace, build, publish
+2026-12-22T08:34:34.341Z started the shift, pid 6116
+2026-12-22T08:35:10.000Z STOPPED by hand while idle, to end the shift and get its report

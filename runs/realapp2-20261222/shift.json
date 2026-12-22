@@ -1,0 +1,1008 @@
+{
+  "shiftId": "realapp2-20261222",
+  "startedAt": "2026-12-22T09:00:38.156Z",
+  "hours": 0.75,
+  "intervalMinutes": 5,
+  "updatedAt": "2026-12-22T09:46:55.979Z",
+  "finishedAt": "2026-12-22T09:45:39.446Z",
+  "mainGate": {
+    "status": "passed",
+    "at": "2026-12-22T09:45:38.161Z",
+    "url": "https://sonarcloud.io/summary/overall?id=afreenorbit_probate-caveats-frontend&branch=main",
+    "metrics": []
+  },
+  "checks": [
+    {
+      "number": 1,
+      "at": "2026-12-22T09:00:38.698Z",
+      "final": false,
+      "minutesSinceStart": 0,
+      "mainGate": "passed",
+      "queued": [
+        "ft_probate_fee_increase_2026"
+      ],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1195
+    },
+    {
+      "number": 2,
+      "at": "2026-12-22T09:06:19.342Z",
+      "final": false,
+      "minutesSinceStart": 6,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1347,
+      "janitorQueued": [
+        "sonar-DateStep",
+        "sonar-localhost",
+        "sonar-index"
+      ]
+    },
+    {
+      "number": 3,
+      "at": "2026-12-22T09:19:17.791Z",
+      "final": false,
+      "minutesSinceStart": 19,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1430
+    },
+    {
+      "number": 4,
+      "at": "2026-12-22T09:26:09.885Z",
+      "final": false,
+      "minutesSinceStart": 26,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1996,
+      "janitorQueued": [
+        "sonar-localhost"
+      ]
+    },
+    {
+      "number": 5,
+      "at": "2026-12-22T09:31:09.893Z",
+      "final": false,
+      "minutesSinceStart": 31,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1560
+    },
+    {
+      "number": 6,
+      "at": "2026-12-22T09:36:09.893Z",
+      "final": false,
+      "minutesSinceStart": 36,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1695
+    },
+    {
+      "number": 7,
+      "at": "2026-12-22T09:41:09.899Z",
+      "final": false,
+      "minutesSinceStart": 41,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1559
+    },
+    {
+      "number": 8,
+      "at": "2026-12-22T09:45:38.161Z",
+      "final": true,
+      "minutesSinceStart": 45,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 0,
+      "durationMs": 1272
+    }
+  ],
+  "restarts": [],
+  "flags": {
+    "ft_probate_fee_increase_2026": {
+      "state": "merged",
+      "keep": true,
+      "legacyTests": [
+        "should return true when the ft_probate-fee-increase_2026 toggle is false",
+        "should return false when the ft_probate-fee-increase_2026 toggle is not set"
+      ],
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T09:00:38.698Z",
+      "startedAt": "2026-12-22T09:00:40.003Z",
+      "finishedAt": "2026-12-22T09:06:18.317Z",
+      "result": {
+        "flag": "ft_probate_fee_increase_2026",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/ft_probate_fee_increase_2026",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_d35b18e9e397c4fb"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "app/featureToggles.js",
+            "app/steps/ui/startapply/index.js",
+            "config/default.yaml",
+            "test/unit/testStartPage.js"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "succeeded",
+                "exitCode": 0,
+                "sessionId": "sess_d35b18e9e397c4fb",
+                "summary": "tirion: completed in 48s, 8 tool calls, 4 files, claude-sonnet-5-5, 128,286 input and 2,623 output tokens, $0.10, session sess_d35b18e9e397c4fb",
+                "restarted": false,
+                "durationMs": 54415
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "app/featureToggles.js",
+                  "app/steps/ui/startapply/index.js",
+                  "config/default.yaml",
+                  "test/unit/testStartPage.js"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 77769
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/ft_probate_fee_increase_2026",
+          "sha": "c37996345b6fec10998a58c72f798ff18dbc19b5",
+          "pr": {
+            "number": 1,
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/1"
+          },
+          "title": "Retire feature flag ft_probate_fee_increase_2026",
+          "sessions": [
+            "sess_d35b18e9e397c4fb"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&pullRequest=1"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51017201438"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "c37996345b6fec10998a58c72f798ff18dbc19b5",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 9
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51017201438"
+              },
+              "failedConditions": [],
+              "issueRules": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 247413
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 1,
+          "prUrl": "https://github.com/afreenorbit/probate-caveats-frontend/pull/1",
+          "sha": "1a48b0c53c64ba9796ae8161e849003ae0883b2c",
+          "gateRecheck": "passed",
+          "mergedHead": "c37996345b6fec10998a58c72f798ff18dbc19b5",
+          "risk": {
+            "files": 4,
+            "lines": 35,
+            "reasons": []
+          },
+          "base": {
+            "behindBy": 0,
+            "mainSha": "93088bf2374ed93592767d3c15ff9a88f805960c"
+          },
+          "durationMs": 7551
+        },
+        "notes": "Flag `ft_probate_fee_increase_2026` has been successfully retired. The build process was completed without any reported failures.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions and SonarQube quality gate have both passed. There are no open issues requiring action.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 608
+      },
+      "pr": {
+        "number": 1,
+        "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/1"
+      }
+    }
+  },
+  "jobs": {
+    "sonar-DateStep": {
+      "state": "merged",
+      "file": "app/core/steps/DateStep.js",
+      "issues": [
+        {
+          "key": "AaKcWZwYGl5p6JeAYOb7",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/core/steps/DateStep.js",
+          "line": 26
+        },
+        {
+          "key": "AaKcWZwYGl5p6JeAYOb8",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/core/steps/DateStep.js",
+          "line": 27
+        },
+        {
+          "key": "AaKcWZwYGl5p6JeAYOb9",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/core/steps/DateStep.js",
+          "line": 28
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-22T09:06:19.342Z",
+      "startedAt": "2026-12-22T09:06:20.932Z",
+      "finishedAt": "2026-12-22T09:19:16.786Z",
+      "result": {
+        "job": "sonar-DateStep",
+        "file": "app/core/steps/DateStep.js",
+        "outcome": "merged",
+        "branch": "night-shift/sonar-DateStep",
+        "issues": [
+          {
+            "key": "AaKcWZwYGl5p6JeAYOb7",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseInt` over `parseInt`.",
+            "file": "app/core/steps/DateStep.js",
+            "line": 26
+          },
+          {
+            "key": "AaKcWZwYGl5p6JeAYOb8",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseInt` over `parseInt`.",
+            "file": "app/core/steps/DateStep.js",
+            "line": 27
+          },
+          {
+            "key": "AaKcWZwYGl5p6JeAYOb9",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseInt` over `parseInt`.",
+            "file": "app/core/steps/DateStep.js",
+            "line": 28
+          }
+        ],
+        "fixedIssues": [
+          {
+            "key": "AaKcWZwYGl5p6JeAYOb7",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseInt` over `parseInt`.",
+            "file": "app/core/steps/DateStep.js",
+            "line": 26
+          },
+          {
+            "key": "AaKcWZwYGl5p6JeAYOb8",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseInt` over `parseInt`.",
+            "file": "app/core/steps/DateStep.js",
+            "line": 27
+          },
+          {
+            "key": "AaKcWZwYGl5p6JeAYOb9",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseInt` over `parseInt`.",
+            "file": "app/core/steps/DateStep.js",
+            "line": 28
+          }
+        ],
+        "remainingIssues": [],
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_72b8e7024363960b"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "app/core/steps/DateStep.js"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "succeeded",
+                "exitCode": 0,
+                "sessionId": "sess_72b8e7024363960b",
+                "summary": "tirion: completed in 36s, 3 tool calls, 1 file, claude-sonnet-5-5, 52,786 input and 630 output tokens, $0.05, session sess_72b8e7024363960b",
+                "restarted": false,
+                "durationMs": 42970
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "app/core/steps/DateStep.js"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 50614
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/sonar-DateStep",
+          "sha": "8aa73713c89737d4cd5ce9785bc659eb59656070",
+          "pr": {
+            "number": 3,
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/3"
+          },
+          "title": "SonarQube janitor: fix 3 issues in app/core/steps/DateStep.js",
+          "sessions": [
+            "sess_72b8e7024363960b"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&pullRequest=3"
+          },
+          "issues": [],
+          "fixedIssues": [
+            {
+              "key": "AaKcWZwYGl5p6JeAYOb7",
+              "rule": "javascript:S7773",
+              "severity": "MINOR",
+              "type": "CODE_SMELL",
+              "message": "Prefer `Number.parseInt` over `parseInt`.",
+              "file": "app/core/steps/DateStep.js",
+              "line": 26
+            },
+            {
+              "key": "AaKcWZwYGl5p6JeAYOb8",
+              "rule": "javascript:S7773",
+              "severity": "MINOR",
+              "type": "CODE_SMELL",
+              "message": "Prefer `Number.parseInt` over `parseInt`.",
+              "file": "app/core/steps/DateStep.js",
+              "line": 27
+            },
+            {
+              "key": "AaKcWZwYGl5p6JeAYOb9",
+              "rule": "javascript:S7773",
+              "severity": "MINOR",
+              "type": "CODE_SMELL",
+              "message": "Prefer `Number.parseInt` over `parseInt`.",
+              "file": "app/core/steps/DateStep.js",
+              "line": 28
+            }
+          ],
+          "remainingIssues": [],
+          "otherIssues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51018219782"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "8aa73713c89737d4cd5ce9785bc659eb59656070",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 24
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51018219782"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 709254
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 3,
+          "prUrl": "https://github.com/afreenorbit/probate-caveats-frontend/pull/3",
+          "sha": "2c27c9135d9b9f7d44c21c184bd18d4d51d09e42",
+          "gateRecheck": "passed",
+          "mergedHead": "8aa73713c89737d4cd5ce9785bc659eb59656070",
+          "risk": {
+            "files": 1,
+            "lines": 6,
+            "reasons": []
+          },
+          "base": {
+            "behindBy": 0,
+            "mainSha": "1a48b0c53c64ba9796ae8161e849003ae0883b2c"
+          },
+          "durationMs": 9708
+        },
+        "notes": "The `sonar-DateStep` job successfully resolved three instances of the `javascript:S7773` code smell. These changes were verified by a passing SonarQube quality gate and have been merged into main. There were no failures to report for this task.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions passed and the SonarQube quality gate status is passed. All targeted issues in `app/core/steps/DateStep.js` have been successfully resolved.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 547
+      },
+      "pr": {
+        "number": 3,
+        "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/3"
+      }
+    },
+    "sonar-localhost": {
+      "state": "failed",
+      "file": "app/resources/localhost-ssl/localhost.key",
+      "issues": [
+        {
+          "key": "AaKcWZwzGl5p6JeAYOb-",
+          "rule": "secrets:S6706",
+          "severity": "BLOCKER",
+          "type": "VULNERABILITY",
+          "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+          "file": "app/resources/localhost-ssl/localhost.key",
+          "line": 2
+        }
+      ],
+      "attempts": 2,
+      "earlierAttempts": [
+        {
+          "attempt": 1,
+          "state": "failed",
+          "startedAt": "2026-12-22T09:19:19.241Z",
+          "finishedAt": "2026-12-22T09:20:34.861Z",
+          "result": {
+            "job": "sonar-localhost",
+            "file": "app/resources/localhost-ssl/localhost.key",
+            "outcome": "failed",
+            "branch": "night-shift/sonar-localhost",
+            "issues": [
+              {
+                "key": "AaKcWZwzGl5p6JeAYOb-",
+                "rule": "secrets:S6706",
+                "severity": "BLOCKER",
+                "type": "VULNERABILITY",
+                "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+                "file": "app/resources/localhost-ssl/localhost.key",
+                "line": 2
+              }
+            ],
+            "fixedIssues": [],
+            "remainingIssues": [
+              {
+                "key": "AaKcWZwzGl5p6JeAYOb-",
+                "rule": "secrets:S6706",
+                "severity": "BLOCKER",
+                "type": "VULNERABILITY",
+                "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+                "file": "app/resources/localhost-ssl/localhost.key",
+                "line": 2
+              }
+            ],
+            "build": {
+              "status": "failed",
+              "rounds": 2,
+              "tirionSessions": [
+                "sess_348f421550296317",
+                "sess_292226c6a5958876"
+              ],
+              "problems": [
+                "no files changed"
+              ],
+              "changedFiles": [],
+              "history": [
+                {
+                  "round": 1,
+                  "tirion": {
+                    "status": "failed",
+                    "exitCode": 1,
+                    "sessionId": "sess_348f421550296317",
+                    "summary": "no tirion summary line (failed, exit code 1)",
+                    "restarted": false,
+                    "durationMs": 26896
+                  },
+                  "scope": {
+                    "ok": false,
+                    "problems": [
+                      "no files changed"
+                    ],
+                    "changedFiles": []
+                  },
+                  "tests": {
+                    "ok": true,
+                    "output": null
+                  }
+                },
+                {
+                  "round": 2,
+                  "tirion": {
+                    "status": "failed",
+                    "exitCode": 1,
+                    "sessionId": "sess_292226c6a5958876",
+                    "summary": "no tirion summary line (failed, exit code 1)",
+                    "restarted": false,
+                    "durationMs": 25955
+                  },
+                  "scope": {
+                    "ok": false,
+                    "problems": [
+                      "no files changed"
+                    ],
+                    "changedFiles": []
+                  },
+                  "tests": {
+                    "ok": true,
+                    "output": null
+                  }
+                }
+              ],
+              "durationMs": 68649
+            },
+            "publish": {
+              "status": "skipped",
+              "branch": "night-shift/sonar-localhost",
+              "sha": null,
+              "pr": null,
+              "title": "SonarQube janitor: fix 1 issue in app/resources/localhost-ssl/localhost.key",
+              "sessions": [
+                "sess_348f421550296317",
+                "sess_292226c6a5958876"
+              ],
+              "gate": null,
+              "issues": [
+                {
+                  "key": "AaKcWZwzGl5p6JeAYOb-",
+                  "rule": "secrets:S6706",
+                  "severity": "BLOCKER",
+                  "type": "VULNERABILITY",
+                  "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+                  "file": "app/resources/localhost-ssl/localhost.key",
+                  "line": 2
+                }
+              ],
+              "fixedIssues": [],
+              "remainingIssues": [
+                {
+                  "key": "AaKcWZwzGl5p6JeAYOb-",
+                  "rule": "secrets:S6706",
+                  "severity": "BLOCKER",
+                  "type": "VULNERABILITY",
+                  "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+                  "file": "app/resources/localhost-ssl/localhost.key",
+                  "line": 2
+                }
+              ],
+              "otherIssues": [],
+              "ci": null,
+              "fixRounds": 0,
+              "history": [],
+              "tirionSessions": [],
+              "durationMs": 0,
+              "reason": "the change never passed the local checks"
+            },
+            "merge": {
+              "status": "held",
+              "prNumber": null,
+              "prUrl": null,
+              "reason": "the change never passed the local checks, so it was not published",
+              "durationMs": 1
+            },
+            "notes": "The SonarQube janitor job for `sonar-localhost` failed to process any changes because no files were modified. Consequently, the gate was skipped, and the update did not reach the main branch.",
+            "gatekeeper": "The change may not be merged into main because it failed the local checks and did not pass the SonarQube quality gate. Specifically, the pull request still contains an open blocker vulnerability regarding a private key that must be revoked and removed.",
+            "workspaceClosed": false,
+            "closeError": null,
+            "durationMs": 0
+          }
+        }
+      ],
+      "queuedAt": "2026-12-22T09:26:09.885Z",
+      "startedAt": "2026-12-22T09:26:12.228Z",
+      "finishedAt": "2026-12-22T09:27:30.690Z",
+      "result": {
+        "job": "sonar-localhost",
+        "file": "app/resources/localhost-ssl/localhost.key",
+        "outcome": "failed",
+        "branch": "night-shift/sonar-localhost",
+        "issues": [
+          {
+            "key": "AaKcWZwzGl5p6JeAYOb-",
+            "rule": "secrets:S6706",
+            "severity": "BLOCKER",
+            "type": "VULNERABILITY",
+            "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+            "file": "app/resources/localhost-ssl/localhost.key",
+            "line": 2
+          }
+        ],
+        "fixedIssues": [],
+        "remainingIssues": [
+          {
+            "key": "AaKcWZwzGl5p6JeAYOb-",
+            "rule": "secrets:S6706",
+            "severity": "BLOCKER",
+            "type": "VULNERABILITY",
+            "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+            "file": "app/resources/localhost-ssl/localhost.key",
+            "line": 2
+          }
+        ],
+        "build": {
+          "status": "failed",
+          "rounds": 2,
+          "tirionSessions": [
+            "sess_c2efe59627b2d2e9",
+            "sess_3bbf9101be5ea450"
+          ],
+          "problems": [
+            "no files changed"
+          ],
+          "changedFiles": [],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "succeeded",
+                "exitCode": 0,
+                "sessionId": "sess_c2efe59627b2d2e9",
+                "summary": "tirion: completed in 17s, 4 tool calls, 2 files, claude-sonnet-5-5, 53,140 input and 1,229 output tokens, $0.05, session sess_c2efe59627b2d2e9",
+                "restarted": false,
+                "durationMs": 22649
+              },
+              "scope": {
+                "ok": false,
+                "problems": [
+                  "no files changed"
+                ],
+                "changedFiles": []
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            },
+            {
+              "round": 2,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_3bbf9101be5ea450",
+                "summary": "no tirion summary line (failed, exit code 1)",
+                "restarted": false,
+                "durationMs": 26384
+              },
+              "scope": {
+                "ok": false,
+                "problems": [
+                  "no files changed"
+                ],
+                "changedFiles": []
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 65264
+        },
+        "publish": {
+          "status": "skipped",
+          "branch": "night-shift/sonar-localhost",
+          "sha": null,
+          "pr": null,
+          "title": "SonarQube janitor: fix 1 issue in app/resources/localhost-ssl/localhost.key",
+          "sessions": [
+            "sess_c2efe59627b2d2e9",
+            "sess_3bbf9101be5ea450"
+          ],
+          "gate": null,
+          "issues": [
+            {
+              "key": "AaKcWZwzGl5p6JeAYOb-",
+              "rule": "secrets:S6706",
+              "severity": "BLOCKER",
+              "type": "VULNERABILITY",
+              "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+              "file": "app/resources/localhost-ssl/localhost.key",
+              "line": 2
+            }
+          ],
+          "fixedIssues": [],
+          "remainingIssues": [
+            {
+              "key": "AaKcWZwzGl5p6JeAYOb-",
+              "rule": "secrets:S6706",
+              "severity": "BLOCKER",
+              "type": "VULNERABILITY",
+              "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+              "file": "app/resources/localhost-ssl/localhost.key",
+              "line": 2
+            }
+          ],
+          "otherIssues": [],
+          "ci": null,
+          "fixRounds": 0,
+          "history": [],
+          "tirionSessions": [],
+          "durationMs": 0,
+          "reason": "the change never passed the local checks"
+        },
+        "merge": {
+          "status": "held",
+          "prNumber": null,
+          "prUrl": null,
+          "reason": "the change never passed the local checks, so it was not published",
+          "durationMs": 0
+        },
+        "notes": "The janitor job for `sonar-localhost` failed because no files were changed and the pull request did not pass local checks. As a result, the changes were not published to the main branch and no issues were resolved.",
+        "gatekeeper": "The change may not be merged into main because it failed the local checks and did not pass the SonarQube quality gate. Specifically, a blocker vulnerability concerning an exposed private key remains open in `app/resources/localhost-ssl/localhost.key`.",
+        "workspaceClosed": false,
+        "closeError": null,
+        "durationMs": 0
+      }
+    },
+    "sonar-index": {
+      "state": "blocked",
+      "file": "app/steps/ui/payment/breakdown/index.js",
+      "issues": [
+        {
+          "key": "AaKcWZv2Gl5p6JeAYOb5",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/payment/breakdown/index.js",
+          "line": 33
+        },
+        {
+          "key": "AaKcWZv2Gl5p6JeAYOb6",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/payment/breakdown/index.js",
+          "line": 34
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-22T09:06:19.342Z",
+      "startedAt": "2026-12-22T09:20:35.401Z",
+      "finishedAt": "2026-12-22T09:26:09.358Z",
+      "result": {
+        "job": "sonar-index",
+        "file": "app/steps/ui/payment/breakdown/index.js",
+        "outcome": "blocked",
+        "branch": "night-shift/sonar-index",
+        "issues": [
+          {
+            "key": "AaKcWZv2Gl5p6JeAYOb5",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+            "file": "app/steps/ui/payment/breakdown/index.js",
+            "line": 33
+          },
+          {
+            "key": "AaKcWZv2Gl5p6JeAYOb6",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+            "file": "app/steps/ui/payment/breakdown/index.js",
+            "line": 34
+          }
+        ],
+        "fixedIssues": [],
+        "remainingIssues": [
+          {
+            "key": "AaKcWZv2Gl5p6JeAYOb5",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+            "file": "app/steps/ui/payment/breakdown/index.js",
+            "line": 33
+          },
+          {
+            "key": "AaKcWZv2Gl5p6JeAYOb6",
+            "rule": "javascript:S7773",
+            "severity": "MINOR",
+            "type": "CODE_SMELL",
+            "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+            "file": "app/steps/ui/payment/breakdown/index.js",
+            "line": 34
+          }
+        ],
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_e363bfc87d70f57b"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "app/steps/ui/payment/breakdown/index.js"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "succeeded",
+                "exitCode": 0,
+                "sessionId": "sess_e363bfc87d70f57b",
+                "summary": "tirion: completed in 32s, 4 tool calls, 1 file, claude-sonnet-5-5, 70,275 input and 645 output tokens, $0.05, session sess_e363bfc87d70f57b",
+                "restarted": false,
+                "durationMs": 37474
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "app/steps/ui/payment/breakdown/index.js"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 45473
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/sonar-index",
+          "sha": "a7bdbf07c68545885ea7d8fd27e12f48af941c0d",
+          "pr": {
+            "number": 4,
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/4"
+          },
+          "title": "SonarQube janitor: fix 2 issues in app/steps/ui/payment/breakdown/index.js",
+          "sessions": [
+            "sess_e363bfc87d70f57b"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&pullRequest=4"
+          },
+          "issues": [],
+          "fixedIssues": [
+            {
+              "key": "AaKcWZv2Gl5p6JeAYOb5",
+              "rule": "javascript:S7773",
+              "severity": "MINOR",
+              "type": "CODE_SMELL",
+              "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+              "file": "app/steps/ui/payment/breakdown/index.js",
+              "line": 33
+            },
+            {
+              "key": "AaKcWZv2Gl5p6JeAYOb6",
+              "rule": "javascript:S7773",
+              "severity": "MINOR",
+              "type": "CODE_SMELL",
+              "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+              "file": "app/steps/ui/payment/breakdown/index.js",
+              "line": 34
+            }
+          ],
+          "remainingIssues": [],
+          "otherIssues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51021013048"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "a7bdbf07c68545885ea7d8fd27e12f48af941c0d",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 7
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/probate-caveats-frontend/actions/runs/51021013048"
+              },
+              "failedConditions": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 204205
+        },
+        "merge": {
+          "status": "held",
+          "prNumber": 4,
+          "prUrl": "https://github.com/afreenorbit/probate-caveats-frontend/pull/4",
+          "reason": "the SonarQube pull request gate reads pending at merge time",
+          "gateRecheck": "pending",
+          "durationMs": 12063
+        },
+        "notes": "The `sonar-index` janitor job successfully resolved two code smell issues related to the use of `parseFloat`. Although the SonarQube quality gate passed, the changes have not yet reached main as the pull request remains held pending merge.",
+        "gatekeeper": "The pull request may be merged as the GitHub Actions and SonarQube quality gate have both passed. All targeted issues in `app/steps/ui/payment/breakdown/index.js` have been successfully resolved.",
+        "workspaceClosed": false,
+        "closeError": null,
+        "durationMs": 0
+      },
+      "pr": {
+        "number": 4,
+        "url": "https://github.com/afreenorbit/probate-caveats-frontend/pull/4"
+      }
+    }
+  },
+  "githubRepository": "afreenorbit/probate-caveats-frontend",
+  "testCommand": "node {root}/node_modules/mocha/bin/mocha.js --require ./.night-shift/test-env.cjs test/unit --reporter dot --recursive --timeout 10000 --exit",
+  "delivery": {
+    "cards": "2026-12-22T09:45:40.990Z",
+    "pack": "2026-12-22T09:46:55.979Z"
+  },
+  "sonarProjectKey": "afreenorbit_probate-caveats-frontend"
+}

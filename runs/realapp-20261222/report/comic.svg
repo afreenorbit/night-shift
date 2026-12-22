@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Segoe UI, Arial, sans-serif">
+<rect width="1600" height="900" fill="#0b1030"/>
+<g transform="translate(20 20)">
+<rect width="770" height="400" rx="16" fill="#151c48" stroke="#7c8cff" stroke-width="4"/>
+<rect x="16" y="16" width="738" height="52" rx="8" fill="#ffd27a"/>
+<text x="32" y="51" font-size="26" font-weight="700" text-anchor="start" fill="#0b1030"><tspan x="32" dy="0">1. Night falls (14:09): the Scout looks around</tspan></text>
+<circle cx="90" cy="140" r="42" fill="#ffd27a"/><circle cx="110" cy="126" r="38" fill="#151c48"/>
+<circle cx="200" cy="110" r="3" fill="#e8ebff"/><circle cx="230" cy="170" r="2" fill="#e8ebff"/><circle cx="160" cy="190" r="2" fill="#e8ebff"/>
+<circle cx="110" cy="270" r="36" fill="#7c8cff"/><rect x="76" y="308" width="68" height="70" rx="20" fill="#7c8cff"/>
+<circle cx="98" cy="264" r="5" fill="#0b1030"/><circle cx="124" cy="264" r="5" fill="#0b1030"/>
+<circle cx="195" cy="300" r="28" fill="none" stroke="#ffd27a" stroke-width="8"/><line x1="175" y1="320" x2="145" y2="350" stroke="#ffd27a" stroke-width="10"/>
+<path d="M272 250 L232 285 L272 295 Z" fill="#ffffff"/>
+<rect x="270" y="92" width="480" height="286" rx="24" fill="#ffffff"/>
+<text x="292" y="134" font-size="25" font-weight="400" text-anchor="start" fill="#0b1030"><tspan x="292" dy="0">1 flag due:</tspan><tspan x="292" dy="34">ft_probate_fee_increase_2026. Also</tspan><tspan x="292" dy="34">4 SonarQube cleanup jobs.</tspan></text>
+</g>
+<g transform="translate(810 20)">
+<rect width="770" height="400" rx="16" fill="#151c48" stroke="#7c8cff" stroke-width="4"/>
+<rect x="16" y="16" width="738" height="52" rx="8" fill="#ffd27a"/>
+<text x="32" y="51" font-size="26" font-weight="700" text-anchor="start" fill="#0b1030"><tspan x="32" dy="0">2. Tirion writes the changes</tspan></text>
+<line x1="130" y1="175" x2="130" y2="210" stroke="#9aa3d6" stroke-width="6"/><circle cx="130" cy="170" r="11" fill="#ff5d73"/>
+<rect x="55" y="210" width="150" height="130" rx="28" fill="#9aa3d6"/><rect x="76" y="238" width="40" height="32" rx="10" fill="#0b1030"/>
+<rect x="144" y="238" width="40" height="32" rx="10" fill="#0b1030"/><rect x="92" y="298" width="76" height="14" rx="7" fill="#0b1030"/>
+<rect x="38" y="248" width="17" height="50" rx="8" fill="#7c8cff"/><rect x="205" y="248" width="17" height="50" rx="8" fill="#7c8cff"/>
+<path d="M272 250 L232 285 L272 295 Z" fill="#ffffff"/>
+<rect x="270" y="92" width="480" height="286" rx="24" fill="#ffffff"/>
+<text x="292" y="134" font-size="25" font-weight="400" text-anchor="start" fill="#0b1030"><tspan x="292" dy="0">I opened 2 pull requests.</tspan></text>
+</g>
+<g transform="translate(20 440)">
+<rect width="770" height="400" rx="16" fill="#151c48" stroke="#7c8cff" stroke-width="4"/>
+<rect x="16" y="16" width="738" height="52" rx="8" fill="#ffd27a"/>
+<text x="32" y="51" font-size="26" font-weight="700" text-anchor="start" fill="#0b1030"><tspan x="32" dy="0">3. SonarQube&#39;s verdict</tspan></text>
+<path d="M130 170 L215 200 L205 300 Q190 350 130 375 Q70 350 55 300 L45 200 Z" fill="#ffb347"/>
+<circle cx="104" cy="245" r="9" fill="#0b1030"/><circle cx="156" cy="245" r="9" fill="#0b1030"/><rect x="100" y="295" width="60" height="10" rx="5" fill="#0b1030"/>
+<path d="M272 250 L232 285 L272 295 Z" fill="#ffffff"/>
+<rect x="270" y="92" width="480" height="286" rx="24" fill="#ffffff"/>
+<text x="292" y="134" font-size="25" font-weight="400" text-anchor="start" fill="#0b1030"><tspan x="292" dy="0">Not this one:</tspan><tspan x="292" dy="34">ft_probate_fee_increase_2026 is</tspan><tspan x="292" dy="34">held. GitHub Actions failed tests</tspan><tspan x="292" dy="34">(Run corepack enable &amp;&amp; yarn</tspan><tspan x="292" dy="34">install --immutable) on</tspan><tspan x="292" dy="34">night-shift/ft_probate_fee_increas</tspan><tspan x="292" dy="34">e_2026 at bbe50c9 after 2 fix…</tspan></text>
+</g>
+<g transform="translate(810 440)">
+<rect width="770" height="400" rx="16" fill="#2a2f6b" stroke="#7c8cff" stroke-width="4"/>
+<rect x="16" y="16" width="738" height="52" rx="8" fill="#ffd27a"/>
+<text x="32" y="51" font-size="26" font-weight="700" text-anchor="start" fill="#0b1030"><tspan x="32" dy="0">4. Morning (14:29): the numbers</tspan></text>
+<circle cx="130" cy="300" r="70" fill="#ffd27a"/><rect x="30" y="300" width="200" height="80" fill="#7c8cff"/>
+<line x1="130" y1="200" x2="130" y2="175" stroke="#ffd27a" stroke-width="8"/><line x1="60" y1="230" x2="42" y2="212" stroke="#ffd27a" stroke-width="8"/><line x1="200" y1="230" x2="218" y2="212" stroke="#ffd27a" stroke-width="8"/>
+<path d="M272 250 L232 285 L272 295 Z" fill="#ffffff"/>
+<rect x="270" y="92" width="480" height="286" rx="24" fill="#ffffff"/>
+<text x="292" y="134" font-size="25" font-weight="400" text-anchor="start" fill="#0b1030"><tspan x="292" dy="0">1 merged, 1 held or blocked, 0</tspan><tspan x="292" dy="34">failed, 0 skipped. Needs you: look</tspan><tspan x="292" dy="34">at ft_probate_fee_increase_2026.</tspan></text>
+</g>
+<text x="800" y="877" font-size="22" font-weight="600" text-anchor="middle" fill="#ffd27a"><tspan x="800" dy="0">What went wrong: 1 held or blocked change, 2 restarts, 2 Tirion fix rounds.</tspan></text>
+</svg>

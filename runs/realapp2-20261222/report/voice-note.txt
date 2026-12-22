@@ -1,0 +1,1 @@
+Good afternoon. We retired 1 flag and finished 1 cleanup job. We failed on the localhost cleanup, because Tirion could not produce a clean change. 1 other change got stuck too. Tirion's sessions ended early 3 times, though the checks passed what they wrote. We need you to look at 2 stuck changes.

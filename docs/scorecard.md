@@ -35,6 +35,12 @@ seeded. Where something is not done yet, it says so.
     but kept the bug** (a text compare function, with the test rewritten to match). [PR #16](https://github.com/afreenorbit/night-shift/pull/16)
     fixed it by value through its own gate, and fix rounds now forbid changing a test to match flagged code
     ([c6e4ae6](https://github.com/afreenorbit/night-shift/commit/c6e4ae6)). ![PR 16](screenshots/68-github-pr16-loyalty-fixed-properly.png)
+  - *Seeded, live on 22 Dec, fixed properly by the crew itself:* `parcel_bands_v1` hid the same kind of sort bug. SonarQube
+    failed [PR #19](https://github.com/afreenorbit/night-shift/pull/19), and Tirion sorted by value in one line without
+    touching a test. ![rejected](screenshots/74-github-pr19-sonar-rejected.png) ![fix](screenshots/77-github-pr19-one-line-fix.png)
+  - *Not seeded:* SonarQube rejected our own [PR #18](https://github.com/afreenorbit/night-shift/pull/18), which lets the crew
+    work on other repositories, with 5 issues (4 × S8707 path traversal, 1 × S2201). Tirion limited the target to one
+    allowed folder, and the gate passed. ![PR 18](screenshots/86-github-pr18-red-green-merged.png)
   - *Not seeded:* the crew's own five-format report pack brought 5 issues onto main (4 × S8786, 1 × S6544) and failed
     the gate on main. The crew noticed on its own and stopped starting flags; Tirion fixed them
     (sess_e6733e577a21923c), and the gate passed again.
@@ -53,6 +59,11 @@ seeded. Where something is not done yet, it says so.
   ([plug-20261221](../runs/plug-20261221/shift-log.md), ![terminal](screenshots/12-terminal-pull-the-plug.png)).
   The offline matrix kills at all 9 step boundaries. Its first run found a real bug: a kill inside `git add` left a
   git lock behind. That is now fixed ([docs/merge-guards.md](merge-guards.md)).
+- **Three more live kills on 22 Dec** ([livekill-20261222](../README.md#killed-three-more-times-live-livekill-20261222)): while
+  Tirion was editing, while waiting for SonarQube, and just before a merge. Each flag resumed after its last finished step
+  and merged exactly once. A fourth kill landed too late to count. ![Discord](screenshots/82-discord-livekill-restarts-then-merged.png)
+  An accidental kill also showed that a crash while the report was being sent lost its attachments; Tirion fixed that in
+  [PR #21](https://github.com/afreenorbit/night-shift/pull/21).
 - **A long unattended run with a readable log:** each line is timestamped and names its role, and the morning report
   separates active time from pauses. The judged run [`evening-20261221`](../runs/evening-20261221/shift-log.md): 6 hours, 37 checks,
   5 pull requests (#11 to #15) merged by the crew, each with its PR page, Actions run, diff and Discord card in
@@ -72,6 +83,15 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
 ## 4. Would a real team leave this running? (20)
 
 - **Repair safety after PR #14.** [Replay and reproduction steps](repair-verification.md) show the actual bad patch held before push, a source-only control allowed, and the same policy applied to two independent npm/node-semver patches. A clean clone with the guard applied passed [216 tests and all nine checkpoint restarts](repair-checks.txt).
+- **It ran on a real codebase.** On our [fork of a UK courts app](../README.md#on-a-real-codebase-a-fork-of-an-hmcts-app) (not
+  affiliated with HMCTS), the crew fixed a slow regular expression nobody had planted
+  ([PR #2](https://github.com/afreenorbit/probate-caveats-frontend/pull/2)), cleared three smaller issues
+  ([PR #3](https://github.com/afreenorbit/probate-caveats-frontend/pull/3)) and retired a real flag
+  ([PR #1](https://github.com/afreenorbit/probate-caveats-frontend/pull/1)). It first blocked that flag because CI could not
+  install the app's packages, later refused a green SonarQube result that belonged to an older commit,
+  and held [PR #4](https://github.com/afreenorbit/probate-caveats-frontend/pull/4) when the gate read "pending" just before the merge. We had to
+  reopen each pull request by hand to start SonarQube's analysis there.
+  ![SonarQube: Fixed](screenshots/90-real-app-sonar-issue-fixed.png)
 - **A real chore:** stale feature flags that a product owner approved for retirement.
 - **Guarded behaviour, not just flag removal:** main's own tests run unedited on every change (the behaviour guard).
   Replayed on the 8 merged pull requests, it catches [PR #4](https://github.com/afreenorbit/night-shift/pull/4),

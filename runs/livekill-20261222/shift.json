@@ -1,0 +1,805 @@
+{
+  "shiftId": "livekill-20261222",
+  "startedAt": "2026-12-22T06:00:16.003Z",
+  "hours": 2.6,
+  "intervalMinutes": 5,
+  "updatedAt": "2026-12-22T08:36:18.258Z",
+  "finishedAt": "2026-12-22T08:36:18.258Z",
+  "mainGate": {
+    "status": "passed",
+    "at": "2026-12-22T08:36:16.010Z",
+    "url": "https://sonarcloud.io/summary/overall?id=afreenorbit_night-shift&branch=main",
+    "metrics": []
+  },
+  "checks": [
+    {
+      "number": 1,
+      "at": "2026-12-22T06:00:16.739Z",
+      "final": false,
+      "minutesSinceStart": 0,
+      "mainGate": "passed",
+      "queued": [
+        "free_returns_label",
+        "gift_message_120",
+        "gift_wrap_option",
+        "legacy_tax_table",
+        "old_checkout_flow",
+        "parcel_bands_v1",
+        "search_min_two_chars"
+      ],
+      "skipped": [
+        "ml_recommendations",
+        "checkout_v2",
+        "guildgate_kill_switch",
+        "express_checkout_button"
+      ],
+      "waiting": 11,
+      "durationMs": 1585
+    },
+    {
+      "number": 2,
+      "at": "2026-12-22T06:06:57.402Z",
+      "final": false,
+      "minutesSinceStart": 7,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 1263
+    },
+    {
+      "number": 3,
+      "at": "2026-12-22T06:22:08.855Z",
+      "final": false,
+      "minutesSinceStart": 22,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 11,
+      "durationMs": 2277
+    },
+    {
+      "number": 4,
+      "at": "2026-12-22T08:28:26.457Z",
+      "final": false,
+      "minutesSinceStart": 148,
+      "mainGate": "passed",
+      "queued": [
+        "rounding_v2",
+        "order_notes_long",
+        "holiday_discount_2025",
+        "legacy_coupon_format"
+      ],
+      "skipped": [],
+      "waiting": 7,
+      "durationMs": 1399
+    },
+    {
+      "number": 5,
+      "at": "2026-12-22T08:34:49.155Z",
+      "final": false,
+      "minutesSinceStart": 155,
+      "mainGate": "passed",
+      "queued": [
+        "fuzzy_search"
+      ],
+      "skipped": [],
+      "waiting": 6,
+      "durationMs": 1053
+    },
+    {
+      "number": 6,
+      "at": "2026-12-22T08:35:19.881Z",
+      "final": false,
+      "minutesSinceStart": 155,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 6,
+      "durationMs": 1146
+    },
+    {
+      "number": 7,
+      "at": "2026-12-22T08:36:16.010Z",
+      "final": true,
+      "minutesSinceStart": 156,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 6,
+      "durationMs": 1751
+    }
+  ],
+  "restarts": [
+    {
+      "at": "2026-12-22T06:01:29.763Z",
+      "resumedFlag": "free_returns_label",
+      "resumedStep": "workspace"
+    },
+    {
+      "at": "2026-12-22T06:22:07.953Z",
+      "resumedFlag": null,
+      "resumedStep": null
+    },
+    {
+      "at": "2026-12-22T08:16:06.796Z",
+      "resumedFlag": "parcel_bands_v1",
+      "resumedStep": "workspace"
+    },
+    {
+      "at": "2026-12-22T08:20:25.609Z",
+      "resumedFlag": "parcel_bands_v1",
+      "resumedStep": "build"
+    },
+    {
+      "at": "2026-12-22T08:34:39.457Z",
+      "resumedFlag": "search_min_two_chars",
+      "resumedStep": "publish"
+    },
+    {
+      "at": "2026-12-22T08:35:19.294Z",
+      "resumedFlag": null,
+      "resumedStep": null
+    }
+  ],
+  "flags": {
+    "free_returns_label": {
+      "state": "merged",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T06:00:16.739Z",
+      "startedAt": "2026-12-22T06:00:19.949Z",
+      "finishedAt": "2026-12-22T06:06:56.731Z",
+      "result": {
+        "flag": "free_returns_label",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/free_returns_label",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_b48e1ffcc275ec57"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/returns.mjs",
+            "sample-app/test/returns.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_b48e1ffcc275ec57",
+                "summary": "no tirion summary line (failed, exit code 1)",
+                "restarted": true,
+                "durationMs": 48957
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/returns.mjs",
+                  "sample-app/test/returns.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 154861
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/free_returns_label",
+          "sha": "2d09323579fff1f691ebf7f07c42ce9dc66997d4",
+          "pr": {
+            "number": 17,
+            "url": "https://github.com/afreenorbit/night-shift/pull/17"
+          },
+          "title": "Retire feature flag free_returns_label",
+          "sessions": [
+            "sess_b48e1ffcc275ec57"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=17"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/50986691907"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "2d09323579fff1f691ebf7f07c42ce9dc66997d4",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 6
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/50986691907"
+              },
+              "failedConditions": [],
+              "issueRules": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 159924
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 17,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/17",
+          "sha": "d12d54a13eda0df906aa922e1c91d9ccbe420229",
+          "gateRecheck": "passed",
+          "mergedHead": "2d09323579fff1f691ebf7f07c42ce9dc66997d4",
+          "risk": {
+            "files": 2,
+            "lines": 13,
+            "reasons": []
+          },
+          "base": {
+            "behindBy": 0,
+            "mainSha": "196ce9442ed017287dfa98694bcada8c3a50f3e4"
+          },
+          "localMainError": "Updating 6545bcc..d12d54a\n\nerror: Your local changes to the following files would be overwritten by merge:\n\tREADME.md\n\tdocs/design.md\n\tdocs/submission/demo-script.md\n\tdocs/submission/social-post.md\nPlease commit your changes or stash them before you merge.\nAborting",
+          "durationMs": 6679
+        },
+        "notes": "The `free_returns_label` flag has been successfully retired. The pull request was merged following a successful SonarQube quality gate check with no reported failures.",
+        "gatekeeper": "The changes may be merged into main as all GitHub Actions passed and the SonarQube quality gate is successful. There are no open issues requiring further action from Tirion.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 340
+      },
+      "pr": {
+        "number": 17,
+        "url": "https://github.com/afreenorbit/night-shift/pull/17"
+      }
+    },
+    "gift_message_120": {
+      "state": "failed",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T06:00:16.739Z",
+      "startedAt": "2026-12-22T06:06:59.242Z",
+      "finishedAt": "2026-12-22T06:21:30.845Z",
+      "result": {
+        "flag": "gift_message_120",
+        "keep": true,
+        "outcome": "failed",
+        "branch": "night-shift/gift_message_120",
+        "build": {
+          "status": "failed",
+          "rounds": 2,
+          "tirionSessions": [
+            "sess_3b81440c20cc9f29",
+            "sess_d53b32281f12e150"
+          ],
+          "problems": [
+            "the repository tests (npm test) failed"
+          ],
+          "changedFiles": [
+            "sample-app/src/checkout.mjs",
+            "sample-app/test/checkout.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_3b81440c20cc9f29",
+                "summary": "tirion: failed after 3m 20s, 7 tool calls, 3 incomplete, 2 files, claude-sonnet-5-5, 257,997 input and 1,231 output tokens, $0.12, session sess_3b81440c20cc9f29",
+                "restarted": false,
+                "durationMs": 206440
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/checkout.mjs",
+                  "sample-app/test/checkout.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": false,
+                "output": "...file:///C:/Users/ADMIN/OneDrive/Desktop/Afreen/night-shift-best/runs/livekill-20261222/flags/gift_message_120/work/test/recovery.test.mjs:44:10)\n      at async TestContext.<anonymous> (file:///C:/Users/ADMIN/OneDrive/Desktop/Afreen/night-shift-best/runs/livekill-20261222/flags/gift_message_120/work/test/recovery.test.mjs:55:3)\n      at async Test.run (node:internal/test_runner/test:1110:7)\n      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {\n    generatedMessage: false,\n    code: 'ERR_ASSERTION',\n    actual: undefined,\n    expected: undefined,\n    operator: 'fail',\n    diff: 'simple'\n  }\n\ntest at test\\recovery.test.mjs:92:1\n✖ a SonarQube janitor job killed mid-way resumes without repeating finished steps (45199.9773ms)\n  AssertionError [ERR_ASSERTION]: The flag workflow never reached the SonarQube wait\n      at waitForSonarWait (file:///C:/Users/ADMIN/OneDrive/Desktop/Afreen/night-shift-best/runs/livekill-20261222/flags/gift_message_120/work/test/recovery.test.mjs:44:10)\n      at async TestContext.<anonymous> (file:///C:/Users/ADMIN/OneDrive/Desktop/Afreen/night-shift-best/runs/livekill-20261222/flags/gift_message_120/work/test/recovery.test.mjs:100:3)\n      at async Test.run (node:internal/test_runner/test:1110:7)\n      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {\n    generatedMessage: false,\n    code: 'ERR_ASSERTION',\n    actual: undefined,\n    expected: undefined,\n    operator: 'fail',\n    diff: 'simple'\n  }"
+              }
+            },
+            {
+              "round": 2,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_d53b32281f12e150",
+                "summary": "tirion: failed after 4m 11s, 10 tool calls, 2 incomplete, 2 files, claude-sonnet-5-5, 372,916 input and 1,255 output tokens, $0.15, session sess_d53b32281f12e150",
+                "restarted": false,
+                "durationMs": 262109
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/checkout.mjs",
+                  "sample-app/test/checkout.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": false,
+                "output": "...on run past its time limit is timed out (1636.7388ms)\n✔ after a restart, a session a dead supervisor left running is swept and started again (706.464ms)\n✔ refuses to start a second session while the first one's supervisor is alive (66.8809ms)\n✔ cleanupPrompt states the flag, the kept behaviour and the rules (3.4414ms)\n✔ cleanupPrompt adds previous failures and SonarQube issues when given (1.5469ms)\n✔ sonarFixPrompt asks for exactly the listed issues, no behaviour change, in one file and its tests (2.8727ms)\nℹ tests 222\nℹ suites 0\nℹ pass 221\nℹ fail 1\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 154173.3523\n\n✖ failing tests:\n\ntest at test\\recovery.test.mjs:47:1\n✖ a flag workflow killed mid-way resumes without repeating finished steps (45386.6361ms)\n  AssertionError [ERR_ASSERTION]: The flag workflow never reached the SonarQube wait\n      at waitForSonarWait (file:///C:/Users/ADMIN/OneDrive/Desktop/Afreen/night-shift-best/runs/livekill-20261222/flags/gift_message_120/work/test/recovery.test.mjs:44:10)\n      at async TestContext.<anonymous> (file:///C:/Users/ADMIN/OneDrive/Desktop/Afreen/night-shift-best/runs/livekill-20261222/flags/gift_message_120/work/test/recovery.test.mjs:55:3)\n      at async Test.run (node:internal/test_runner/test:1110:7)\n      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {\n    generatedMessage: false,\n    code: 'ERR_ASSERTION',\n    actual: undefined,\n    expected: undefined,\n    operator: 'fail',\n    diff: 'simple'\n  }"
+              }
+            }
+          ],
+          "durationMs": 863777
+        },
+        "publish": {
+          "status": "skipped",
+          "branch": "night-shift/gift_message_120",
+          "sha": null,
+          "pr": null,
+          "title": "Retire feature flag gift_message_120",
+          "sessions": [
+            "sess_3b81440c20cc9f29",
+            "sess_d53b32281f12e150"
+          ],
+          "gate": null,
+          "issues": [],
+          "ci": null,
+          "fixRounds": 0,
+          "history": [],
+          "tirionSessions": [],
+          "durationMs": 0,
+          "reason": "the change never passed the local checks"
+        },
+        "merge": {
+          "status": "held",
+          "prNumber": null,
+          "prUrl": null,
+          "reason": "the change never passed the local checks, so it was not published",
+          "durationMs": 2
+        },
+        "notes": "Flag `gift_message_120` was retired after failing the repository tests during the build process. Because the change never passed these local checks, the pull request was held and the code was not published.",
+        "gatekeeper": "The change cannot be merged into main because the local checks were skipped and failed to pass. Tirion must resolve the failing local checks and ensure all GitHub Actions and SonarQube quality gates are satisfied.",
+        "workspaceClosed": false,
+        "closeError": null,
+        "durationMs": 0
+      }
+    },
+    "gift_wrap_option": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T06:00:16.739Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-22T06:22:12.285Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "legacy_tax_table": {
+      "state": "skipped",
+      "keep": false,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T06:00:16.739Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-22T06:22:12.817Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "old_checkout_flow": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T06:00:16.739Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-22T06:22:13.257Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "parcel_bands_v1": {
+      "state": "merged",
+      "keep": false,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T06:00:16.739Z",
+      "startedAt": "2026-12-22T06:22:13.675Z",
+      "finishedAt": "2026-12-22T08:28:25.503Z",
+      "result": {
+        "flag": "parcel_bands_v1",
+        "keep": false,
+        "outcome": "merged",
+        "branch": "night-shift/parcel_bands_v1",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_516a1e814e0b798c"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/shipping.mjs",
+            "sample-app/test/shipping.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_516a1e814e0b798c",
+                "summary": "tirion: failed after 1m 51s, 7 tool calls, 2 failed, 2 files, claude-sonnet-5-5, 186,272 input and 688 output tokens, $0.11, session sess_516a1e814e0b798c",
+                "restarted": true,
+                "durationMs": 115496
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/shipping.mjs",
+                  "sample-app/test/shipping.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 172153
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/parcel_bands_v1",
+          "sha": "5c3bde158194089849fae44f2e41ed2b77c40eac",
+          "pr": {
+            "number": 19,
+            "url": "https://github.com/afreenorbit/night-shift/pull/19"
+          },
+          "title": "Retire feature flag parcel_bands_v1",
+          "sessions": [
+            "sess_516a1e814e0b798c",
+            "sess_f33951079ddb5bae"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=19"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/51010270166"
+          },
+          "fixRounds": 1,
+          "history": [
+            {
+              "round": 0,
+              "sha": "55a251efd118bb9dc3faa0b0a24cfeaf4cb64d27",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 3
+              },
+              "gate": "failed",
+              "issues": 1,
+              "ci": {
+                "status": "failed",
+                "failedJobs": [
+                  {
+                    "job": "sonar",
+                    "step": "Scan and wait for the quality gate"
+                  }
+                ],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/51009165302",
+                "sonarGateOnly": true
+              },
+              "failedConditions": [
+                {
+                  "metric": "new_reliability_rating",
+                  "actual": "4",
+                  "threshold": "1"
+                }
+              ],
+              "issueRules": [
+                "javascript:S2871"
+              ],
+              "fix": {
+                "kind": "sonar",
+                "tirion": {
+                  "status": "failed",
+                  "exitCode": 1,
+                  "sessionId": "sess_f33951079ddb5bae",
+                  "summary": "tirion: failed after 2m 23s, 8 tool calls, 2 failed, 2 files, claude-sonnet-5-5, 193,929 input and 763 output tokens, $0.12, session sess_f33951079ddb5bae",
+                  "restarted": false,
+                  "durationMs": 146203
+                },
+                "scope": {
+                  "ok": true,
+                  "problems": [],
+                  "changedFiles": [
+                    "sample-app/src/shipping.mjs",
+                    "sample-app/test/shipping.test.mjs"
+                  ]
+                },
+                "tests": {
+                  "ok": true,
+                  "output": null
+                }
+              }
+            },
+            {
+              "round": 1,
+              "sha": "5c3bde158194089849fae44f2e41ed2b77c40eac",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 7
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/51010270166"
+              },
+              "failedConditions": [],
+              "issueRules": []
+            }
+          ],
+          "tirionSessions": [
+            "sess_f33951079ddb5bae"
+          ],
+          "durationMs": 465496
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 19,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/19",
+          "sha": "004122827f28083a902ba07c147ef3bc89a80815",
+          "gateRecheck": "passed",
+          "mergedHead": "5c3bde158194089849fae44f2e41ed2b77c40eac",
+          "risk": {
+            "files": 2,
+            "lines": 12,
+            "reasons": []
+          },
+          "base": {
+            "behindBy": 0,
+            "mainSha": "d12d54a13eda0df906aa922e1c91d9ccbe420229"
+          },
+          "localMainError": "Updating 6545bcc..0041228\n\nerror: Your local changes to the following files would be overwritten by merge:\n\tREADME.md\n\tdocs/design.md\n\tdocs/submission/demo-script.md\n\tdocs/submission/social-post.md\nPlease commit your changes or stash them before you merge.\nAborting",
+          "durationMs": 6233
+        },
+        "notes": "The `parcel_bands_v1` flag has been retired. The build was successful after one round, and all quality gates passed without any failures.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions passed and the SonarQube quality gate is successful. There are no open issues requiring further action from Tirion.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 256
+      },
+      "pr": {
+        "number": 19,
+        "url": "https://github.com/afreenorbit/night-shift/pull/19"
+      }
+    },
+    "search_min_two_chars": {
+      "state": "merged",
+      "keep": true,
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-22T06:00:16.739Z",
+      "startedAt": "2026-12-22T08:28:28.357Z",
+      "finishedAt": "2026-12-22T08:34:48.674Z",
+      "result": {
+        "flag": "search_min_two_chars",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/search_min_two_chars",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_c76055e761a4f6a2"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "sample-app/src/search.mjs",
+            "sample-app/test/search.test.mjs"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "failed",
+                "exitCode": 1,
+                "sessionId": "sess_c76055e761a4f6a2",
+                "summary": "tirion: failed after 2m 05s, 6 tool calls, 3 failed, 2 files, claude-sonnet-5-5, 191,933 input and 1,042 output tokens, $0.12, session sess_c76055e761a4f6a2",
+                "restarted": false,
+                "durationMs": 128703
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "sample-app/src/search.mjs",
+                  "sample-app/test/search.test.mjs"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 183501
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/search_min_two_chars",
+          "sha": "533535c2fb6dc9d2959c87f90476f62fdb6b15c5",
+          "pr": {
+            "number": 20,
+            "url": "https://github.com/afreenorbit/night-shift/pull/20"
+          },
+          "title": "Retire feature flag search_min_two_chars",
+          "sessions": [
+            "sess_c76055e761a4f6a2"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift&pullRequest=20"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/night-shift/actions/runs/51011488102"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "533535c2fb6dc9d2959c87f90476f62fdb6b15c5",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 5
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/night-shift/actions/runs/51011488102"
+              },
+              "failedConditions": [],
+              "issueRules": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 159045
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 20,
+          "prUrl": "https://github.com/afreenorbit/night-shift/pull/20",
+          "sha": "9c56c6e7211e8a899539c538c100a4342bde0903",
+          "gateRecheck": "passed",
+          "mergedHead": "533535c2fb6dc9d2959c87f90476f62fdb6b15c5",
+          "risk": {
+            "files": 2,
+            "lines": 9,
+            "reasons": []
+          },
+          "base": {
+            "behindBy": 0,
+            "mainSha": "004122827f28083a902ba07c147ef3bc89a80815"
+          },
+          "localMainError": "Updating 6545bcc..9c56c6e\n\nerror: Your local changes to the following files would be overwritten by merge:\n\tREADME.md\n\tdocs/design.md\n\tdocs/submission/demo-script.md\n\tdocs/submission/social-post.md\nPlease commit your changes or stash them before you merge.\nAborting",
+          "durationMs": 6479
+        },
+        "notes": "The `search_min_two_chars` flag was successfully retired after one Tirion round. All quality gates passed, and there were no reported failures during the process.",
+        "gatekeeper": "The change may be merged into main as the GitHub Actions and SonarQube quality gate have both passed. There are no open issues requiring attention.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 197
+      }
+    },
+    "ml_recommendations": {
+      "state": "skipped",
+      "reason": "inconsistent or invalid environment states",
+      "approvedAfterMinutes": 120,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-22T06:00:16.739Z",
+      "result": null
+    },
+    "checkout_v2": {
+      "state": "skipped",
+      "reason": "retirement has not been approved",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-22T06:00:16.739Z",
+      "result": null
+    },
+    "guildgate_kill_switch": {
+      "state": "skipped",
+      "reason": "excluded control flag",
+      "approvedAfterMinutes": null,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-22T06:00:16.739Z",
+      "result": null
+    },
+    "express_checkout_button": {
+      "state": "skipped",
+      "reason": "inconsistent or invalid environment states",
+      "approvedAfterMinutes": 60,
+      "queuedAt": null,
+      "startedAt": null,
+      "finishedAt": "2026-12-22T06:00:16.739Z",
+      "result": null
+    },
+    "rounding_v2": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 45,
+      "queuedAt": "2026-12-22T08:28:26.457Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-22T08:34:50.710Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "order_notes_long": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 55,
+      "queuedAt": "2026-12-22T08:28:26.457Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-22T08:34:50.782Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "holiday_discount_2025": {
+      "state": "skipped",
+      "keep": false,
+      "approvedAfterMinutes": 90,
+      "queuedAt": "2026-12-22T08:28:26.457Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-22T08:34:50.857Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "legacy_coupon_format": {
+      "state": "skipped",
+      "keep": false,
+      "approvedAfterMinutes": 115,
+      "queuedAt": "2026-12-22T08:28:26.457Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-22T08:34:50.932Z",
+      "result": null,
+      "reason": "already removed from the code"
+    },
+    "fuzzy_search": {
+      "state": "skipped",
+      "keep": true,
+      "approvedAfterMinutes": 150,
+      "queuedAt": "2026-12-22T08:34:49.155Z",
+      "startedAt": null,
+      "finishedAt": "2026-12-22T08:34:51.009Z",
+      "result": null,
+      "reason": "already removed from the code"
+    }
+  },
+  "jobs": {},
+  "sonarProjectKey": "afreenorbit_night-shift"
+}
