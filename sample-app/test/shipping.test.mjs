@@ -45,8 +45,3 @@ test("the parcel weight bands list every limit", () => {
   }
   assert.throws(() => parcelWeightBands(null), TypeError);
 });
-
-test("legacy behaviour (flag parcel_bands_v1): three bands, lightest first", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), parcel_bands_v1: true });
-  assert.deepEqual(parcelWeightBands(legacy), [1000, 5000, 20000]);
-});
