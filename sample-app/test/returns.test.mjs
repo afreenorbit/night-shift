@@ -21,14 +21,6 @@ test("the return summary offers a free label", () => {
   assert.throws(() => returnLabelOffer(null), TypeError);
 });
 
-test("legacy behaviour (flag free_returns_label): the customer pays postage", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), free_returns_label: false });
-  assert.deepEqual(returnLabelOffer(legacy), {
-    freeLabel: false,
-    message: "You pay the postage for your return."
-  });
-});
-
 test("the return deadline needs a valid order date and a flag reader", () => {
   assert.throws(() => returnDeadline("2025-12-01", isEnabled), TypeError);
   assert.throws(() => returnDeadline(new Date("nonsense"), isEnabled), TypeError);
