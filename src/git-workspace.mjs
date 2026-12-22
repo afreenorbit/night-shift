@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { compareCodeUnits } from "./compare.mjs";
-import { CONFIG, reviewReasons, stripTrailingSlashes } from "./crew-config.mjs";
-
-const APP = CONFIG.app;
+import {
+  CONFIG, inScope, reviewReasons, scopeLabel, searchPaths, searchPathspecs, stripTrailingSlashes, testFileFilter
+} from "./crew-config.mjs";
 
 const execute = promisify(execFile);
 const flagPattern = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
@@ -104,10 +104,12 @@ export async function openWorkspace({ repo, dir, flag, remote = "origin", base =
   return { dir, branch, reused: false };
 }
 
-async function listFiles(root) {
+/** The files under `path`, which may itself be a file; none when it does not exist. */
+async function listFiles(path) {
   let entries;
   try {
-    entries = await readdir(root, { withFileTypes: true, recursive: true });
+    if ((await stat(path)).isFile()) return [path];
+    entries = await readdir(path, { withFileTypes: true, recursive: true });
   } catch (error) {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -115,21 +117,20 @@ async function listFiles(root) {
   return entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath ?? entry.path, entry.name));
 }
 
-async function readSources(dir) {
-  const files = [
-    ...await listFiles(join(dir, ...APP.src.split("/"))),
-    ...await listFiles(join(dir, ...APP.test.split("/")))
-  ];
-  return Promise.all(files.map(async (file) => ({
-    file: relative(dir, file).split(sep).join("/"),
-    text: await readFile(file, "utf8")
-  })));
+/** Every file the flag is searched in (src, test and `app.alsoSearch`), except the approvals file. */
+async function readSources(dir, config) {
+  const names = new Set();
+  for (const path of searchPaths(config)) {
+    for (const file of await listFiles(join(dir, ...path.split("/")))) names.add(relative(dir, file).split(sep).join("/"));
+  }
+  names.delete(config.app.approvals);
+  return Promise.all([...names].map(async (file) => ({ file, text: await readFile(join(dir, ...file.split("/")), "utf8") })));
 }
 
-async function flagsAtBase(run, dir, mergeBase) {
+async function flagsAtBase(run, dir, mergeBase, config) {
   let names;
   try {
-    const approvals = JSON.parse(await git(run, dir, ["show", `${mergeBase}:${APP.approvals}`]));
+    const approvals = JSON.parse(await git(run, dir, ["show", `${mergeBase}:${config.app.approvals}`]));
     names = (approvals.flags ?? []).map((entry) => entry?.name).filter((name) => typeof name === "string" && name);
   } catch {
     return [];
@@ -138,7 +139,7 @@ async function flagsAtBase(run, dir, mergeBase) {
   const patterns = names.flatMap((name) => ["-e", name]);
   try {
     const output = await git(run, dir, [
-      "grep", "-o", "-h", "-F", ...patterns, mergeBase, "--", APP.src, APP.test
+      "grep", "-o", "-h", "-F", ...patterns, mergeBase, "--", ...searchPathspecs(config)
     ]);
     const found = new Set(lines(output));
     return names.filter((name) => found.has(name));
@@ -157,40 +158,41 @@ async function changesSince({ dir, base, remote, run }) {
 }
 
 /**
- * The scope of a SonarQube janitor change: it must change something, and only `file` (a sample-app/src
- * file) and files under sample-app/test/. There is no flag rule: the janitor leaves flags alone.
+ * The scope of a SonarQube janitor change: it must change something, and only `file` (a file under the
+ * app's src folder) and files under its test folder. There is no flag rule: the janitor leaves flags alone.
  */
-export async function checkJanitorScope({ dir, file, base = "main", remote = "origin", run = defaultRun }) {
-  if (typeof file !== "string" || !file.startsWith(`${APP.src}/`) || file.includes("..")) {
-    throw new TypeError(`The SonarQube janitor only changes files under ${APP.src}, got ${file}`);
+export async function checkJanitorScope({ dir, file, base = "main", remote = "origin", run = defaultRun, config = CONFIG }) {
+  const { src, test } = config.app;
+  if (typeof file !== "string" || !file.startsWith(`${src}/`) || file.includes("..")) {
+    throw new TypeError(`The SonarQube janitor only changes files under ${src}, got ${file}`);
   }
   const { changedFiles } = await changesSince({ dir, base, remote, run });
   const problems = [];
   if (changedFiles.length === 0) problems.push("no files changed");
-  const outside = changedFiles.filter((changed) => changed !== file && !changed.startsWith(`${APP.test}/`));
-  if (outside.length > 0) problems.push(`changed files other than ${file} and ${APP.test}/: ${outside.join(", ")}`);
+  const outside = changedFiles.filter((changed) => changed !== file && !changed.startsWith(`${test}/`));
+  if (outside.length > 0) problems.push(`changed files other than ${file} and ${test}/: ${outside.join(", ")}`);
   return { ok: problems.length === 0, changedFiles, problems };
 }
 
 /**
- * The change must stay inside sample-app/, change something, remove every mention of
- * `flag` from sample-app/src and sample-app/test, and leave the other flags in place.
+ * The change must stay inside the app folder (and `app.alsoSearch`), change something, remove every mention of
+ * `flag` from the src and test folders and `app.alsoSearch`, and leave the other flags in place.
  */
-export async function checkScope({ dir, flag, base = "main", remote = "origin", run = defaultRun }) {
+export async function checkScope({ dir, flag, base = "main", remote = "origin", run = defaultRun, config = CONFIG }) {
   branchFor(flag);
   const { mergeBase, changedFiles } = await changesSince({ dir, base, remote, run });
   const problems = [];
 
   if (changedFiles.length === 0) problems.push("no files changed");
-  const outside = changedFiles.filter((file) => !file.startsWith(`${APP.root}/`));
-  if (outside.length > 0) problems.push(`changed files outside ${APP.root}/: ${outside.join(", ")}`);
+  const outside = changedFiles.filter((file) => !inScope(file, config));
+  if (outside.length > 0) problems.push(`changed files outside ${scopeLabel(config)}: ${outside.join(", ")}`);
 
-  const sources = await readSources(dir);
+  const sources = await readSources(dir, config);
   const stillMentioned = sources.filter(({ text }) => text.includes(flag)).map(({ file }) => file);
   if (stillMentioned.length > 0) {
     problems.push(`flag ${flag} still appears in ${stillMentioned.join(", ")}`);
   }
-  for (const other of await flagsAtBase(run, dir, mergeBase)) {
+  for (const other of await flagsAtBase(run, dir, mergeBase, config)) {
     if (other === flag || flag.includes(other)) continue;
     if (!sources.some(({ text }) => text.includes(other))) {
       problems.push(`flag ${other} was removed too, but only ${flag} may go`);
@@ -202,20 +204,52 @@ export async function checkScope({ dir, flag, base = "main", remote = "origin", 
 /** Folder the behaviour guard writes main's tests to, next to the test folder; never committed. */
 export const GUARD_DIR = ".behaviour-guard";
 
+/** `text` with every character a regular expression treats as special escaped, so it matches only itself. */
+export function escapeRegExp(text) {
+  return String(text).replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+}
+
+/**
+ * The regular expression for the tests the guard skips. With `legacyTests` (exact titles the approver listed) it
+ * matches those titles and nothing else: a title, alone or after the suite names, to the end of the test's name.
+ * Without them it is `(flag <flag>)`, the crew's naming convention for the branch being removed.
+ */
+export function skipPattern({ flag, legacyTests }) {
+  if (!Array.isArray(legacyTests) || legacyTests.length === 0) return `\\(flag ${flag}\\)`;
+  return `(?:^|\\s)(?:${legacyTests.map((title) => escapeRegExp(title)).join("|")})$`;
+}
+
+/** The guard's command when `commands.guard` is not set: node's own test runner, skipping `{skip}`. */
+const DEFAULT_GUARD_COMMAND = Object.freeze({ args: ["--test", "--test-reporter=tap", "--test-skip-pattern={skip}"], env: {} });
+
+/** `command.args` with `{root}` (the target checkout) and `{skip}` (the skip pattern) filled in. */
+function commandArgs(command, { repo, skip }) {
+  const needRepo = () => {
+    if (typeof repo !== "string" || !repo) throw new TypeError("a command with {root} needs the checkout that holds node_modules");
+    return repo;
+  };
+  return command.args.map((arg) => arg.replaceAll("{root}", needRepo).replaceAll("{skip}", () => skip ?? ""));
+}
+
 /**
  * The behaviour guard: main's own tests, unedited, must still pass on the change. Every file of `testDir` as
  * it is at the merge base is written to a sibling folder (so its relative imports reach the changed sources) and
- * run with node --test, skipping only the tests named for the branch being removed: `legacy behaviour (flag
- * <flag>)`. A change that edits a test to fit new behaviour, or changes what the kept branch does, fails here
- * even when its own `npm test` passes. Returns `{ ok, ran, output, problems }`.
+ * run with node --test (or `commands.guard`), skipping only the tests named for the branch being removed: the
+ * approver's `legacyTests` titles, else `legacy behaviour (flag <flag>)`. A change that edits a test to fit new
+ * behaviour, or changes what the kept branch does, fails here even when its own tests pass.
+ * `repo` is the checkout that holds node_modules (`{root}`). Returns `{ ok, ran, output, problems }`.
  */
-export async function behaviourGuard({ dir, flag, testDir = APP.test, base = "main", remote = "origin", run = defaultRun, timeoutMs = 5 * 60_000 }) {
+export async function behaviourGuard({
+  dir, flag, legacyTests, repo, config = CONFIG, testDir = config.app.test, base = "main", remote = "origin",
+  run = defaultRun, timeoutMs = 5 * 60_000
+}) {
   branchFor(flag);
   if (typeof testDir !== "string" || testDir.includes("..") || testDir.startsWith("/")) throw new TypeError(`bad test folder ${testDir}`);
   const testRoot = stripTrailingSlashes(testDir);
   const mergeBase = (await git(run, dir, ["merge-base", "HEAD", `${remote}/${base}`])).trim();
   const files = lines(await git(run, dir, ["-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", mergeBase, "--", testRoot]));
-  const tests = files.filter((file) => /\.test\.m?js$/.test(file));
+  const isTest = testFileFilter(config);
+  const tests = files.filter((file) => isTest.test(file));
   if (tests.length === 0) return { ok: true, ran: 0, output: `no tests in ${testRoot} on ${base}`, problems: [] };
   const guard = join(dir, dirname(testRoot), GUARD_DIR);
   await rm(guard, { recursive: true, force: true });
@@ -225,12 +259,12 @@ export async function behaviourGuard({ dir, flag, testDir = APP.test, base = "ma
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, await git(run, dir, ["show", `${mergeBase}:${file}`]));
     }
-    const env = {};
-    for (const [key, value] of Object.entries(process.env)) {
-      if (/^npm_/i.test(key) || key.toUpperCase() === "NODE_TEST_CONTEXT" || githubTokenPattern.test(key)) continue;
-      env[key] = value;
-    }
-    const args = ["--test", "--test-reporter=tap", `--test-skip-pattern=\\(flag ${flag}\\)`, ...tests.map((file) => join(guard, relative(testRoot, file)))];
+    const command = config.commands.guard ?? DEFAULT_GUARD_COMMAND;
+    const env = { ...testEnv(), ...command.env };
+    const args = [
+      ...commandArgs(command, { repo, skip: skipPattern({ flag, legacyTests }) }),
+      ...tests.map((file) => join(guard, relative(testRoot, file)))
+    ];
     try {
       const { stdout, stderr } = await run(process.execPath, args, { cwd: dir, env, timeout: timeoutMs });
       return { ok: true, ran: tests.length, output: lastChars(`${stdout ?? ""}${stderr ?? ""}`.trim()), problems: [] };
@@ -268,21 +302,38 @@ export function npmCommand({ env = process.env, execPath = process.execPath, pla
 const githubTokenPattern = /^(GITHUB_TOKEN|GH_TOKEN)$/i;
 
 /**
- * Runs the repository's whole test suite (`npm test`) in the worktree, not only the sample-app tests, so a
- * change that breaks any test fails here before CI sees it.
+ * The environment the change's own tests get: the host's, without an outer npm's settings (npm_config_local_prefix
+ * and the like, set when the crew itself runs under npm, would point npm at the wrong package), node:test's
+ * context (it would break the inner test run) and the GitHub tokens.
  */
-export async function runTests({ dir, timeoutMs = 10 * 60_000, run = defaultRun }) {
-  // An outer npm's settings (npm_config_local_prefix and the like, set when the crew itself runs under npm)
-  // would point npm at the wrong package, and node:test's context would break the inner test run.
+function testEnv() {
   const env = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (/^npm_/i.test(key) || key.toUpperCase() === "NODE_TEST_CONTEXT" || githubTokenPattern.test(key)) continue;
     env[key] = value;
   }
-  Object.assign(env, { npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" });
-  const npm = npmCommand();
+  return env;
+}
+
+/**
+ * Runs the repository's whole test suite in the worktree, not only the app's tests, so a change that breaks any
+ * test fails here before CI sees it: `npm test`, or `commands.test` run with this Node binary and no shell, where
+ * `{root}` in an argument is `repo`, the checkout that holds node_modules.
+ */
+export async function runTests({ dir, repo, config = CONFIG, timeoutMs = 10 * 60_000, run = defaultRun }) {
+  const custom = config.commands.test;
+  const env = testEnv();
+  let program;
+  if (custom) {
+    Object.assign(env, custom.env);
+    program = { cmd: process.execPath, args: commandArgs(custom, { repo }) };
+  } else {
+    Object.assign(env, { npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" });
+    const npm = npmCommand();
+    program = { cmd: npm.cmd, args: [...npm.args, "test"] };
+  }
   try {
-    const { stdout, stderr } = await run(npm.cmd, [...npm.args, "test"], {
+    const { stdout, stderr } = await run(program.cmd, program.args, {
       cwd: dir, env, timeout: timeoutMs
     });
     return { ok: true, output: lastChars(`${stdout ?? ""}${stderr ?? ""}`.trim()) };
@@ -291,14 +342,24 @@ export async function runTests({ dir, timeoutMs = 10 * 60_000, run = defaultRun 
   }
 }
 
-/** Commits the sample-app/ changes and force-pushes (with lease) the flag branch. Returns the commit sha. */
-export async function commitAndPush({ dir, flag, message, repairBase, remote = "origin", run = defaultRun }) {
+/** The paths to stage: the app folder, and each `app.alsoSearch` entry that exists or is tracked (git refuses others). */
+async function stagePaths(run, dir, config) {
+  const paths = [config.app.root];
+  for (const path of config.app.alsoSearch) {
+    const present = existsSync(join(dir, ...path.split("/"))) || (await git(run, dir, ["ls-files", "--", path])).trim() !== "";
+    if (present) paths.push(path);
+  }
+  return paths;
+}
+
+/** Commits the app's changes (and `app.alsoSearch`) and force-pushes (with lease) the flag branch. Returns the commit sha. */
+export async function commitAndPush({ dir, flag, message, repairBase, remote = "origin", run = defaultRun, config = CONFIG }) {
   const branch = branchFor(flag);
   await clearStaleIndexLock({ dir, run });
-  await git(run, dir, ["add", "-A", "--", APP.root]);
+  await git(run, dir, ["add", "-A", "--", ...await stagePaths(run, dir, config)]);
   // Compare exactly what would ship, including new files and any local commits by the worker.
   if (repairBase !== undefined) {
-    const paths = lines(await git(run, dir, ["diff", "--cached", "--name-only", "--no-renames", repairBase, "--", APP.test]));
+    const paths = lines(await git(run, dir, ["diff", "--cached", "--name-only", "--no-renames", repairBase, "--", config.app.test]));
     if (paths.length) {
       const error = new Error("Human review required: repair changed tests since " + repairBase + ": " + paths.join(", "));
       error.code = "REPAIR_CHANGED_TESTS";

@@ -43,7 +43,18 @@ function agreedState(states, environments) {
   return enabled;
 }
 
-// Returns { keep, approvedAfterMinutes } for a retirable flag or { reason } for a skipped one.
+// The approver's exact titles of the tests that check only the behaviour being removed: a non-empty list of
+// non-empty strings. Returns { legacyTests } (absent when the flag has none) or { reason } when the list is unusable.
+function readLegacyTests(flag) {
+  if (flag.legacyTests === undefined) return {};
+  const titles = flag.legacyTests;
+  if (!Array.isArray(titles) || titles.length === 0 || titles.some((title) => typeof title !== "string" || !title.trim())) {
+    return { reason: "legacyTests must be a non-empty list of test titles" };
+  }
+  return { legacyTests: [...new Set(titles)] };
+}
+
+// Returns { keep, approvedAfterMinutes, legacyTests? } for a retirable flag or { reason } for a skipped one.
 function evaluateFlag(flag, environments, nameCounts) {
   if (typeof flag !== "object" || flag === null || typeof flag.name !== "string" ||
     typeof flag.states !== "object" || flag.states === null) {
@@ -66,7 +77,9 @@ function evaluateFlag(flag, environments, nameCounts) {
   if (missingEnv) return { reason: `missing state for environment '${missingEnv}'` };
   const keep = agreedState(flag.states, environments);
   if (keep === null) return { reason: "inconsistent or invalid environment states" };
-  return { keep, approvedAfterMinutes };
+  const legacy = readLegacyTests(flag);
+  if (legacy.reason) return legacy;
+  return { keep, approvedAfterMinutes, ...legacy };
 }
 
 function byApprovalThenName(a, b) {
@@ -96,7 +109,7 @@ export function planFlags(approvals, { minutesSinceStart } = {}) {
     if (result.reason) {
       skipped.push({ name, reason: result.reason });
     } else if (result.approvedAfterMinutes <= minutesSinceStart) {
-      due.push({ name, keep: result.keep, approvedAfterMinutes: result.approvedAfterMinutes });
+      due.push({ name, keep: result.keep, approvedAfterMinutes: result.approvedAfterMinutes, legacyTests: result.legacyTests });
     } else {
       waiting.push({ name, approvedAfterMinutes: result.approvedAfterMinutes });
     }
@@ -105,7 +118,7 @@ export function planFlags(approvals, { minutesSinceStart } = {}) {
   due.sort(byApprovalThenName);
   waiting.sort(byApprovalThenName);
   return {
-    due: due.map(({ name, keep }) => ({ name, keep })),
+    due: due.map(({ name, keep, legacyTests }) => ({ name, keep, ...(legacyTests ? { legacyTests } : {}) })),
     waiting,
     skipped
   };

@@ -6,6 +6,7 @@ import {
   prNote, pullRequestBody, pushBranch, runCrewWorkflow, savedOutcome, shortSha, stepLogger, tirionRound
 } from "./crew-kit.mjs";
 import { compareCodeUnits } from "./compare.mjs";
+import { appLabel, CONFIG, testCommandText } from "./crew-config.mjs";
 import { branchFor } from "./git-workspace.mjs";
 import { sonarFixPrompt as defaultSonarFixPrompt } from "./tirion-worker.mjs";
 
@@ -14,8 +15,8 @@ export const JANITOR_STEPS = CREW_STEPS;
 /** Rounds in which Tirion fixes what failed in GitHub Actions before the job is blocked. */
 export const MAX_CI_FIX_ROUNDS = 2;
 
-const scoutInstructions = [
-  "You are the Scout of a night crew that, when no feature flag is due, fixes open SonarQube issues in the sample-app/ storefront.",
+const scoutInstructions = (config) => [
+  `You are the Scout of a night crew that, when no feature flag is due, fixes open SonarQube issues in the ${appLabel(config)}.`,
   "From the file and its open SonarQube issues on main, write a short brief for Tirion, the coding agent:",
   "for each issue, its line and rule, and how to fix it without changing behaviour (same exports, results and errors).",
   "Facts only, taken from the issue list; no code, no guesses, at most 12 lines."
@@ -94,9 +95,9 @@ export function janitorStepSummary(step, content, job, file) {
 }
 
 /**
- * One Omega workflow for one SonarQube janitor job: fix the given open `issues` of one sample-app/src `file`
- * without changing behaviour. Scout brief, Tirion build loop with local checks (only that file and
- * sample-app/test may change; tests pass), push, pull request with GitHub Actions, its SonarQube gate and
+ * One Omega workflow for one SonarQube janitor job: fix the given open `issues` of one `file` under the app's src
+ * folder without changing behaviour. Scout brief, Tirion build loop with local checks (only that file and
+ * the app's test folder may change; tests pass), push, pull request with GitHub Actions, its SonarQube gate and
  * issues (passed only when both passed, no issue is on the pull request and every targeted issue is gone),
  * Gatekeeper, merge (only when passed),
  * Reviewer. Checkpointed in `directory` and resumable like the flag workflow. The worktree lives in
@@ -104,12 +105,13 @@ export function janitorStepSummary(step, content, job, file) {
  */
 export async function runJanitorWorkflow({
   directory, job, file, issues, workDir = join(directory, "work"), fresh = false, model, deps, resume = false, log,
-  agentRetry = { maxAttempts: 3, backoffMs: 5_000 }
+  agentRetry = { maxAttempts: 3, backoffMs: 5_000 }, config = CONFIG
 }) {
   branchFor(job);
-  if (typeof file !== "string" || !file.startsWith("sample-app/src/")) {
-    throw new TypeError(`The SonarQube janitor only fixes files under sample-app/src, got ${file}`);
+  if (typeof file !== "string" || !file.startsWith(`${config.app.src}/`)) {
+    throw new TypeError(`The SonarQube janitor only fixes files under ${config.app.src}, got ${file}`);
   }
+  const testCommand = testCommandText(config);
   if (!Array.isArray(issues) || issues.length === 0) throw new TypeError("A janitor job needs at least one issue");
   if (resume) {
     const saved = await savedOutcome(directory);
@@ -128,7 +130,7 @@ export async function runJanitorWorkflow({
       : `SonarQube janitor worked on \`${file}\`, ${files} changed (${label}, ${session}, ${tirion.status}): ${oneLine(tirion.summary, 200)}`,
     { sessionId: tirion.sessionId, tirionStatus: tirion.status, durationMs: tirion.durationMs });
     await say("Checks", checks.ok
-      ? `scope ok (only ${file} and sample-app/test), npm test passed (${label})`
+      ? `scope ok (only ${file} and ${config.app.test}), ${testCommand} passed (${label})`
       : `${label} failed: ${checks.problems.join("; ")}`,
     { ok: checks.ok, problems: checks.problems });
   }
@@ -189,7 +191,7 @@ export async function runJanitorWorkflow({
       }
       fixRounds += 1;
       const label = `GitHub Actions fix round ${fixRounds}`;
-      await say("Supervisor", `${label} of ${MAX_CI_FIX_ROUNDS}: sending ${describeFailedJobs(ci) || "the failed run"} and the npm test output to Tirion`, { retry: true });
+      await say("Supervisor", `${label} of ${MAX_CI_FIX_ROUNDS}: sending ${describeFailedJobs(ci) || "the failed run"} and the ${testCommand} output to Tirion`, { retry: true });
       const { failures, tests } = await ciFailures(deps, { dir, ci, branch, sha });
       entry.localTests = tests;
       const tirion = await tirionRound(deps, { dir, task: sonarFixPrompt({ file, issues: targeted, brief: brief ?? "", failures }), storePath });
@@ -265,7 +267,7 @@ export async function runJanitorWorkflow({
   register("assemble_result", "Collect the job's recorded results", (args) => result(args));
 
   const { agent, fallback } = crewAgents(model, agentRetry);
-  const scout = agent("scout", "Scout", scoutInstructions);
+  const scout = agent("scout", "Scout", scoutInstructions(config));
   const gatekeeper = agent("gatekeeper", "Gatekeeper", gatekeeperInstructions);
   const reviewer = agent("reviewer", "Reviewer", reviewerInstructions);
   const dir = "{{nodes.workspace.content.dir}}";

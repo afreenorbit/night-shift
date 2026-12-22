@@ -5,12 +5,11 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sonarPullRequestUrl } from "./discord.mjs";
 import {
-  ALREADY_REMOVED, COMMIT_URL, findPauses, flagEntries, handoverCard, jobEntries, localTime, needsHumanReason,
-  pendingApprovals, prOf, readDiscordApprovals, whatWentWrong, withStopTimes
+  ALREADY_REMOVED, commitUrl, findPauses, flagEntries, handoverCard, jobEntries, localTime, needsHumanReason,
+  pendingApprovals, prOf, readDiscordApprovals, reportUrl, whatWentWrong, withStopTimes
 } from "./morning-report.mjs";
 
 const DEFAULT_PROJECT_KEY = "afreenorbit_night-shift";
-const REPORT_URL = "https://github.com/afreenorbit/night-shift/blob/main/runs/";
 const VOICE_WORD_LIMIT = 70;
 
 const NOTHING_WRONG = "Nothing went wrong.";
@@ -69,7 +68,7 @@ function attemptsOf(entry) {
   return [...(entry.earlierAttempts ?? []), entry];
 }
 
-function rowFor(kind, entry, projectKey) {
+function rowFor(kind, entry, projectKey, repository) {
   const result = entry.result ?? {};
   const pr = prOf(entry);
   const sha = result.merge?.status === "merged" ? result.merge.sha ?? null : null;
@@ -95,7 +94,7 @@ function rowFor(kind, entry, projectKey) {
     prNumber: pr?.number ?? null,
     prUrl: pr?.url ?? null,
     commitSha: sha,
-    commitUrl: sha ? `${COMMIT_URL}${sha}` : null,
+    commitUrl: sha ? commitUrl(sha, repository) : null,
     sonarUrl: pr ? sonarPullRequestUrl(projectKey, pr.number) : null,
     sessions: [...new Set(attemptsOf(entry).flatMap((attempt) =>
       attempt.result?.publish?.sessions ?? attempt.result?.build?.tirionSessions ?? []))],
@@ -155,8 +154,8 @@ export function reportFacts(state, { discordApprovals, now = Date.now() } = {}) 
   const projectKey = state.sonarProjectKey ?? DEFAULT_PROJECT_KEY;
   const flags = flagEntries(state);
   const jobs = jobEntries(state);
-  const flagRows = flags.map((entry) => rowFor("flag", entry, projectKey));
-  const jobRows = jobs.map((entry) => rowFor("job", entry, projectKey));
+  const flagRows = flags.map((entry) => rowFor("flag", entry, projectKey, state.githubRepository));
+  const jobRows = jobs.map((entry) => rowFor("job", entry, projectKey, state.githubRepository));
   const rows = [...flagRows, ...jobRows];
   const handover = handoverCard(state, { discordApprovals, now });
 
@@ -208,7 +207,7 @@ export function reportFacts(state, { discordApprovals, now = Date.now() } = {}) 
     problems: problemCounts(state, entries, rows),
     wentWrong,
     needsYou,
-    reportUrl: `${REPORT_URL}${encodeURIComponent(state.shiftId)}/morning-report.md`
+    reportUrl: reportUrl(state.shiftId, state.githubRepository)
   };
 }
 

@@ -11,8 +11,9 @@ import { COLORS, markdownForDiscord, sonarBranchUrl, sonarPullRequestUrl } from 
 import { findRetirementCandidates } from "./discord-approvals.mjs";
 import { planJanitorJobs } from "./janitor-plan.mjs";
 import { runJanitorWorkflow as defaultRunJanitorWorkflow } from "./janitor-workflow.mjs";
+import { CONFIG, testCommandText } from "./crew-config.mjs";
 import {
-  ALREADY_REMOVED, COMMIT_URL, commitLink, crewSignOff, handoverCard, localTime, needsHumanReason, prLink, prOf, writeMorningReport
+  ALREADY_REMOVED, commitLink, commitUrl, crewSignOff, handoverCard, localTime, needsHumanReason, prLink, prOf, reportUrl, writeMorningReport
 } from "./morning-report.mjs";
 import { writeReportPack } from "./report-pack.mjs";
 import { resolveRunDirectory } from "./run-directory.mjs";
@@ -25,8 +26,6 @@ const reservedLogKeys = new Set(["at", "role", "message"]);
 const maxApprovalRequestsPerCheck = 2;
 const maxApprovalPostAttempts = 3;
 export { ALREADY_REMOVED };
-// Where a shift's morning report lives once it is committed.
-const REPORT_URL = "https://github.com/afreenorbit/night-shift/blob/main/runs/";
 const DETAIL_SECTIONS = new Set(["Flags", "What went wrong", "Needs a human"]);
 const PACK_MESSAGE = "Also from tonight's crew: the comic, a voice note, the dashboard and the email digest";
 const PACK_ATTACHMENTS = ["comic.png", "voice-note.mp3", "dashboard.html", "digest.html"];
@@ -217,7 +216,7 @@ export function morningReportCards(markdown, state, { discordApprovals, now } = 
       title: `☀️ Morning report: shift ${state.shiftId}`,
       description: [`**${greeting}**`, "", ...bullets.map((bullet) => `- ${bullet}`)].join("\n"),
       color,
-      url: `${REPORT_URL}${encodeURIComponent(state.shiftId)}/morning-report.md`,
+      url: reportUrl(state.shiftId, state.githubRepository),
       footer: signOff
     },
     { title: "Details", description: markdownForDiscord(details), color }
@@ -228,7 +227,7 @@ export function morningReportCards(markdown, state, { discordApprovals, now } = 
  * The shift supervisor. Runs maintenance checks every `intervalMinutes`, queues newly approved flags and
  * runs them one at a time with the flag workflow, for `hours` from the shift's first start. When a check
  * finds no flag due, queued or running, the SonarQube janitor reads the open issues on main under
- * sample-app/src and queues one janitor job per file (see planJanitorJobs); flags always go first. Running it
+ * the app's src folder and queues one janitor job per file (see planJanitorJobs); flags always go first. Running it
  * again with the same `shiftId` resumes the shift. State lives in `runs/<shiftId>/shift.json` (`flags` and
  * the janitor's `jobs`).
  * `notifier` (from `createDiscordNotifier`), when enabled, receives short live updates and the morning report
@@ -241,10 +240,12 @@ export function morningReportCards(markdown, state, { discordApprovals, now } = 
  * Every flag and job with a pull request records it as `pr` (`{ number, url }`) as soon as it is opened.
  * At the end the report pack (see writeReportPack) is written to `runs/<shiftId>/report/` and posted to Discord.
  * `deps.synthesiseVoice` and `deps.svgToPng`, when given, add the voice note's mp3 and the comic's PNG.
+ * `githubRepository` (`owner/repo`), when given, is recorded in the shift's state so that the report's and the
+ * cards' commit and report links point at that repository; so is a configured test command, for the report's wording.
  */
 export async function runShift({
   root, shiftId, hours = 6, intervalMinutes = 10, now = Date.now, sleep = defaultSleep,
-  deps, model, log: listener, print, notifier, discordApprovals, sonarProjectKey
+  deps, model, log: listener, print, notifier, discordApprovals, sonarProjectKey, githubRepository
 }) {
   if (!(typeof hours === "number" && hours > 0)) throw new TypeError("hours must be a positive number");
   if (!(typeof intervalMinutes === "number" && intervalMinutes > 0)) throw new TypeError("intervalMinutes must be a positive number");
@@ -262,6 +263,11 @@ export async function runShift({
     const jobDir = (name, attempt) => join(jobRoot(name), `attempt-${attempt}`);
     let state = await readJson(statePath);
     if (state) state.jobs ??= {};
+    const recorded = {
+      ...(githubRepository ? { githubRepository } : {}),
+      ...(CONFIG.commands.test ? { testCommand: testCommandText(CONFIG) } : {})
+    };
+    const commit = (result) => commitLink(result, githubRepository ?? state?.githubRepository);
     const save = async () => {
       state.updatedAt = iso(clock());
       await writeJsonAtomic(statePath, state);
@@ -293,7 +299,7 @@ export async function runShift({
       const { result } = entry;
       const pr = prOf(entry);
       return [
-        ...(result?.merge?.status === "merged" && result.merge.sha ? [{ name: "Commit on main", value: commitLink(result), inline: true }] : []),
+        ...(result?.merge?.status === "merged" && result.merge.sha ? [{ name: "Commit on main", value: commit(result), inline: true }] : []),
         ...(pr ? [{ name: "Pull request", value: prLink(entry), inline: true }] : []),
         { name: "Branch", value: `\`${branch}\``, inline: true },
         ...(pr && sonarProjectKey
@@ -309,7 +315,7 @@ export async function runShift({
     const outcomeCard = ({ title, description, entry, branch }) => {
       const sha = entry.result?.merge?.status === "merged" ? entry.result.merge.sha : null;
       const color = { merged: COLORS.merged, blocked: COLORS.held }[entry.state] ?? COLORS.failed;
-      return { title, description, color, url: sha ? `${COMMIT_URL}${sha}` : prOf(entry)?.url, fields: linkFields(entry, branch) };
+      return { title, description, color, url: sha ? commitUrl(sha, state.githubRepository) : prOf(entry)?.url, fields: linkFields(entry, branch) };
     };
 
     // Discord approvals: requests and results survive a restart in discord-approvals.json.
@@ -329,6 +335,7 @@ export async function runShift({
     if (state) {
       state.hours = hours;
       state.intervalMinutes = intervalMinutes;
+      Object.assign(state, recorded);
       const endMs = Date.parse(state.startedAt) + hours * 3_600_000;
       if (state.finishedAt && clock() >= endMs) {
         await log("Supervisor", `shift ${shiftId} already finished at ${localTime(state.finishedAt)}; nothing to do`);
@@ -360,7 +367,7 @@ export async function runShift({
     } else {
       state = {
         shiftId, startedAt: iso(clock()), hours, intervalMinutes, updatedAt: null, finishedAt: null,
-        mainGate: null, checks: [], restarts: [], flags: {}, jobs: {}
+        mainGate: null, checks: [], restarts: [], flags: {}, jobs: {}, ...recorded
       };
       await save();
       await log("Supervisor", `shift ${shiftId} started: ${hours} h, a check every ${intervalMinutes} min`, { hours, intervalMinutes });
@@ -391,20 +398,20 @@ export async function runShift({
       const { plan, mainGate, approvedAfter } = output;
       const discord = await discordRound({ at, minutesSinceStart, candidates: output.candidates ?? [], final });
       const queued = [];
-      for (const { name, keep } of plan.due) {
+      for (const { name, keep, legacyTests } of plan.due) {
         if (state.flags[name]) continue;
         state.flags[name] = {
-          state: "queued", keep, approvedAfterMinutes: approvedAfter[name] ?? null,
+          state: "queued", keep, ...(legacyTests ? { legacyTests } : {}), approvedAfterMinutes: approvedAfter[name] ?? null,
           queuedAt: iso(at), startedAt: null, finishedAt: null, result: null
         };
         queued.push(name);
       }
       // Approved in Discord: due at once. A flag skipped earlier as unapproved is queued now; one skipped as
       // already removed from the code stays skipped.
-      for (const { name, keep, request } of discord.approved) {
+      for (const { name, keep, legacyTests, request } of discord.approved) {
         if (state.flags[name] && (state.flags[name].state !== "skipped" || state.flags[name].reason === ALREADY_REMOVED)) continue;
         state.flags[name] = {
-          state: "queued", keep, approvedAfterMinutes: request.approvedAfterMinutes,
+          state: "queued", keep, ...(legacyTests ? { legacyTests } : {}), approvedAfterMinutes: request.approvedAfterMinutes,
           approvedVia: "discord", approvedBy: request.approvedBy,
           queuedAt: iso(at), startedAt: null, finishedAt: null, result: null
         };
@@ -519,7 +526,7 @@ export async function runShift({
       }
       const approved = Object.entries(requests)
         .filter(([name, request]) => request.status === "approved" && current.has(name))
-        .map(([name, request]) => ({ name, keep: current.get(name).keep, request }));
+        .map(([name, request]) => ({ name, keep: current.get(name).keep, legacyTests: current.get(name).legacyTests, request }));
       const waiting = candidates.map(({ name }) => name).filter((name) => !approved.some((entry) => entry.name === name));
       return { approved, waiting };
     }
@@ -531,7 +538,7 @@ export async function runShift({
       if (!["merged", "blocked", "failed"].includes(entry.state)) return;
       const branch = entry.result?.branch ?? `night-shift/${name}`;
       const content = entry.state === "merged"
-        ? `✅ \`${name}\` is retired: merged into main as ${commitLink(entry.result)}${prMention(entry)}. Thanks for the approval.`
+        ? `✅ \`${name}\` is retired: merged into main as ${commit(entry.result)}${prMention(entry)}. Thanks for the approval.`
         : `⚠️ \`${name}\` is ${entry.state}: ${needsHumanReason({ name, ...entry })}. It needs a human; branch \`${branch}\`${prMention(entry)}.`;
       let result;
       try {
@@ -580,7 +587,7 @@ export async function runShift({
       });
     }
 
-    // True when git grep finds the flag nowhere under sample-app/src or sample-app/test on origin/main. A grep
+    // True when git grep finds the flag nowhere in the searched files (src, test, app.alsoSearch) on origin/main. A grep
     // that fails answers false: the flag workflow then starts and records the failure itself.
     async function alreadyRemoved(name) {
       try {
@@ -609,7 +616,10 @@ export async function runShift({
       if (!resume) await log("Supervisor", `starting \`${name}\` (keep ${kept(entry.keep)})`, { flag: name });
       let outcome;
       try {
-        outcome = await runFlagWorkflow({ directory: flagDir(name), flag: name, keep: entry.keep, model, deps, resume, log: logFor(entry) });
+        outcome = await runFlagWorkflow({
+          directory: flagDir(name), flag: name, keep: entry.keep, ...(entry.legacyTests ? { legacyTests: entry.legacyTests } : {}),
+          model, deps, resume, log: logFor(entry)
+        });
       } catch (error) {
         outcome = { status: "failed", error: error.message, step: null };
       }
@@ -629,7 +639,7 @@ export async function runShift({
       await report();
       const branch = entry.result?.branch ?? `night-shift/${name}`;
       if (entry.state === "merged") {
-        await notify(`✅ \`${name}\` merged into main: ${commitLink(entry.result)}${prMention(entry)}`, outcomeCard({
+        await notify(`✅ \`${name}\` merged into main: ${commit(entry.result)}${prMention(entry)}`, outcomeCard({
           title: `✅ ${name} merged into main`, entry, branch,
           description: `Retired \`${name}\` (kept ${kept(entry.keep)})${entry.approvedVia === "discord" ? `, approved in Discord by ${entry.approvedBy}` : ""}.`
         }));
@@ -678,7 +688,7 @@ export async function runShift({
       const branch = entry.result?.branch ?? `night-shift/${name}`;
       if (entry.state === "merged") {
         const fixed = `${plural(entry.result.fixedIssues?.length ?? 0, "issue")} fixed in \`${entry.file}\``;
-        await notify(`🧹 SonarQube janitor merged \`${name}\` (${fixed}): ${commitLink(entry.result)}${prMention(entry)}`, outcomeCard({
+        await notify(`🧹 SonarQube janitor merged \`${name}\` (${fixed}): ${commit(entry.result)}${prMention(entry)}`, outcomeCard({
           title: `🧹 SonarQube janitor merged ${name}`, entry, branch, description: `${fixed}.`
         }));
       } else if (entry.state === "blocked" || entry.state === "failed") {

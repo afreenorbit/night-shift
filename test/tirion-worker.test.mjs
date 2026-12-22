@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { FileSubagentSessionStore } from "@future-agi/omega-core";
+import { normaliseConfig } from "../src/crew-config.mjs";
 import {
   TIRION_PROFILE_ID, TIRION_SUPERVISOR_ID, cleanupPrompt, parseTirionOutput, runTirion, sonarFixPrompt, tirionArgs, tirionEnv
 } from "../src/tirion-worker.mjs";
@@ -222,6 +223,74 @@ test("cleanupPrompt adds previous failures and SonarQube issues when given", () 
   assert.match(text, /Fix the defect each issue points at, not only the warning/);
   assert.match(text, /Never change a comment or a test's expected values to match code that SonarQube flagged as wrong/);
   assert.match(cleanupPrompt({ flag: "f", keep: true, failures: "tests failed" }), /tests failed/);
+});
+
+const probateConfig = normaliseConfig({
+  app: {
+    root: ".", src: "app", test: "test/unit", approvals: "config/approvals.json",
+    alsoSearch: ["config/default.yaml"], testFilePattern: String.raw`\.test\.js$`
+  },
+  commands: { test: { args: ["{root}/node_modules/runner/run.js"], env: { NODE_PATH: "." } } },
+  flagUsage: "The code reads a toggle as featureToggle.isEnabled(featureToggles, 'ft_x'); the toggles are set in config/default.yaml."
+});
+const probateTitle = "charges the old fee when the increase is switched off";
+
+test("cleanupPrompt for another repository names its folders, command, usage and the approver's titles, never sample-app", () => {
+  const text = cleanupPrompt({
+    flag: "ft_probate_fee_increase_2026", keep: true, config: probateConfig, repo: "/work/probate",
+    legacyTests: [probateTitle, 'rounds "up" (a+b)'], files: ["app/fee.js", "config/default.yaml"]
+  });
+  assert.match(text, /^Remove the retired feature flag `ft_probate_fee_increase_2026` from the repository\./);
+  assert.match(text, /Wherever app checks `ft_probate_fee_increase_2026`, keep the branch that runs when the flag is on/);
+  assert.match(text, /The code reads a toggle as featureToggle\.isEnabled\(featureToggles, 'ft_x'\); the toggles are set in config\/default\.yaml\./);
+  assert.match(text, /The flag also appears in config\/default\.yaml: remove it there too\./);
+  assert.match(text, /- In test\/unit, delete exactly the tests with these titles, which the approver named/);
+  assert.ok(text.includes(`  - ${JSON.stringify(probateTitle)}\n`), "each title on its own line");
+  assert.ok(text.includes(`  - ${JSON.stringify('rounds "up" (a+b)')}\n`), "a title with quotes is quoted");
+  assert.match(text, /must not appear anywhere under app, test\/unit or config\/default\.yaml/);
+  assert.match(text, /Leave every other flag, and config\/approvals\.json, as they are\./);
+  assert.match(text, /Touch only the files that removing the flag needs\./);
+  assert.match(text, /Run `node \/work\/probate\/node_modules\/runner\/run\.js` \(with NODE_PATH=\. in the environment\) and make sure every test passes/);
+  assert.match(text, /The only commands you may run are `node \/work\/probate\/node_modules\/runner\/run\.js` \(with NODE_PATH=\. in the environment\) and plain `git` commands/);
+  assert.match(text, /- app\/fee\.js\n- config\/default\.yaml/);
+  assert.doesNotMatch(text, /sample-app|npm test|node --test|\{root\}|legacy behaviour \(flag/);
+
+  const plain = cleanupPrompt({ flag: "ft_probate_fee_increase_2026", keep: false, config: probateConfig, repo: "/work/probate" });
+  assert.match(plain, /delete only tests that exist solely for the legacy behaviour \(the flag on\)/);
+  assert.match(plain, /In test\/unit, delete only tests/);
+  assert.doesNotMatch(plain, /sample-app|these titles/);
+  assert.equal(cleanupPrompt({ flag: "f", keep: true, config: probateConfig, repo: "/r", legacyTests: [] }), cleanupPrompt({ flag: "f", keep: true, config: probateConfig, repo: "/r" }));
+});
+
+test("cleanupPrompt for an app folder inside another repository names that folder and what is outside it", () => {
+  const shop = normaliseConfig({
+    app: { root: "shop", src: "shop/src", test: "shop/test", approvals: "shop/flags.json", alsoSearch: ["config/default.yaml"] }
+  });
+  const text = cleanupPrompt({ flag: "new_cart", keep: true, config: shop, legacyTests: ["old cart total"] });
+  assert.match(text, /from shop\//);
+  assert.match(text, /Touch nothing outside shop\/ and config\/default\.yaml\./);
+  assert.match(text, /If a failing test outside shop\/ can only be fixed outside shop\//);
+  assert.match(text, /Run `node --test shop\/test\/\*\.test\.mjs`/);
+  assert.match(text, /In shop\/test, delete exactly the tests with these titles/);
+  assert.doesNotMatch(text, /sample-app/);
+});
+
+test("cleanupPrompt names the approver's titles for this repository too, and falls back to today's wording without them", () => {
+  const text = cleanupPrompt({ flag: "new_checkout", keep: false, legacyTests: ["old checkout total"] });
+  assert.match(text, /- In sample-app\/test, delete exactly the tests with these titles/);
+  assert.match(text, /  - "old checkout total"/);
+  assert.match(text, /\(the flag on\)/);
+  assert.match(cleanupPrompt({ flag: "new_checkout", keep: false }), /delete only tests that exist solely for the legacy behaviour/);
+});
+
+test("sonarFixPrompt for another repository uses its folders and command", () => {
+  const issues = [{ rule: "javascript:S1481", severity: "MINOR", message: "Remove unused variable", file: "app/fee.js", line: 3 }];
+  const text = sonarFixPrompt({ file: "app/fee.js", issues, config: probateConfig, repo: "/work/probate" });
+  assert.match(text, /Touch only `app\/fee\.js` and, where a test needs adjusting, its tests in test\/unit\./);
+  assert.match(text, /Leave every feature flag check and config\/approvals\.json as they are\./);
+  assert.match(text, /Run `node \/work\/probate\/node_modules\/runner\/run\.js` \(with NODE_PATH=\. in the environment\)/);
+  assert.doesNotMatch(text, /sample-app|npm test/);
+  assert.throws(() => sonarFixPrompt({ file: "sample-app/src/pricing.mjs", issues, config: probateConfig }), /only fixes files under app/);
 });
 
 test("sonarFixPrompt asks for exactly the listed issues, no behaviour change, in one file and its tests", () => {
