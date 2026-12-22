@@ -157,6 +157,7 @@ test("npm run timeline writes a self-contained, escaped timeline.html", async (c
 
   // Lanes, blocks, restart lines and links.
   assert.match(html, /<code>rounding_v2<\/code><\/strong> <span class="badge done">merged<\/span>/);
+  assert.match(html, /\.label \.badge\{align-self:flex-start\}/, "the state badge is as wide as its text, not the whole column");
   assert.match(html, /<code>search_v3<\/code><\/strong> <span class="badge held">blocked<\/span>/);
   assert.equal(html.match(/class="block /g).length, 20);
   assert.match(html, /<div class="block failed" style="left:[\d.]+%;width:[\d.]+%" title="SonarQube \(failed\)/);

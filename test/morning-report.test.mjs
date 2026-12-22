@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { crewSignOff, findPauses, handoverCard, renderMorningReport, writeMorningReport } from "../src/morning-report.mjs";
+import { crewSignOff, findPauses, handoverCard, needsHumanReason, renderMorningReport, writeMorningReport } from "../src/morning-report.mjs";
 import { morningReportCards } from "../src/shift.mjs";
 
 const at = (minutes) => new Date(Date.parse("2026-01-10T21:00:00.000Z") + minutes * 60_000).toISOString();
@@ -250,6 +250,37 @@ test("a Tirion exit whose change passed its checks and was merged is not a faile
   // Never published, or a failed local check: still a failed round.
   flag.result.build.history[0].tests = { ok: false };
   assert.match(renderMorningReport(baseState({ rounding_v2: flag })), /build round 1 failed: Tirion ended incomplete; the repository tests/);
+});
+
+test("a build Tirion declined reads as the decline in what went wrong and needs a human; an old record reads as before", () => {
+  const declined = "Tirion's permission rules denied the edit: Editing this protected content needs approval. Tirion explained: I made no change; the key stays";
+  const failedBuild = (extra = {}) => ({
+    state: "failed", keep: true, approvedAfterMinutes: 0,
+    result: {
+      flag: "stuck_flag", outcome: "failed", branch: "night-shift/stuck_flag",
+      build: {
+        status: "failed", rounds: 2, problems: ["no files changed"],
+        history: [1, 2].map((round) => ({ round, tirion: { status: "failed" }, scope: { ok: false, changedFiles: [], problems: ["no files changed"] }, tests: { ok: true } })),
+        ...extra
+      },
+      publish: { status: "skipped", reason: "no clean change" }, merge: { status: "held", reason: "not published" }
+    }
+  });
+  const withDecline = failedBuild({ declined });
+  assert.equal(needsHumanReason({ result: withDecline.result }), declined);
+  const report = renderMorningReport(baseState({ stuck_flag: withDecline }));
+  assert.match(report, new RegExp(`- \`stuck_flag\`: ${declined.replaceAll(".", "\\.")}\\.\\n`));
+  assert.match(report, new RegExp(`- \`stuck_flag\` \\(failed\\): ${declined.replaceAll(".", "\\.")}\\. Branch: \`night-shift/stuck_flag\`\\.`));
+
+  // Text from Tirion that spans lines is kept on one line.
+  const untrusted = failedBuild({ declined: "Tirion explained: a\n\n## Heading\n- item" });
+  assert.equal(needsHumanReason({ result: untrusted.result }), "Tirion explained: a ## Heading - item");
+
+  // An old record has no `declined`, and reads as it always did.
+  const old = failedBuild();
+  assert.equal(needsHumanReason({ result: old.result }), "Tirion could not produce a clean change: no files changed");
+  assert.doesNotMatch(renderMorningReport(baseState({ stuck_flag: old })), /Tirion explained|permission rules/);
+  assert.match(renderMorningReport(baseState({ stuck_flag: old })), /build round 1 failed: Tirion ended failed; scope check: no files changed/);
 });
 
 test("a gap between checks with no work is a pause, reported with the active hours", () => {

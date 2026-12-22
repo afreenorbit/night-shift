@@ -147,6 +147,9 @@ function flagProblems(entry, testCommand) {
     const retried = round.round < history.length ? " Tirion got one retry with the failures." : "";
     lines.push(`${name}: build round ${round.round} failed: ${problems.join("; ")}.${retried}`);
   }
+  if (result.build?.status === "failed" && result.build.declined) {
+    lines.push(`${name}: ${oneLine(result.build.declined, 700)}.`);
+  }
   for (const entryRound of result.publish?.history ?? []) {
     const sha = shortSha(entryRound.sha);
     const ci = entryRound.ci;
@@ -366,6 +369,7 @@ export function needsHumanReason(entry) {
   const result = entry.result ?? {};
   if (result.error) return `the workflow stopped${result.step ? ` at step ${result.step}` : ""}: ${oneLine(result.error)}`;
   if (result.build && result.build.status !== "ready") {
+    if (result.build.declined) return oneLine(result.build.declined, 700);
     return `Tirion could not produce a clean change: ${oneLine((result.build.problems ?? []).join("; ") || "no details recorded")}`;
   }
   if (result.merge?.reason) return oneLine(result.merge.reason);

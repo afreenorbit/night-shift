@@ -402,6 +402,7 @@ a{color:#2457c5}
 main{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 16px 14px}
 .row{display:grid;grid-template-columns:280px 1fr;gap:14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .label{display:flex;flex-direction:column;gap:2px;min-width:0}
+.label .badge{align-self:flex-start}
 .label strong{overflow-wrap:anywhere}
 .sub,.links{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .track{position:relative;height:34px;background:repeating-linear-gradient(90deg,#f3f4f6 0,#f3f4f6 1px,transparent 1px,transparent 16.666%);border-radius:6px}

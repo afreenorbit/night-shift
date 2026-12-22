@@ -126,12 +126,48 @@ test("a change that fails its checks twice is never published or merged", async 
   assert.equal(result.build.status, "failed");
   assert.equal(result.build.rounds, 2);
   assert.deepEqual(result.build.problems, ["flag rounding_v2 still appears in sample-app/src/pricing.mjs"]);
+  assert.equal("declined" in result.build, false, "a change that stays in scope but is wrong is not a decline");
+  assert.deepEqual(result.build.history[0].tirion.denials, [], "a Tirion result without denials is kept as none");
+  assert.equal(result.build.history[0].tirion.answer, "");
   assert.equal(result.publish.status, "skipped");
   assert.equal(result.merge.status, "held");
   assert.equal(fake.count("runTirion"), 2);
   for (const name of ["commitAndPush", "findOrOpenPullRequest", "mergePullRequest", "commentOnPullRequest", "closeWorkspace"]) {
     assert.equal(fake.count(name), 0, name);
   }
+});
+
+test("a flag build where Tirion changed nothing says why it declined, and is never published", async (context) => {
+  const directory = await tempDir(context);
+  const logs = [];
+  let runs = 0;
+  const fake = createFakeDeps({
+    scopes: [{ ok: false, changedFiles: [], problems: ["no files changed", "flag rounding_v2 still appears in sample-app/src/pricing.mjs"] }],
+    overrides: {
+      runTirion: async () => {
+        runs += 1;
+        return {
+          status: "succeeded", exitCode: 0, sessionId: `sess_${runs}`, summary: "tirion: completed", durationMs: 4, restarted: false,
+          denials: [], answer: `I made no change.\n${"x".repeat(600)}\n\nLater paragraph.`
+        };
+      }
+    }
+  });
+  const outcome = await runFlagWorkflow({
+    directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps,
+    log: (role, message) => { logs.push(`${role}: ${message}`); }
+  });
+  const result = outcome.output;
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.build.status, "failed");
+  assert.equal(runs, 2);
+  assert.match(result.build.declined, /^Tirion explained: I made no change\. x{200,}…$/);
+  assert.ok(result.build.declined.length <= "Tirion explained: ".length + 300);
+  assert.doesNotMatch(result.build.declined, /permission rules/);
+  assert.equal(result.build.history[0].tirion.answer.length > 600, true);
+  assert.equal(result.publish.status, "skipped");
+  assert.equal(fake.count("commitAndPush"), 0);
+  assert.ok(logs.some((line) => line.includes("could not produce a clean change for `rounding_v2` in 2 rounds: Tirion explained: I made no change.")), logs.join("\n"));
 });
 
 test("a failing branch gate gets two SonarQube fix rounds, then the flag is blocked", async (context) => {

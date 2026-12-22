@@ -140,6 +140,83 @@ test("a change outside the file and its tests fails twice and is never published
   assert.match(retry, /scope check: changed files other than sample-app\/src\/pricing\.mjs/);
 });
 
+const noChange = { ok: false, changedFiles: [], problems: ["no files changed"] };
+const deniedReason = "Editing this protected content needs approval for this exact edit and its destinations.";
+const declinedAnswer = "I made no change. The S6706 issue can't be fixed within the rules you set, so `app/resources/localhost-ssl/localhost.key` is still in place.\n\n- **Why deleting it breaks the app:** `app.js` loads that file.";
+
+function tirionSaying(extra, counter = { runs: 0 }) {
+  let sessions = 0;
+  return async () => {
+    sessions += 1;
+    counter.runs += 1;
+    return { status: "failed", exitCode: 1, sessionId: `sess_${sessions}`, summary: "tirion: cancelled after 22s", durationMs: 4, restarted: false, ...extra };
+  };
+}
+
+test("a build with no file changed says why Tirion declined, and is still never published", async (context) => {
+  const denied = { denials: [{ tool: "apply_patch", reason: deniedReason }], answer: declinedAnswer };
+  const logs = [];
+  const counter = { runs: 0 };
+  const fake = createFakeDeps({ janitorScopes: [noChange], overrides: { runTirion: tirionSaying(denied, counter) } });
+  const result = (await run(await tempDir(context), fake, { log: (role, message) => { logs.push(`${role}: ${message}`); } })).output;
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.build.status, "failed");
+  assert.deepEqual(result.build.problems, ["no files changed"]);
+  assert.equal(result.build.declined,
+    `Tirion's permission rules denied the edit: ${deniedReason.replace(/\.$/, "")}. ` +
+    "Tirion explained: I made no change. The S6706 issue can't be fixed within the rules you set, so `app/resources/localhost-ssl/localhost.key` is still in place");
+  assert.deepEqual(result.build.history[0].tirion.denials, denied.denials);
+  assert.equal(result.build.history[0].tirion.answer, declinedAnswer);
+  assert.equal(counter.runs, 2, "the second attempt still happens");
+  assert.equal(fake.count("commitAndPush"), 0);
+  assert.equal(fake.count("mergePullRequest"), 0);
+  const line = logs.find((entry) => entry.includes("could not produce a clean change"));
+  assert.match(line, /could not produce a clean change for `sample-app\/src\/pricing\.mjs` in 2 rounds: Tirion's permission rules denied the edit/);
+});
+
+test("a decline is an answer alone, a denial alone, or nothing; other failures are never one", async (context) => {
+  const answerOnly = (await run(await tempDir(context), createFakeDeps({
+    janitorScopes: [noChange], overrides: { runTirion: tirionSaying({ status: "succeeded", exitCode: 0, answer: "Nothing to do here.\nreally\n\nSecond paragraph." }) }
+  }))).output;
+  assert.equal(answerOnly.build.declined, "Tirion explained: Nothing to do here. really");
+
+  const denialOnly = (await run(await tempDir(context), createFakeDeps({
+    janitorScopes: [noChange], overrides: { runTirion: tirionSaying({ denials: [{ tool: "write_file", reason: "nope" }] }) }
+  }))).output;
+  assert.equal(denialOnly.build.declined, "Tirion's permission rules denied the edit: nope");
+
+  // A denied search is not a denied edit; an old record has neither field.
+  for (const extra of [{ denials: [{ tool: "grep", reason: "no" }] }, {}]) {
+    const none = (await run(await tempDir(context), createFakeDeps({ janitorScopes: [noChange], overrides: { runTirion: tirionSaying(extra) } }))).output;
+    assert.equal(none.build.status, "failed");
+    assert.equal("declined" in none.build, false);
+  }
+
+  const long = "word ".repeat(200);
+  const capped = (await run(await tempDir(context), createFakeDeps({
+    janitorScopes: [noChange], overrides: { runTirion: tirionSaying({ answer: long }) }
+  }))).output;
+  assert.ok(capped.build.declined.length <= "Tirion explained: ".length + 300);
+
+  const outside = (await run(await tempDir(context), createFakeDeps({
+    janitorScopes: [{ ok: false, changedFiles: [file, "sample-app/src/cart.mjs"], problems: ["changed files other than x"] }],
+    overrides: { runTirion: tirionSaying({ denials: [{ tool: "apply_patch", reason: deniedReason }], answer: "Explained." }) }
+  }))).output;
+  assert.equal("declined" in outside.build, false, "a scope problem is not a decline");
+
+  const redTests = (await run(await tempDir(context), createFakeDeps({
+    janitorScopes: [noChange], tests: [{ ok: false, output: "not ok 1" }],
+    overrides: { runTirion: tirionSaying({ answer: "Explained." }) }
+  }))).output;
+  assert.equal("declined" in redTests.build, false, "a failed test run is not a decline");
+
+  const changedInOne = (await run(await tempDir(context), createFakeDeps({
+    janitorScopes: [noChange, { ok: false, changedFiles: [file], problems: ["flag x still appears"] }],
+    overrides: { runTirion: tirionSaying({ answer: "Explained." }) }
+  }))).output;
+  assert.equal("declined" in changedInOne.build, false, "a round that changed a file is not a decline");
+});
+
 test("no analysis within 25 minutes blocks the job; an unreadable issue list fails publishing", async (context) => {
   const timedOut = (await run(await tempDir(context), createFakeDeps({ analysis: { status: "timed_out", attempts: 50 } }))).output;
   assert.equal(timedOut.outcome, "blocked");

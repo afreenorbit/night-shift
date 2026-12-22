@@ -21,8 +21,20 @@ appendFileSync(join(import.meta.dirname, "calls.jsonl"), JSON.stringify({
   baseUrl: process.env.ANTHROPIC_BASE_URL ?? null,
   passthrough: process.env.NIGHT_SHIFT_FAKE_PASSTHROUGH ?? null
 }) + "\\n");
-console.log("tirion: session sess_fake123");
-if (prompt.includes("HANG")) {
+console.error("tirion: session sess_fake123");
+if (prompt.includes("DECLINE")) {
+  console.log("I made no change. The S6706 issue can't be fixed within the rules you set, so \`app/resources/localhost-ssl/localhost.key\` is still in place. I didn't run the mocha suite, because nothing changed.");
+  console.log("");
+  console.log("- **Why deleting it breaks the app:** \`app.js\` (lines 255–262) loads that file ...");
+  if (prompt.includes("LONG")) console.log("y".repeat(3000));
+  console.error("tirion: completed 3 tool calls");
+} else if (prompt.includes("DENY")) {
+  console.error("tool: grep, ssl|https");
+  console.error("permission: apply_patch, denied under fail-on-ask: Editing this protected content needs approval for this exact edit and its destinations.");
+  console.error("permission: denied once: the selected --prompt-permission-mode denied this request; choose allow-and-record or auto-approve-ask ...");
+  console.error("tirion: cancelled after 22s, 8 tool calls, 2 files, claude-sonnet-5-5, 90,433 input and 1,374 output tokens, $0.06, session sess_fake123");
+  process.exitCode = 1;
+} else if (prompt.includes("HANG")) {
   setTimeout(() => {}, 60_000);
 } else if (prompt.includes("FAIL")) {
   console.error("tirion: failed tests are still red");
@@ -106,8 +118,26 @@ test("Tirion never gets the crew's GitHub token", () => {
 
 test("parses the session id and the last summary line", () => {
   const parsed = parseTirionOutput("noise\r\ntirion: session sess_ab-12\r\ntirion: incomplete x\r\nmore\r\ntirion: completed all done\r\n");
-  assert.deepEqual(parsed, { sessionId: "sess_ab-12", summary: "tirion: completed all done" });
-  assert.deepEqual(parseTirionOutput("nothing"), { sessionId: null, summary: null });
+  assert.deepEqual(parsed, { sessionId: "sess_ab-12", summary: "tirion: completed all done", denials: [] });
+  assert.deepEqual(parseTirionOutput("nothing"), { sessionId: null, summary: null, denials: [] });
+});
+
+test("a cancelled summary line counts, and each denial is read once, at most five", () => {
+  const reason = "Editing this protected content needs approval for this exact edit and its destinations.";
+  const parsed = parseTirionOutput([
+    "tirion: session sess_939d1292762e7e89",
+    "tool: grep, ssl|https",
+    `permission: apply_patch, denied under fail-on-ask: ${reason}`,
+    `permission: apply_patch, denied under fail-on-ask: ${reason}`,
+    "permission: denied once: the selected --prompt-permission-mode denied this request; choose allow-and-record ...",
+    "tirion: cancelled after 22s, 8 tool calls, 2 files, claude-sonnet-5-5, $0.06, session sess_939d1292762e7e89"
+  ].join("\n"));
+  assert.equal(parsed.sessionId, "sess_939d1292762e7e89");
+  assert.match(parsed.summary, /^tirion: cancelled after 22s/);
+  assert.deepEqual(parsed.denials, [{ tool: "apply_patch", reason }]);
+
+  const many = Array.from({ length: 8 }, (_, index) => `permission: tool_${index}, denied under fail-on-ask: no ${index}`).join("\n");
+  assert.deepEqual(parseTirionOutput(many).denials.map((denial) => denial.tool), ["tool_0", "tool_1", "tool_2", "tool_3", "tool_4"]);
 });
 
 test("runs Tirion in the worktree through the Omega supervisor and records the session", async () => {
@@ -318,4 +348,34 @@ test("sonarFixPrompt asks for exactly the listed issues, no behaviour change, in
   assert.throws(() => sonarFixPrompt({ file: "src/shift.mjs", issues }), /only fixes files under sample-app\/src/);
   assert.throws(() => sonarFixPrompt({ file: "sample-app/src/../../x.mjs", issues }), /only fixes files under sample-app\/src/);
   assert.throws(() => sonarFixPrompt({ file: "sample-app/src/pricing.mjs", issues: [] }), /at least one SonarQube issue/);
+});
+
+test("runTirion returns the answer of a Tirion that stopped by itself", async () => {
+  const result = await runTirion({
+    dir: worktree, task: "DECLINE this one", tirionBin: bin, storePath: join(root, "store-decline", "sessions.json"), timeoutMs: 30_000
+  });
+  assert.equal(result.status, "succeeded");
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(result.denials, []);
+  assert.match(result.answer, /^I made no change\. The S6706 issue can't be fixed within the rules you set/);
+  assert.match(result.answer, /loads that file \.\.\.$/);
+  assert.ok(result.answer.length <= 1500);
+
+  const long = await runTirion({
+    dir: worktree, task: "DECLINE LONG", tirionBin: bin, storePath: join(root, "store-decline-long", "sessions.json"), timeoutMs: 30_000
+  });
+  assert.equal(long.answer.length, 1500);
+});
+
+test("runTirion returns the denied edit of a cancelled Tirion, with no answer", async () => {
+  const result = await runTirion({
+    dir: worktree, task: "DENY this one", tirionBin: bin, storePath: join(root, "store-deny", "sessions.json"), timeoutMs: 30_000
+  });
+  assert.equal(result.status, "failed");
+  assert.equal(result.exitCode, 1);
+  assert.match(result.summary, /^tirion: cancelled after 22s, 8 tool calls/);
+  assert.equal(result.answer, "");
+  assert.deepEqual(result.denials, [{
+    tool: "apply_patch", reason: "Editing this protected content needs approval for this exact edit and its destinations."
+  }]);
 });

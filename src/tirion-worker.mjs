@@ -56,17 +56,36 @@ function program(tirionBin) {
     : { command: tirionBin, prefix: [] };
 }
 
-/** Reads Tirion's `tirion: session sess_...` line and its last `tirion: completed|failed|incomplete ...` line. */
+const maxDenials = 5;
+const answerLimit = 1500;
+
+/**
+ * Reads Tirion's `tirion: session sess_...` line, its last `tirion: completed|failed|incomplete|cancelled ...` line,
+ * and the `permission: <tool>, denied under fail-on-ask: <reason>` lines as `denials` (no duplicates, at most 5).
+ */
 export function parseTirionOutput(text) {
   let sessionId = null;
   let summary = null;
+  const denials = [];
   for (const line of String(text ?? "").split(/\r?\n/)) {
     const trimmed = line.trim();
     const session = /^tirion: session (sess_[A-Za-z0-9_-]+)/.exec(trimmed);
     if (session) sessionId = session[1];
-    if (/^tirion: (completed|failed|incomplete)\b/.test(trimmed)) summary = trimmed;
+    if (/^tirion: (completed|failed|incomplete|cancelled)\b/.test(trimmed)) summary = trimmed;
+    const denial = /^permission: ([^,]+), denied under fail-on-ask: (.+)$/.exec(trimmed);
+    if (denial && denials.length < maxDenials) {
+      const tool = denial[1].trim();
+      const reason = denial[2].trim();
+      if (!denials.some((known) => known.tool === tool && known.reason === reason)) denials.push({ tool, reason });
+    }
   }
-  return { sessionId, summary };
+  return { sessionId, summary, denials };
+}
+
+/** Tirion's closing message: trimmed, and capped at 1500 characters. */
+function answerOf(stdout) {
+  const text = String(stdout ?? "").trim();
+  return text.length > answerLimit ? `${text.slice(0, answerLimit - 1)}…` : text;
 }
 
 function requireString(value, name) {
@@ -130,7 +149,9 @@ export async function runTirion({
     });
     const record = await supervisor.wait(started.id);
     const result = record.result;
-    const { sessionId, summary } = parseTirionOutput(`${result?.stdout || stdout}\n${result?.stderr || stderr}`);
+    const finalStdout = result?.stdout || stdout;
+    const finalStderr = result?.stderr || stderr;
+    const { sessionId, summary, denials } = parseTirionOutput(`${finalStdout}\n${finalStderr}`);
     const exitCode = result?.exitCode ?? null;
     return {
       status: record.status,
@@ -138,6 +159,8 @@ export async function runTirion({
       durationMs: result?.durationMs ?? Date.now() - startedAt,
       summary: summary ?? `no tirion summary line (${record.status}, exit code ${exitCode}${record.error ? `: ${record.error}` : ""})`,
       sessionId,
+      denials,
+      answer: answerOf(finalStdout),
       restarted,
       recordId: record.id
     };
