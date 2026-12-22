@@ -14,10 +14,7 @@ export function returnDeadline(orderDate, isEnabled) {
 // What the customer is told about the cost of sending a return back.
 export function returnLabelOffer(isEnabled) {
   assertFlagReader(isEnabled);
-  if (isEnabled("free_returns_label")) {
-    return { freeLabel: true, message: "Free returns: we email you a prepaid label." };
-  }
-  return { freeLabel: false, message: "You pay the postage for your return." };
+  return { freeLabel: true, message: "Free returns: we email you a prepaid label." };
 }
 
 // The return deadline and the label offer shown on the returns page.
