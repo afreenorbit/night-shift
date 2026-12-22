@@ -44,7 +44,7 @@ export function shippingQuote(cart, address, isEnabled) {
 export function parcelWeightBands(isEnabled) {
   assertFlagReader(isEnabled);
   const bands = [...PARCEL_BANDS];
-  bands.sort();
+  bands.sort((a, b) => a - b);
   return bands;
 }
 
