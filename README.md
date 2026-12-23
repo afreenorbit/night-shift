@@ -2,14 +2,14 @@
 
 While your team sleeps, Graveyard Crew removes feature flags that a person has approved for retirement and fixes open SonarQube issues, one pull request at a time. **Tirion** writes every change, **SonarQube** and the tests decide whether it can merge, and **Omega** saves each finished step, so a crash does not start the night again.
 
-**[Watch the demo (2:45)](https://youtu.be/QjWPg_qqIbY)** · [All five runs](runs/README.md) · [Last night's run log](runs/bigapp-20261222/shift-log.md) · [Scorecard with evidence](docs/scorecard.md)
+**[Watch the demo (2:45)](https://youtu.be/QjWPg_qqIbY)** · [All five runs](runs/README.md) · [Last night's run log](runs/bigapp-20261222/shift-log.md) · [Screenshots, run by run](docs/screenshots/README.md) · [Scorecard with evidence](docs/scorecard.md)
 
 ## Five six-hour runs, two of them on real apps
 
 | Run (IST) | Code | Merged | Failed | SonarQube on `main` at the end | Records |
 |---|---|---|---|---|---|
-| 22 Dec 23:42 → 23 Dec 07:57, with a 78-minute pause | [probate-frontend](https://github.com/afreenorbit/probate-frontend), 15,700 lines | **20**: 4 flags, 16 cleanups | 1 | **failed: the crew stopped itself** | [log](runs/bigapp-20261222/shift-log.md) · [report](runs/bigapp-20261222/morning-report.md) · [timeline](docs/screenshots/255-bigapp-timeline-final.png) |
-| 22 Dec 17:40 → 23:40 | [probate-caveats-frontend](https://github.com/afreenorbit/probate-caveats-frontend), 4,200 lines | **7**: 3 flags, 4 cleanups | 1 | passed | [log](runs/realnight-20261222/shift-log.md) · [report](runs/realnight-20261222/morning-report.md) · [timeline](docs/screenshots/153-realnight-timeline-final.png) |
+| 22 Dec 23:42 → 23 Dec 07:57, with a 78-minute pause | [probate-frontend](https://github.com/afreenorbit/probate-frontend), 15,700 lines | **20**: 4 flags, 16 cleanups | 1 | **failed: the crew stopped itself** | [log](runs/bigapp-20261222/shift-log.md) · [report](runs/bigapp-20261222/morning-report.md) · [timeline](docs/screenshots/run-5_22-Dec_2342-0757_overnight_bigger-real-app/255-bigapp-timeline-final.png) |
+| 22 Dec 17:40 → 23:40 | [probate-caveats-frontend](https://github.com/afreenorbit/probate-caveats-frontend), 4,200 lines | **7**: 3 flags, 4 cleanups | 1 | passed | [log](runs/realnight-20261222/shift-log.md) · [report](runs/realnight-20261222/morning-report.md) · [timeline](docs/screenshots/run-4_22-Dec_1740-2340_evening_real-app/153-realnight-timeline-final.png) |
 | 21 Dec 17:27 → 23:27 | our sample app | 5 flags | 0 | passed | [log](runs/evening-20261221/shift-log.md) · [report](runs/evening-20261221/morning-report.md) · [details](docs/runs.md#the-judged-run-evening-20261221-6-hours-unattended) |
 | 21 Dec 02:17 → 10:00, laptop asleep 08:08 to 10:00 | our sample app | 5 flags | 0 | passed | [log](runs/night-20261221/shift-log.md) · [report](runs/night-20261221/morning-report.md) · [details](docs/runs.md#the-overnight-shift-night-20261221) |
 | 20 Dec 18:54 → 21 Dec 00:54 | our sample app | 1 flag, verified locally | 0 | not used yet | [records](runs/unattended-20261220/) |
@@ -30,9 +30,9 @@ The two real apps are our forks of UK courts services that we did not write (MIT
 
 | | |
 |---|---|
-| ![Tirion corrects the brief](docs/screenshots/120-realnight-tirion-session-pr9-caught-scout.png) | ![SonarQube passes PR 9](docs/screenshots/118-realnight-pr9-sonar-coverage-100.png) |
+| ![Tirion corrects the brief](docs/screenshots/run-4_22-Dec_1740-2340_evening_real-app/120-realnight-tirion-session-pr9-caught-scout.png) | ![SonarQube passes PR 9](docs/screenshots/run-4_22-Dec_1740-2340_evening_real-app/118-realnight-pr9-sonar-coverage-100.png) |
 | Tirion's own session record | SonarQube on PR #9 |
-| ![Omega's saved steps](docs/screenshots/121-realnight-omega-flag-run-complete.png) | ![An edit Tirion was not allowed to make](docs/screenshots/122-realnight-tirion-denied-private-key.png) |
+| ![Omega's saved steps](docs/screenshots/run-4_22-Dec_1740-2340_evening_real-app/121-realnight-omega-flag-run-complete.png) | ![An edit Tirion was not allowed to make](docs/screenshots/run-4_22-Dec_1740-2340_evening_real-app/122-realnight-tirion-denied-private-key.png) |
 | Omega: every step saved before the next one starts | What it must not do: an edit to a private key, denied |
 
 ### The next flag: the crew's guard said "too much"
@@ -41,7 +41,7 @@ At 19:41 the same shift started on `ft_enable_webchat`. Tirion's first change pa
 
 | | |
 |---|---|
-| ![Tirion's second round](docs/screenshots/136-realnight-tirion-pr10-second-round.png) | ![The final change](docs/screenshots/138-realnight-pr10-diff.png) |
+| ![Tirion's second round](docs/screenshots/run-4_22-Dec_1740-2340_evening_real-app/136-realnight-tirion-pr10-second-round.png) | ![The final change](docs/screenshots/run-4_22-Dec_1740-2340_evening_real-app/138-realnight-pr10-diff.png) |
 | Tirion explains what the guard flagged and what it put back | What was merged |
 
 ## The bigger app: 20 merged, then it stopped itself
@@ -54,7 +54,7 @@ On the last night the crew worked on an app almost four times larger. It merged 
 
 | | |
 |---|---|
-| ![The morning report in Discord](docs/screenshots/259-bigapp-discord-morning-report.png) | ![SonarQube: the gate on main failed](docs/screenshots/257-bigapp-sonar-main-final.png) |
+| ![The morning report in Discord](docs/screenshots/run-5_22-Dec_2342-0757_overnight_bigger-real-app/259-bigapp-discord-morning-report.png) | ![SonarQube: the gate on main failed](docs/screenshots/run-5_22-Dec_2342-0757_overnight_bigger-real-app/257-bigapp-sonar-main-final.png) |
 | The report the team wakes up to | Why it stopped: the gate on `main` |
 
 ### What we found when we checked its work
@@ -80,7 +80,7 @@ At 08:32 SonarQube passed [PR #26](https://github.com/afreenorbit/probate-fronte
 
 | | |
 |---|---|
-| ![Three restarts, then merged, in Discord](docs/screenshots/276-discord-plug-bigapp-three-restarts-then-merged.png) | ![PR 26 merged](docs/screenshots/271-plug-bigapp-pr26-files.png) |
+| ![Three restarts, then merged, in Discord](docs/screenshots/pull-the-plug_23-Dec_0818-0832_bigger-real-app/276-discord-plug-bigapp-three-restarts-then-merged.png) | ![PR 26 merged](docs/screenshots/pull-the-plug_23-Dec_0818-0832_bigger-real-app/271-plug-bigapp-pr26-files.png) |
 | Discord: three restarts, then merged | One pull request, merged once |
 
 It has also been killed on our sample app [while Tirion was editing, while waiting for SonarQube and just before a merge](docs/runs.md#killed-three-more-times-live-livekill-20261222). Each time it carried on after the last finished step and merged exactly once. `npm run plug-test -- --every-step` repeats that offline at all nine step boundaries.
@@ -91,7 +91,7 @@ Retiring `loyalty_tiers_v1` exposed a sort bug that we had [planted before the s
 
 | | |
 |---|---|
-| ![SonarQube rejects PR 14](docs/screenshots/40-github-pr14-sonar-rejected.png) | ![Tirion's one-line fix in PR 19](docs/screenshots/77-github-pr19-one-line-fix.png) |
+| ![SonarQube rejects PR 14](docs/screenshots/run-3_21-Dec_1727-2327_evening_sample-shop/40-github-pr14-sonar-rejected.png) | ![Tirion's one-line fix in PR 19](docs/screenshots/pull-the-plug_22-Dec_sample-shop/77-github-pr19-one-line-fix.png) |
 | PR #14, rejected live at 21:35 | PR #19: the same trap, fixed properly |
 
 ## The morning report, five ways
@@ -100,7 +100,7 @@ Every report comes from the same run record in five forms: a Discord message, an
 
 | | |
 |---|---|
-| ![The comic in Discord](docs/screenshots/261-bigapp-discord-comic.png) | ![The voice note and dashboard in Discord](docs/screenshots/262-bigapp-discord-voice-dashboard.png) |
+| ![The comic in Discord](docs/screenshots/run-5_22-Dec_2342-0757_overnight_bigger-real-app/261-bigapp-discord-comic.png) | ![The voice note and dashboard in Discord](docs/screenshots/run-5_22-Dec_2342-0757_overnight_bigger-real-app/262-bigapp-discord-voice-dashboard.png) |
 | The comic | The voice note, dashboard and digest |
 
 Try them: [dashboard](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/bigapp-20261222/report/dashboard.html) · [voice note](runs/bigapp-20261222/report/voice-note.mp3) · [comic](runs/bigapp-20261222/report/comic.png) · [email](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/bigapp-20261222/report/digest.html)
