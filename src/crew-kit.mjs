@@ -190,7 +190,10 @@ export async function openWorkspaceStep(deps, { dir, name, fresh = false }) {
   const started = Date.now();
   if (fresh && await exists(dir)) await deps.closeWorkspace({ dir });
   const opened = await deps.openWorkspace({ dir, flag: name });
-  return json({ dir: opened.dir, branch: opened.branch, reused: Boolean(opened.reused), durationMs: Date.now() - started });
+  return json({
+    dir: opened.dir, branch: opened.branch, reused: Boolean(opened.reused), ...(opened.rebuilt ? { rebuilt: true } : {}),
+    durationMs: Date.now() - started
+  });
 }
 
 /** Commits and pushes the branch; returns the pushed sha. */
@@ -595,6 +598,7 @@ export function commonStepSummary(step, content, name) {
     case "reviewer":
       return oneLine(content);
     case "workspace":
+      if (content?.rebuilt) return `rebuilt the half-made worktree on ${content?.branch}: the last run stopped while git was creating it`;
       return `${content?.reused ? "reopened" : "opened"} worktree on ${content?.branch}`;
     case "merge": {
       const pr = prNote(content?.prNumber, content?.prUrl);

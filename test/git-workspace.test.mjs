@@ -97,6 +97,59 @@ test("opens a worktree on the flag branch and reuses it after a restart", async 
   await assert.rejects(openWorkspace({ repo, dir: join(dir, "..", "other"), flag: "bad flag" }), TypeError);
 });
 
+test("a worktree locked as initializing was never finished: it is rebuilt complete and unlocked", async (context) => {
+  const { repo, dir } = await makeRepo(context);
+  await git(repo, "worktree", "add", "-B", "night-shift/old_flow", dir, "origin/main");
+  await git(repo, "worktree", "lock", "--reason", "initializing", dir);
+  await rm(join(dir, "sample-app", "src"), { recursive: true });
+  await rm(join(dir, "README.md"));
+
+  const opened = await openWorkspace({ repo, dir, flag: "old_flow" });
+  assert.deepEqual(opened, { dir, branch: "night-shift/old_flow", reused: false, rebuilt: true });
+  assert.equal(await git(dir, "rev-parse", "--abbrev-ref", "HEAD"), "night-shift/old_flow");
+  assert.equal(await git(dir, "status", "--porcelain"), "");
+  await access(join(dir, "sample-app", "src", "app.mjs"));
+  await access(join(dir, "README.md"));
+  const listed = await git(repo, "worktree", "list", "--porcelain");
+  assert.doesNotMatch(listed, /^locked/m);
+  assert.match(listed, /^branch refs\/heads\/night-shift\/old_flow$/m);
+
+  const again = await openWorkspace({ repo, dir, flag: "old_flow" });
+  assert.deepEqual(again, { dir, branch: "night-shift/old_flow", reused: true });
+});
+
+test("a worktree locked for another reason is reused with its uncommitted change", async (context) => {
+  const { repo, dir } = await makeRepo(context);
+  await git(repo, "worktree", "add", "-B", "night-shift/old_flow", dir, "origin/main");
+  await git(repo, "worktree", "lock", "--reason", "on a usb stick", dir);
+  await writeFile(join(dir, "sample-app", "src", "app.mjs"), cleanedSource);
+
+  const reopened = await openWorkspace({ repo, dir, flag: "old_flow" });
+  assert.deepEqual(reopened, { dir, branch: "night-shift/old_flow", reused: true });
+  assert.equal(await git(dir, "status", "--porcelain"), "M sample-app/src/app.mjs");
+  assert.match(await git(repo, "worktree", "list", "--porcelain"), /^locked on a usb stick$/m);
+});
+
+test("the scope problems name at most 10 files and count the rest", async (context) => {
+  const { repo, dir } = await makeRepo(context);
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  const names = Array.from({ length: 11 }, (_, index) => `other/f${String(index).padStart(2, "0")}.txt`);
+  const file = "sample-app/src/app.mjs";
+
+  await writeFiles(dir, Object.fromEntries(names.slice(0, 10).map((name) => [name, "x\n"])));
+  const ten = `changed files other than ${file} and sample-app/test/: ${names.slice(0, 10).join(", ")}`;
+  assert.deepEqual((await checkJanitorScope({ dir, file })).problems, [ten]);
+  assert.deepEqual((await checkScope({ dir, flag: "old_flow" })).problems[0],
+    `changed files outside sample-app/: ${names.slice(0, 10).join(", ")}`);
+
+  await writeFiles(dir, { [names[10]]: "x\n" });
+  const eleven = await checkJanitorScope({ dir, file });
+  assert.deepEqual(eleven.problems, [`${ten.replace(/: .*$/, ": ")}${names.slice(0, 10).join(", ")} and 1 more`]);
+  assert.equal(eleven.changedFiles.length, 11, "changedFiles stays complete");
+  assert.equal((await checkScope({ dir, flag: "old_flow" })).problems[0],
+    `changed files outside sample-app/: ${names.slice(0, 10).join(", ")} and 1 more`);
+});
+
 test("the scope check accepts only a complete removal inside sample-app", async (context) => {
   const { repo, dir } = await makeRepo(context);
   await openWorkspace({ repo, dir, flag: "old_flow" });

@@ -73,11 +73,17 @@ async function canonicalPath(path) {
   return process.platform === "win32" ? full.toLowerCase() : full;
 }
 
+/** Every registered worktree as `{ path, locked }`: `locked` is the lock's reason ("" without one), null when not locked. */
 async function registeredWorktrees(run, repo) {
   const output = await git(run, repo, ["worktree", "list", "--porcelain"]);
-  return Promise.all(lines(output)
-    .filter((line) => line.startsWith("worktree "))
-    .map((line) => canonicalPath(line.slice("worktree ".length))));
+  const blocks = output.split(/\r?\n[ \t]*\r?\n/).map(lines).filter((block) => block.length > 0);
+  return Promise.all(blocks.flatMap((block) => {
+    const head = block.find((line) => line.startsWith("worktree "));
+    if (head === undefined) return [];
+    const lock = block.find((line) => line === "locked" || line.startsWith("locked "));
+    const locked = lock === undefined ? null : lock.slice("locked".length).trim();
+    return [canonicalPath(head.slice("worktree ".length)).then((path) => ({ path, locked }))];
+  }));
 }
 
 /**
@@ -103,7 +109,15 @@ export async function openWorkspace({ repo, dir, flag, remote = "origin", base =
   await git(run, repo, ["fetch", remote]);
   await git(run, repo, ["worktree", "prune"]);
   const target = await canonicalPath(dir);
-  if ((await registeredWorktrees(run, repo)).includes(target)) {
+  const registered = (await registeredWorktrees(run, repo)).find((worktree) => worktree.path === target);
+  let rebuilt = false;
+  if (registered?.locked === "initializing") {
+    // git holds this lock until the checkout is complete: the worktree was never finished and holds no work.
+    await git(run, repo, ["worktree", "remove", "--force", "--force", dir]);
+    await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    await git(run, repo, ["worktree", "prune"]);
+    rebuilt = true;
+  } else if (registered) {
     const current = (await git(run, dir, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
     if (current !== branch) {
       throw new Error(`Worktree ${dir} is on ${current}, expected ${branch}`);
@@ -112,7 +126,15 @@ export async function openWorkspace({ repo, dir, flag, remote = "origin", base =
     return { dir, branch, reused: true, ...(clearedLock ? { clearedLock } : {}) };
   }
   await git(run, repo, ["worktree", "add", "-B", branch, dir, `${remote}/${base}`]);
-  return { dir, branch, reused: false };
+  return { dir, branch, reused: false, ...(rebuilt ? { rebuilt } : {}) };
+}
+
+const namedFilesLimit = 10;
+
+/** `a.js, b.js` for up to 10 files, else the first 10 and ` and <n> more`. */
+function nameFiles(files) {
+  if (files.length <= namedFilesLimit) return files.join(", ");
+  return `${files.slice(0, namedFilesLimit).join(", ")} and ${files.length - namedFilesLimit} more`;
 }
 
 /** The files under `path`, which may itself be a file; none when it does not exist. */
@@ -181,7 +203,7 @@ export async function checkJanitorScope({ dir, file, base = "main", remote = "or
   const problems = [];
   if (changedFiles.length === 0) problems.push("no files changed");
   const outside = changedFiles.filter((changed) => changed !== file && !changed.startsWith(`${test}/`));
-  if (outside.length > 0) problems.push(`changed files other than ${file} and ${test}/: ${outside.join(", ")}`);
+  if (outside.length > 0) problems.push(`changed files other than ${file} and ${test}/: ${nameFiles(outside)}`);
   return { ok: problems.length === 0, changedFiles, problems };
 }
 
@@ -196,12 +218,12 @@ export async function checkScope({ dir, flag, base = "main", remote = "origin", 
 
   if (changedFiles.length === 0) problems.push("no files changed");
   const outside = changedFiles.filter((file) => !inScope(file, config));
-  if (outside.length > 0) problems.push(`changed files outside ${scopeLabel(config)}: ${outside.join(", ")}`);
+  if (outside.length > 0) problems.push(`changed files outside ${scopeLabel(config)}: ${nameFiles(outside)}`);
 
   const sources = await readSources(dir, config);
   const stillMentioned = sources.filter(({ text }) => text.includes(flag)).map(({ file }) => file);
   if (stillMentioned.length > 0) {
-    problems.push(`flag ${flag} still appears in ${stillMentioned.join(", ")}`);
+    problems.push(`flag ${flag} still appears in ${nameFiles(stillMentioned)}`);
   }
   for (const other of await flagsAtBase(run, dir, mergeBase, config)) {
     if (other === flag || flag.includes(other)) continue;
