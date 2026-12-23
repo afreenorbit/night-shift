@@ -1,0 +1,921 @@
+{
+  "shiftId": "plug-bigapp-20261223",
+  "startedAt": "2026-12-23T02:48:05.210Z",
+  "hours": 0.4,
+  "intervalMinutes": 5,
+  "updatedAt": "2026-12-23T03:03:05.610Z",
+  "finishedAt": null,
+  "mainGate": {
+    "status": "passed",
+    "at": "2026-12-23T03:02:57.971Z",
+    "url": "https://sonarcloud.io/summary/overall?id=afreenorbit_probate-frontend&branch=main",
+    "metrics": []
+  },
+  "checks": [
+    {
+      "number": 1,
+      "at": "2026-12-23T02:48:05.878Z",
+      "final": false,
+      "minutesSinceStart": 0,
+      "mainGate": "passed",
+      "queued": [
+        "ft_pcq"
+      ],
+      "skipped": [],
+      "waiting": 4,
+      "durationMs": 1383
+    },
+    {
+      "number": 2,
+      "at": "2026-12-23T03:02:57.971Z",
+      "final": false,
+      "minutesSinceStart": 15,
+      "mainGate": "passed",
+      "queued": [],
+      "skipped": [],
+      "waiting": 4,
+      "durationMs": 1320,
+      "janitorQueued": [
+        "sonar-localhost",
+        "sonar-index",
+        "sonar-index-2",
+        "sonar-index-3",
+        "sonar-index-4",
+        "sonar-index-5",
+        "sonar-index-6",
+        "sonar-index-7",
+        "sonar-index-8",
+        "sonar-index-9",
+        "sonar-index-10",
+        "sonar-index-11",
+        "sonar-index-12",
+        "sonar-index-13",
+        "sonar-index-14",
+        "sonar-index-15",
+        "sonar-index-16",
+        "sonar-index-17",
+        "sonar-index-18",
+        "sonar-index-19",
+        "sonar-AdditionalExecutorInvite",
+        "sonar-DateValidation",
+        "sonar-DocumentUpload",
+        "sonar-DetectDataChange"
+      ]
+    }
+  ],
+  "restarts": [
+    {
+      "at": "2026-12-23T02:48:26.999Z",
+      "resumedFlag": "ft_pcq",
+      "resumedStep": "scout"
+    },
+    {
+      "at": "2026-12-23T02:49:05.561Z",
+      "resumedFlag": "ft_pcq",
+      "resumedStep": "workspace"
+    },
+    {
+      "at": "2026-12-23T03:00:09.441Z",
+      "resumedFlag": "ft_pcq",
+      "resumedStep": "build"
+    }
+  ],
+  "flags": {
+    "ft_pcq": {
+      "state": "merged",
+      "keep": true,
+      "legacyTests": [
+        "PCQ feature toggle is OFF [PROBATE] should redirect to Task List",
+        "PCQ feature toggle is OFF [INTESTACY] should redirect to Summary"
+      ],
+      "approvedAfterMinutes": 0,
+      "queuedAt": "2026-12-23T02:48:05.878Z",
+      "startedAt": "2026-12-23T02:48:07.408Z",
+      "finishedAt": "2026-12-23T03:02:57.412Z",
+      "result": {
+        "flag": "ft_pcq",
+        "keep": true,
+        "outcome": "merged",
+        "branch": "night-shift/ft_pcq",
+        "build": {
+          "status": "ready",
+          "rounds": 1,
+          "tirionSessions": [
+            "sess_9ca4b34a2a6f9160"
+          ],
+          "problems": [],
+          "changedFiles": [
+            "app/featureToggles.js",
+            "app/middleware/completeEqualityTask.js",
+            "config/default.yaml",
+            "test/unit/middleware/testCompleteEqualityTask.js"
+          ],
+          "history": [
+            {
+              "round": 1,
+              "tirion": {
+                "status": "succeeded",
+                "exitCode": 0,
+                "sessionId": "sess_9ca4b34a2a6f9160",
+                "summary": "tirion: completed in 3m 05s, 9 tool calls, 1 running, 5 files, claude-sonnet-5-5, 259,252 input and 3,615 output tokens, $0.23, session sess_9ca4b34a2a6f9160",
+                "restarted": true,
+                "durationMs": 191393,
+                "denials": [],
+                "answer": "`ft_pcq` is gone, and the whole unit suite passes (2062 passing, exit code 0). Nothing is committed or pushed.\n\n- **`app/featureToggles.js`**: the two equality-and-diversity routes (`/equality-and-diversity` and `/intestacy/equality-and-diversity`) now call `completeEqualityTask({req, res, next})` directly. The `callCheckToggle` wrapper is dropped.\n- **`app/middleware/completeEqualityTask.js`**: the `params.isEnabled &&` check is removed, so only the `pcqId` check remains. The `pcqDown` fallback stays, because it still runs when PCQ health is down or a `pcqId` already exists.\n- **`config/default.yaml`**: the `ft_pcq: 'probate-pcq'` mapping is removed.\n- **`test/unit/middleware/testCompleteEqualityTask.js`**:\n  - I deleted the whole \"PCQ feature toggle is OFF\" block, which held exactly the two named tests.\n  - I removed `isEnabled: true` from the remaining tests and the now-unused `completeEqualityTask` import.\n  - The ON/UP and ON/DOWN tests still cover the kept behaviour. Their `describe` titles still say \"PCQ feature toggle is ON\", which I left alone because they don't contain `ft_pcq`.\n\nA final grep finds no `ft_pcq` under `app`, `test/unit`, `config/default.yaml` or `test/component`. `git status` lists only those four modified files, and `.night-shift/approvals.json` and the other flags are untouched.\n\nThe grep skipped `app/resources/localhost-ssl/localhost.key` because it is a protected file. It is a key file, so I don't expect `ft_pcq` there."
+              },
+              "scope": {
+                "ok": true,
+                "problems": [],
+                "changedFiles": [
+                  "app/featureToggles.js",
+                  "app/middleware/completeEqualityTask.js",
+                  "config/default.yaml",
+                  "test/unit/middleware/testCompleteEqualityTask.js"
+                ]
+              },
+              "tests": {
+                "ok": true,
+                "output": null
+              }
+            }
+          ],
+          "durationMs": 311044
+        },
+        "publish": {
+          "status": "passed",
+          "branch": "night-shift/ft_pcq",
+          "sha": "135070c5a853b1b24a9a52ba03e315fc4f1eca75",
+          "pr": {
+            "number": 26,
+            "url": "https://github.com/afreenorbit/probate-frontend/pull/26"
+          },
+          "title": "Retire feature flag ft_pcq",
+          "sessions": [
+            "sess_9ca4b34a2a6f9160"
+          ],
+          "gate": {
+            "status": "passed",
+            "failedConditions": [],
+            "url": "https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-frontend&pullRequest=26"
+          },
+          "issues": [],
+          "ci": {
+            "status": "passed",
+            "failedJobs": [],
+            "url": "https://github.com/afreenorbit/probate-frontend/actions/runs/51233281320"
+          },
+          "fixRounds": 0,
+          "history": [
+            {
+              "round": 0,
+              "sha": "135070c5a853b1b24a9a52ba03e315fc4f1eca75",
+              "analysis": {
+                "status": "analysed",
+                "attempts": 6
+              },
+              "gate": "passed",
+              "issues": 0,
+              "ci": {
+                "status": "passed",
+                "failedJobs": [],
+                "url": "https://github.com/afreenorbit/probate-frontend/actions/runs/51233281320"
+              },
+              "failedConditions": [],
+              "issueRules": []
+            }
+          ],
+          "tirionSessions": [],
+          "durationMs": 157117
+        },
+        "merge": {
+          "status": "merged",
+          "prNumber": 26,
+          "prUrl": "https://github.com/afreenorbit/probate-frontend/pull/26",
+          "sha": "fc0054d22913c32ffb24f0e4032163cff479947c",
+          "gateRecheck": "passed",
+          "mergedHead": "135070c5a853b1b24a9a52ba03e315fc4f1eca75",
+          "risk": {
+            "files": 4,
+            "lines": 79,
+            "reasons": []
+          },
+          "base": {
+            "behindBy": 0,
+            "mainSha": "fd9673f43a79cd3192ec1f76c79c0e9df2c3adbb"
+          },
+          "durationMs": 6960
+        },
+        "notes": "The `ft_pcq` flag has been retired. The build process was successful, and the associated pull request was merged without any failures.",
+        "gatekeeper": "The change may be merged into main as all checks passed and there are no open issues.",
+        "workspaceClosed": true,
+        "closeError": null,
+        "durationMs": 1424
+      },
+      "pr": {
+        "number": 26,
+        "url": "https://github.com/afreenorbit/probate-frontend/pull/26"
+      }
+    }
+  },
+  "jobs": {
+    "sonar-localhost": {
+      "state": "failed",
+      "file": "app/resources/localhost-ssl/localhost.key",
+      "issues": [
+        {
+          "key": "AaKdtCw8e-zyE_9ciatf",
+          "rule": "secrets:S6706",
+          "severity": "BLOCKER",
+          "type": "VULNERABILITY",
+          "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+          "file": "app/resources/localhost-ssl/localhost.key",
+          "line": 2
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": "2026-12-23T03:03:02.640Z",
+      "finishedAt": "2026-12-23T03:03:05.117Z",
+      "result": {
+        "error": "Command failed: git worktree add -B night-shift/sonar-localhost C:\\Users\\ADMIN\\OneDrive\\Desktop\\Afreen\\probate-frontend\\runs\\plug-bigapp-20261223\\jobs\\sonar-localhost\\work origin/main\nfatal: 'night-shift/sonar-localhost' is already used by worktree at 'C:/Users/ADMIN/OneDrive/Desktop/Afreen/probate-frontend/runs/bigapp-20261222/jobs/sonar-localhost/work'\n",
+        "step": "workspace"
+      }
+    },
+    "sonar-index": {
+      "state": "running",
+      "file": "app/steps/ui/executors/alias/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCtCe-zyE_9cias3",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/alias/index.js",
+          "line": 17
+        },
+        {
+          "key": "AaKdtCtCe-zyE_9cias4",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/alias/index.js",
+          "line": 18
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": "2026-12-23T03:03:05.610Z",
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-2": {
+      "state": "queued",
+      "file": "app/steps/ui/executors/coapplicantadopteddeceasedin/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCsXe-zyE_9ciasX",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/coapplicantadopteddeceasedin/index.js",
+          "line": 17
+        },
+        {
+          "key": "AaKdtCsXe-zyE_9ciasY",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/coapplicantadopteddeceasedin/index.js",
+          "line": 18
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-3": {
+      "state": "queued",
+      "file": "app/steps/ui/executors/coapplicantadopteddeceasedout/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCsre-zyE_9ciasn",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/coapplicantadopteddeceasedout/index.js",
+          "line": 17
+        },
+        {
+          "key": "AaKdtCsre-zyE_9ciaso",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/coapplicantadopteddeceasedout/index.js",
+          "line": 18
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-4": {
+      "state": "queued",
+      "file": "app/steps/ui/executors/coapplicantadoptiondeceasedplace/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCsne-zyE_9ciasj",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/coapplicantadoptiondeceasedplace/index.js",
+          "line": 17
+        },
+        {
+          "key": "AaKdtCsne-zyE_9ciask",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/coapplicantadoptiondeceasedplace/index.js",
+          "line": 18
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-5": {
+      "state": "queued",
+      "file": "app/steps/ui/executors/coapplicantemail/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCsve-zyE_9ciasr",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/coapplicantemail/index.js",
+          "line": 21
+        },
+        {
+          "key": "AaKdtCsve-zyE_9ciass",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/coapplicantemail/index.js",
+          "line": 22
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-6": {
+      "state": "queued",
+      "file": "app/steps/ui/executors/coapplicantname/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCs-e-zyE_9ciasz",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/coapplicantname/index.js",
+          "line": 27
+        },
+        {
+          "key": "AaKdtCs-e-zyE_9cias0",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/coapplicantname/index.js",
+          "line": 28
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-7": {
+      "state": "queued",
+      "file": "app/steps/ui/executors/contactdetails/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCsme-zyE_9ciash",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/contactdetails/index.js",
+          "line": 21
+        },
+        {
+          "key": "AaKdtCsme-zyE_9ciasi",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/contactdetails/index.js",
+          "line": 22
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-8": {
+      "state": "queued",
+      "file": "app/steps/ui/executors/currentname/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCsee-zyE_9ciasd",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/currentname/index.js",
+          "line": 16
+        },
+        {
+          "key": "AaKdtCsee-zyE_9ciase",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/currentname/index.js",
+          "line": 17
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-9": {
+      "state": "queued",
+      "file": "app/steps/ui/executors/currentnamereason/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCsFe-zyE_9ciasV",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/executors/currentnamereason/index.js",
+          "line": 22
+        },
+        {
+          "key": "AaKdtCsFe-zyE_9ciasW",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/executors/currentnamereason/index.js",
+          "line": 23
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-10": {
+      "state": "queued",
+      "file": "app/steps/ui/iht/ihtestatevalues/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCpxe-zyE_9ciasI",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/ihtestatevalues/index.js",
+          "line": 29
+        },
+        {
+          "key": "AaKdtCpxe-zyE_9ciasJ",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/ihtestatevalues/index.js",
+          "line": 30
+        },
+        {
+          "key": "AaKdtCpxe-zyE_9ciasK",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/ihtestatevalues/index.js",
+          "line": 39
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-11": {
+      "state": "queued",
+      "file": "app/steps/ui/iht/paper/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCobe-zyE_9ciasE",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/paper/index.js",
+          "line": 28
+        },
+        {
+          "key": "AaKdtCobe-zyE_9ciasF",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/paper/index.js",
+          "line": 29
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-12": {
+      "state": "queued",
+      "file": "app/steps/ui/iht/probateestatevalues/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCqZe-zyE_9ciasM",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/probateestatevalues/index.js",
+          "line": 25
+        },
+        {
+          "key": "AaKdtCqZe-zyE_9ciasN",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/probateestatevalues/index.js",
+          "line": 44
+        },
+        {
+          "key": "AaKdtCqZe-zyE_9ciasO",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/probateestatevalues/index.js",
+          "line": 45
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-13": {
+      "state": "queued",
+      "file": "app/steps/ui/iht/value/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCpse-zyE_9ciasG",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/value/index.js",
+          "line": 24
+        },
+        {
+          "key": "AaKdtCpse-zyE_9ciasH",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/value/index.js",
+          "line": 25
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-14": {
+      "state": "queued",
+      "file": "app/steps/ui/iht/valueassetsoutside/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCqYe-zyE_9ciasL",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/iht/valueassetsoutside/index.js",
+          "line": 24
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-15": {
+      "state": "queued",
+      "file": "app/steps/ui/payment/breakdown/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCtee-zyE_9cias5",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseFloat` over `parseFloat`.",
+          "file": "app/steps/ui/payment/breakdown/index.js",
+          "line": 133
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-16": {
+      "state": "queued",
+      "file": "app/steps/ui/pin/signin/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCt8e-zyE_9cias-",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/pin/signin/index.js",
+          "line": 28
+        },
+        {
+          "key": "AaKdtCt8e-zyE_9cias9",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/pin/signin/index.js",
+          "line": 28
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-17": {
+      "state": "queued",
+      "file": "app/steps/ui/stoppage/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCuBe-zyE_9ciatB",
+          "rule": "javascript:S8786",
+          "severity": "MAJOR",
+          "type": "CODE_SMELL",
+          "message": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+          "file": "app/steps/ui/stoppage/index.js",
+          "line": 44
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-18": {
+      "state": "queued",
+      "file": "app/steps/ui/verify/verifydod/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCt3e-zyE_9cias6",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/verify/verifydod/index.js",
+          "line": 67
+        },
+        {
+          "key": "AaKdtCt3e-zyE_9cias7",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/verify/verifydod/index.js",
+          "line": 67
+        },
+        {
+          "key": "AaKdtCt3e-zyE_9cias8",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/steps/ui/verify/verifydod/index.js",
+          "line": 67
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-index-19": {
+      "state": "queued",
+      "file": "app/steps/ui/will/codicilsnumber/index.js",
+      "issues": [
+        {
+          "key": "AaKdtCrqe-zyE_9ciasU",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/steps/ui/will/codicilsnumber/index.js",
+          "line": 25
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-AdditionalExecutorInvite": {
+      "state": "queued",
+      "file": "app/utils/AdditionalExecutorInvite.js",
+      "issues": [
+        {
+          "key": "AaKdtCune-zyE_9ciatF",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/utils/AdditionalExecutorInvite.js",
+          "line": 47
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-DateValidation": {
+      "state": "queued",
+      "file": "app/utils/DateValidation.js",
+      "issues": [
+        {
+          "key": "AaKdtCuNe-zyE_9ciatC",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.parseInt` over `parseInt`.",
+          "file": "app/utils/DateValidation.js",
+          "line": 11
+        },
+        {
+          "key": "AaKdtCuNe-zyE_9ciatD",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/utils/DateValidation.js",
+          "line": 24
+        },
+        {
+          "key": "AaKdtCuNe-zyE_9ciatE",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/utils/DateValidation.js",
+          "line": 40
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-DocumentUpload": {
+      "state": "queued",
+      "file": "app/utils/DocumentUpload.js",
+      "issues": [
+        {
+          "key": "AaKdtCuqe-zyE_9ciatG",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/utils/DocumentUpload.js",
+          "line": 22
+        },
+        {
+          "key": "AaKdtCuqe-zyE_9ciatH",
+          "rule": "javascript:S6959",
+          "severity": "MAJOR",
+          "type": "BUG",
+          "message": "Add an initial value to this \"reduce()\" call.",
+          "file": "app/utils/DocumentUpload.js",
+          "line": 29
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    },
+    "sonar-DetectDataChange": {
+      "state": "queued",
+      "file": "app/wrappers/DetectDataChange.js",
+      "issues": [
+        {
+          "key": "AaKdtCwBe-zyE_9ciatX",
+          "rule": "javascript:S7773",
+          "severity": "MINOR",
+          "type": "CODE_SMELL",
+          "message": "Prefer `Number.isNaN` over `isNaN`.",
+          "file": "app/wrappers/DetectDataChange.js",
+          "line": 32
+        }
+      ],
+      "attempts": 1,
+      "earlierAttempts": [],
+      "queuedAt": "2026-12-23T03:02:57.971Z",
+      "startedAt": null,
+      "finishedAt": null,
+      "result": null
+    }
+  },
+  "githubRepository": "afreenorbit/probate-frontend",
+  "testCommand": "node {root}/node_modules/mocha/bin/mocha.js --require ./.night-shift/test-env.cjs test/unit --reporter dot --recursive --timeout 15000 --exit",
+  "delivery": null
+}

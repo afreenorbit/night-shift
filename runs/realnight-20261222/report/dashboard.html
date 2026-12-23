@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift realnight-20261222</title>
+<style>
+  body { margin: 0; background: #0b1030; color: #e8ebff; font: 15px/1.5 "Segoe UI", Arial, sans-serif; }
+  main { max-width: 1320px; margin: 0 auto; padding: 32px 24px; }
+  h1 { color: #ffd27a; margin: 0; }
+  h2 { color: #ffd27a; font-size: 18px; margin: 32px 0 12px; }
+  .dim, .note, .when { color: #9aa3d6; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 24px; }
+  .tile { background: #151c48; border-radius: 10px; padding: 14px 16px; }
+  .value { font-size: 30px; font-weight: 700; }
+  .note { font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; background: #151c48; border-radius: 10px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid #0b1030; overflow-wrap: anywhere; }
+  .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; color: #0b1030; font-weight: 700; white-space: nowrap; }
+  .lane { display: grid; grid-template-columns: 240px 1fr 330px; gap: 12px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .who { overflow-wrap: anywhere; }
+  .track { position: relative; height: 14px; background: #151c48; border-radius: 7px; overflow: hidden; }
+  .bar { position: absolute; top: 0; bottom: 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>&#9790; Night shift realnight-20261222</h1>
+<p class="dim">17:40 to 23:40. <a href="https://github.com/afreenorbit/probate-caveats-frontend/blob/main/runs/realnight-20261222/morning-report.md" style="color:#7c8cff">Full morning report</a></p>
+<div class="tiles">
+<div class="tile"><div class="value" style="color:#4be3a3">7</div><div class="label">merged</div><div class="note">3 flags · 4 janitor jobs</div></div>
+<div class="tile"><div class="value" style="color:#ffb347">0</div><div class="label">held or blocked</div><div class="note">0 flags · 0 janitor jobs</div></div>
+<div class="tile"><div class="value" style="color:#ff5d73">1</div><div class="label">failed</div><div class="note">0 flags · 1 janitor job</div></div>
+<div class="tile"><div class="value" style="color:#7c8cff">0</div><div class="label">skipped</div><div class="note">0 flags · 0 janitor jobs</div></div>
+<div class="tile"><div class="value" style="color:#e8ebff">36</div><div class="label">checks</div></div>
+<div class="tile"><div class="value" style="color:#e8ebff">0</div><div class="label">restarts</div></div>
+<div class="tile"><div class="value" style="color:#ffd27a">6.0</div><div class="label">active hours</div></div>
+<div class="tile"><div class="value" style="color:#4be3a3">passed</div><div class="label">main gate</div></div>
+</div>
+<h2>Every flag and job</h2>
+<table>
+<tr><th>Name</th><th>Outcome</th><th>Links</th><th>Details</th></tr>
+<tr><td>ft_pcq_token</td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/9" style="color:#7c8cff">PR #9</a> · <a href="https://github.com/afreenorbit/probate-caveats-frontend/commit/5ec70108e069aaab47a76fc5a3c820ee451512e8" style="color:#7c8cff">commit 5ec7010</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=9" style="color:#7c8cff">SonarQube</a></td><td>Tirion sess_e57a368bbc224c96</td></tr>
+<tr><td>ft_enable_webchat</td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/10" style="color:#7c8cff">PR #10</a> · <a href="https://github.com/afreenorbit/probate-caveats-frontend/commit/d961350a878ccfa69c4d8d3e68ca768ecaa28a91" style="color:#7c8cff">commit d961350</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=10" style="color:#7c8cff">SonarQube</a></td><td>Tirion sess_18d705c1c436626f, sess_1a3573699c77296a</td></tr>
+<tr><td>ft_pcq</td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/11" style="color:#7c8cff">PR #11</a> · <a href="https://github.com/afreenorbit/probate-caveats-frontend/commit/1a29f87c4fece64fbb26758aee2e5c6936ef2aae" style="color:#7c8cff">commit 1a29f87</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=11" style="color:#7c8cff">SonarQube</a></td><td>Tirion sess_e9285342e1a423b6</td></tr>
+<tr><td>sonar-error <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/6" style="color:#7c8cff">PR #6</a> · <a href="https://github.com/afreenorbit/probate-caveats-frontend/commit/7330f12beb2ab62019078b74942970ddc99262f5" style="color:#7c8cff">commit 7330f12</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=6" style="color:#7c8cff">SonarQube</a></td><td>fixed javascript:S9383 · Tirion sess_8b4b09187255d9af</td></tr>
+<tr><td>sonar-index <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/4" style="color:#7c8cff">PR #4</a> · <a href="https://github.com/afreenorbit/probate-caveats-frontend/commit/562299e592e2c94934a63c1149f2218cc609466e" style="color:#7c8cff">commit 562299e</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=4" style="color:#7c8cff">SonarQube</a></td><td>fixed javascript:S7773 · Tirion sess_8301c1c922cf12aa</td></tr>
+<tr><td>sonar-initSteps <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/8" style="color:#7c8cff">PR #8</a> · <a href="https://github.com/afreenorbit/probate-caveats-frontend/commit/63ec492e19e8091a4d92d88ec664e9143cde62bb" style="color:#7c8cff">commit 63ec492</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=8" style="color:#7c8cff">SonarQube</a></td><td>fixed javascript:S9383 · Tirion sess_c8b3c23890cbd6dd</td></tr>
+<tr><td>sonar-step-utils <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#4be3a3">merged</span></td><td><a href="https://github.com/afreenorbit/probate-caveats-frontend/pull/7" style="color:#7c8cff">PR #7</a> · <a href="https://github.com/afreenorbit/probate-caveats-frontend/commit/c61a8089f8b6ccb00981a7d6a8ce19a2df1cabcd" style="color:#7c8cff">commit c61a808</a> · <a href="https://sonarcloud.io/summary/new_code?id=afreenorbit_probate-caveats-frontend&amp;pullRequest=7" style="color:#7c8cff">SonarQube</a></td><td>fixed javascript:S9383 · Tirion sess_822c7a54e5ff522f</td></tr>
+<tr><td>sonar-localhost <span class="dim">(janitor)</span></td><td><span class="pill" style="background:#ff5d73">failed</span></td><td>—</td><td>Tirion could not produce a clean change: no files changed · Tirion sess_3a858db31a13fd4b, sess_adbcc552522aaa0b, sess_c53ecf3d9054e98c, sess_939d1292762e7e89</td></tr>
+</table>
+<h2>What went wrong</h2>
+<ul><li>sonar-localhost failed: Tirion could not produce a clean change: no files changed.</li><li>ft_enable_webchat: build round 1 failed: scope check: behaviour guard: main&#39;s own tests fail on this change. Keep the ft_enable_webchat behaviour that stays exactly as it is, and do not edit tests to fit a new behaviour. Tirion got one retry with the failures.</li><li>sonar-localhost: build round 1 failed: scope check: no files changed. Tirion got one retry with the failures.</li><li>sonar-localhost: build round 2 failed: Tirion ended failed (no tirion summary line (failed, exit code 1)); scope check: no files changed.</li></ul>
+<h2>Needs you</h2>
+<ul><li>sonar-localhost (failed): Tirion could not produce a clean change: no files changed. Branch: night-shift/sonar-localhost.</li></ul>
+<h2>Timeline</h2>
+<p class="dim">17:40 to 23:40; faint: queued, solid: being worked on.</p>
+<div class="lane"><div class="who">ft_pcq_token</div><div class="track"><div class="bar" style="left:5.85%;width:0.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:5.86%;width:1.11%;background:#4be3a3;"></div></div><div class="when">queued 18:01, started 18:01, finished 18:05</div></div>
+<div class="lane"><div class="who">ft_enable_webchat</div><div class="track"><div class="bar" style="left:33.62%;width:0.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:33.63%;width:1.49%;background:#4be3a3;"></div></div><div class="when">queued 19:41, started 19:41, finished 19:46</div></div>
+<div class="lane"><div class="who">ft_pcq</div><div class="track"><div class="bar" style="left:69.22%;width:0.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:69.24%;width:1.47%;background:#4be3a3;"></div></div><div class="when">queued 21:49, started 21:49, finished 21:54</div></div>
+<div class="lane"><div class="who">sonar-error</div><div class="track"><div class="bar" style="left:0.00%;width:0.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:0.01%;width:1.23%;background:#4be3a3;"></div></div><div class="when">queued 17:40, started 17:40, finished 17:44</div></div>
+<div class="lane"><div class="who">sonar-index</div><div class="track"><div class="bar" style="left:0.00%;width:3.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:3.40%;width:0.86%;background:#4be3a3;"></div></div><div class="when">queued 17:40, started 17:52, finished 17:55</div></div>
+<div class="lane"><div class="who">sonar-initSteps</div><div class="track"><div class="bar" style="left:0.00%;width:2.16%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:2.16%;width:0.91%;background:#4be3a3;"></div></div><div class="when">queued 17:40, started 17:48, finished 17:51</div></div>
+<div class="lane"><div class="who">sonar-step-utils</div><div class="track"><div class="bar" style="left:0.00%;width:1.24%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:1.24%;width:0.92%;background:#4be3a3;"></div></div><div class="when">queued 17:40, started 17:44, finished 17:48</div></div>
+<div class="lane"><div class="who">sonar-localhost</div><div class="track"><div class="bar" style="left:8.63%;width:0.40%;background:#7c8cff;opacity:.45;"></div><div class="bar" style="left:8.63%;width:0.40%;background:#ff5d73;"></div></div><div class="when">queued 18:11, started 18:11, finished 18:12</div></div>
+</main>
+</body>
+</html>

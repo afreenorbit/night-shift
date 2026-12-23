@@ -10,10 +10,9 @@ seeded. Where something is not done yet, it says so.
 | Public repo | [github.com/afreenorbit/night-shift](https://github.com/afreenorbit/night-shift), created 20 Dec 2026, during the hackathon | done |
 | SonarQube quality gate passing | [SonarQube Cloud, main](https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift); ![main gate](screenshots/09-sonar-main-after-overnight.png) | done, checked after every push |
 | Agents running on Omega | `@future-agi/omega-core` 1.8.0: one checkpointed workflow per flag ([src/flag-workflow.mjs](../src/flag-workflow.mjs)), a supervisor ([src/shift.mjs](../src/shift.mjs)) | done |
-| A 6-hour run log | [`evening-20261221`](../runs/evening-20261221/shift-log.md): 17:27 to 23:27 IST on 21 Dec 2026, one process, a timestamped check every 10 minutes, 6.0 active hours, 0 restarts, 5 merged. Also the overnight [`night-20261221`](../runs/night-20261221/shift-log.md) (5.9 h active; the laptop slept 08:08 to 10:00, disclosed) | done |
-| Pull-the-plug test | Real hard kill of the crew mid-flag ([plug-20261221](../runs/plug-20261221/shift-log.md)), and `npm run plug-test -- --every-step` (all 9 step boundaries pass) | done |
-| Working demo video | Graveyard Crew, 2:34, 1080p with narration and captions | Render verified locally, delivery pending |
-| Feedback form | Draft prepared | Submission pending |
+| A 6-hour run log | **Five six-hour runs**, [all on one page](../runs/README.md) with their times and pauses. The judged run is [`evening-20261221`](../runs/evening-20261221/shift-log.md): 17:27 to 23:27 IST on 21 Dec 2026, one process, a check every 10 minutes, 5 merged, 0 restarts. The two on real apps are [`realnight-20261222`](../runs/realnight-20261222/shift-log.md) (7 merged, 1 failed) and [`bigapp-20261222`](../runs/bigapp-20261222/shift-log.md) (20 merged, 1 failed, paused once for 78 minutes) | done |
+| Pull-the-plug test | Three hard kills on a real app during one real flag ([kill times](../runs/plug-bigapp-20261223/kills.log), [log](../runs/plug-bigapp-20261223/shift-log.md)), earlier live kills on the sample app ([plug-20261221](../runs/plug-20261221/shift-log.md), [livekill-20261222](../runs/livekill-20261222/shift-log.md)), and `npm run plug-test -- --every-step` (all 9 step boundaries pass) | done |
+| Working demo video | [Graveyard Crew](https://youtu.be/QjWPg_qqIbY), 2:45, 1080p with narration and captions | done |
 
 ## 1. Tirion and SonarQube (25)
 
@@ -50,6 +49,11 @@ seeded. Where something is not done yet, it says so.
 - **The gate passes on real code:** the crew (about 4,700 lines with tests) and the storefront it maintains,
   with 200+ tests and new-code coverage above 90%.
 
+  - *Not seeded, on real apps:* in the last two runs the crew fixed 33 open SonarQube issues that were already in two UK courts
+    service apps we did not write, and retired 7 of their flags, in 27 pull requests. When two cleanups together pushed duplicated
+    code on `main` over the limit, the gate failed and the crew started nothing new.
+    ![main failed](screenshots/257-bigapp-sonar-main-final.png)
+
 ## 2. Omega (25)
 
 - **Roles that hand work to each other:** Scout (brief), Tirion (worker), Checks, SonarQube, Gatekeeper, Merger,
@@ -59,11 +63,15 @@ seeded. Where something is not done yet, it says so.
   ([plug-20261221](../runs/plug-20261221/shift-log.md), ![terminal](screenshots/12-terminal-pull-the-plug.png)).
   The offline matrix kills at all 9 step boundaries. Its first run found a real bug: a kill inside `git add` left a
   git lock behind. That is now fixed ([docs/merge-guards.md](merge-guards.md)).
-- **Three more live kills on 22 Dec** ([livekill-20261222](../README.md#killed-three-more-times-live-livekill-20261222)): while
+- **Three more live kills on 22 Dec** ([livekill-20261222](runs.md#killed-three-more-times-live-livekill-20261222)): while
   Tirion was editing, while waiting for SonarQube, and just before a merge. Each flag resumed after its last finished step
   and merged exactly once. A fourth kill landed too late to count. ![Discord](screenshots/82-discord-livekill-restarts-then-merged.png)
   An accidental kill also showed that a crash while the report was being sent lost its attachments; Tirion fixed that in
   [PR #21](https://github.com/afreenorbit/night-shift/pull/21).
+- **Three kills during one real flag, on 23 Dec** ([plug-bigapp-20261223](../runs/plug-bigapp-20261223/shift-log.md)): while git was
+  creating the worktree, while Tirion was editing, and while waiting for SonarQube. The first one had broken an earlier run
+  ([PR #25](https://github.com/afreenorbit/night-shift/pull/25) fixed it). `ft_pcq` merged once, in one pull request, and Tirion's finished
+  change was not made again. ![Discord](screenshots/276-discord-plug-bigapp-three-restarts-then-merged.png)
 - **A long unattended run with a readable log:** each line is timestamped and names its role, and the morning report
   separates active time from pauses. The judged run [`evening-20261221`](../runs/evening-20261221/shift-log.md): 6 hours, 37 checks,
   5 pull requests (#11 to #15) merged by the crew, each with its PR page, Actions run, diff and Discord card in
@@ -83,7 +91,9 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
 ## 4. Would a real team leave this running? (20)
 
 - **Repair safety after PR #14.** [Replay and reproduction steps](repair-verification.md) show the actual bad patch held before push, a source-only control allowed, and the same policy applied to two independent npm/node-semver patches. A clean clone with the guard applied passed [216 tests and all nine checkpoint restarts](repair-checks.txt).
-- **It ran on a real codebase.** On our [fork of a UK courts app](../README.md#on-a-real-codebase-a-fork-of-an-hmcts-app) (not
+- **It ran for two nights on real apps,** and [we checked its work afterwards](../README.md#what-we-found-when-we-checked-its-work): one lost
+  upload message, duplicated code and one bug in the crew itself, each with its fix.
+- **Its first try on a real codebase.** On our [fork of a UK courts app](runs.md#on-a-real-codebase-a-fork-of-an-hmcts-app) (not
   affiliated with HMCTS), the crew fixed a slow regular expression nobody had planted
   ([PR #2](https://github.com/afreenorbit/probate-caveats-frontend/pull/2)), cleared three smaller issues
   ([PR #3](https://github.com/afreenorbit/probate-caveats-frontend/pull/3)) and retired a real flag
@@ -102,7 +112,7 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
 - **Human approval in Discord:** a ✅ reaction from a listed approver.
 - **An honest morning report:** it lists what went wrong and what needs you. It comes as a Discord message, an
   email digest, a one-page dashboard, a voice note and a comic
-  ([README](../README.md#the-morning-report-five-ways)). Last night's pack is regenerated from its run record.
+  ([README](runs.md#the-morning-report-five-ways)). Last night's pack is regenerated from its run record.
   ![dashboard](screenshots/20-report-dashboard.png) ![comic](screenshots/22-report-comic.png)
   ![digest](screenshots/21-report-email-digest.png) Tonight's arrived in Discord at 23:27: ![handover](screenshots/60-discord-evening-handover-card.png)
   ![pack](screenshots/63-discord-evening-report-pack.png)
@@ -116,4 +126,14 @@ Omega hands every change to Tirion, and nothing merges until SonarQube passes:
 
 ## 5. Demo video (10)
 
-The original 43-second intro grew into a 2:34 narrated demo with subtitles. Find the Tirion session at 0:52, the saved Omega checkpoint at 1:18, SonarQube's rejection at 1:32, the post-shift guard replay at 1:48 and the pull-the-plug sequence at 1:52. The offline restart demonstration is separate from the live run linked above.
+[Watch it on YouTube](https://youtu.be/QjWPg_qqIbY): 2:45, narrated, with captions.
+
+| Time | What it shows |
+|---|---|
+| 0:00 | The problem, and the crew in 35 seconds |
+| 0:35 | The five six-hour runs: three evenings, two overnights |
+| 0:52 | One real flag on a real app: Omega passes the work on (1:18), Tirion makes the change (1:26), SonarQube checks it (1:35), the crew merges it (1:40) |
+| 1:43 | Run 3: SonarQube says no, and what we changed afterwards |
+| 2:06 | Pull the plug: three live kills on the real app (2:14), then all nine steps in a separate offline test (2:19) |
+| 2:25 | The morning report in Discord |
+| 2:30 | The other real app, then the results of all five runs |

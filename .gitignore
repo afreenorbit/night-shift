@@ -11,6 +11,7 @@ runs/*/**
 !runs/*/shift-log.jsonl
 !runs/*/shift.json
 !runs/*/morning-report.md
+!runs/*/kills.log
 !runs/*/flags/
 !runs/*/flags/*/
 !runs/*/flags/*/events.jsonl
