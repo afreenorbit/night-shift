@@ -1,0 +1,214 @@
+# Every run in detail
+
+[Back to the README](../README.md). The runs from 20 to 22 Dec 2026, with what went wrong in each.
+
+## The judged run: `evening-20261221`, 6 hours unattended
+
+Started at 17:27 IST on 21 Dec 2026 with `npm run shift -- --shift evening-20261221 --hours 6 --interval-minutes 10` and left alone until it ended itself at 23:27. Log: [`runs/evening-20261221/shift-log.md`](../runs/evening-20261221/shift-log.md) · report: [`morning-report.md`](../runs/evening-20261221/morning-report.md) · [dashboard](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/dashboard.html).
+
+**5 flags merged · 0 held · 0 failed · 12 skipped with reasons · 37 checks · 0 restarts · 6.0 active hours · `main` gate passed at every check**
+
+| Flag | Pull request | Merged (IST) | SonarQube PR gate | Tirion rounds | Evidence |
+|---|---|---|---|---|---|
+| `order_notes_long` | [#11](https://github.com/afreenorbit/night-shift/pull/11) | 18:34 | passed, 0 issues | 1 | [PR](screenshots/27-github-pr11-merged-by-crew.png) · [Actions](screenshots/28-github-actions-pr11.png) · [diff](screenshots/29-github-pr11-diff.png) · [Discord](screenshots/30-discord-pr11-merged.png) |
+| `legacy_coupon_format` | [#12](https://github.com/afreenorbit/night-shift/pull/12) | 19:38 | passed, 0 issues | 1 | [PR](screenshots/31-github-pr12-merged-by-crew.png) · [Actions](screenshots/32-github-actions-pr12.png) · [diff](screenshots/33-github-pr12-diff.png) · [Discord](screenshots/34-discord-pr12-merged.png) |
+| `winter_banner_2025` | [#13](https://github.com/afreenorbit/night-shift/pull/13) | 20:37 | passed, 0 issues | 1 | [PR](screenshots/35-github-pr13-merged-by-crew.png) · [Actions](screenshots/36-github-actions-pr13.png) · [diff](screenshots/37-github-pr13-diff.png) · [Discord](screenshots/38-discord-pr13-merged.png) |
+| `loyalty_tiers_v1` | [#14](https://github.com/afreenorbit/night-shift/pull/14) | 21:44 | **failed** (S2871), then passed | 1 + 1 fix round | see below |
+| `saved_cart_30d` | [#15](https://github.com/afreenorbit/night-shift/pull/15) | 22:34 | passed, 0 issues | 1 | [PR](screenshots/52-github-pr15-merged-by-crew.png) · [Actions](screenshots/53-github-actions-pr15.png) · [diff](screenshots/54-github-pr15-diff.png) · [Discord](screenshots/55-discord-pr15-merged.png) |
+
+Approvals arrived on a timer from `sample-app/flags/approvals.json` (one about every hour), and nobody gave the crew any input during the run. The laptop was in use meanwhile, for example to take the screenshots below as each pull request merged. Flags already retired on earlier nights were skipped as "already removed from the code"; two with inconsistent environment states, one unapproved and one control flag were skipped with those reasons.
+
+### SonarQube said no, Tirion fixed it, and a review found the fix was wrong
+
+The sort bug was planted before the shift to test the gate ([how](seeded-sonar-issues.md)). The rejection, the flawed fix and the review that caught it were not staged.
+
+| Time | What happened |
+|---|---|
+| 21:32 | Tirion retires `loyalty_tiers_v1`. The kept branch calls `thresholds.sort()` with no compare function. Local checks pass; the crew opens [PR #14](https://github.com/afreenorbit/night-shift/pull/14). |
+| 21:35 | **SonarQube fails the PR gate**: S2871, Reliability High. `[0, 500, 2000, 10000]` sorts as text, to `[0, 10000, 2000, 500]`. The crew does not merge and sends the issue to Tirion: fix round 1 of 2. |
+| 21:39 | Tirion adds `String(a).localeCompare(String(b))`. SonarQube's gate passes (0 issues) and the crew merges at 21:44. |
+| 21:50 | **Reviewing the merged change, we found the fix kept the bug**: a text compare function satisfies the rule but keeps the text order, and the fix round had rewritten the comment and the test to match. |
+| 23:38 | After the shift, so `main` did not move under the crew: [PR #16](https://github.com/afreenorbit/night-shift/pull/16): Tirion sorts by value and the test pins `[0, 500, 2000, 10000]`, through its own Actions run and SonarQube gate. Fix rounds now tell Tirion to fix the defect, not the warning, and never to change a test's expected values to match flagged code ([c6e4ae6](https://github.com/afreenorbit/night-shift/commit/c6e4ae6)). |
+
+| | |
+|---|---|
+| ![PR 14: SonarQube's gate failed](screenshots/40-github-pr14-sonar-rejected.png) | ![SonarQube points at the sort](screenshots/43-sonar-pr14-issue-code.png) |
+| Captured live at 21:35, before the fix replaced SonarQube's comment | SonarQube Cloud: the issue, on line 10 |
+| ![Tirion's fix round commit](screenshots/48-github-pr14-fix-commit.png) | ![PR 16: fixed properly](screenshots/68-github-pr16-loyalty-fixed-properly.png) |
+| The fix round: rule satisfied, bug kept, test rewritten to match | The follow-up: sorted by value, gate passed, merged |
+
+More for PR #14: [SonarQube issues](screenshots/41-sonar-pr14-issues-found.png) · [gate failed](screenshots/42-sonar-pr14-gate-failed.png) · [first commit](screenshots/44-github-pr14-first-attempt-commit.png) · [merged PR](screenshots/45-github-pr14-merged-by-crew.png) · [Actions](screenshots/46-github-actions-pr14.png) · [diff](screenshots/47-github-pr14-diff.png) · [gate passed](screenshots/49-sonar-pr14-gate-passed.png) · [issue Fixed](screenshots/50-sonar-pr14-issue-fixed.png) · [Discord](screenshots/51-discord-pr14-merged.png) · [PR #16 diff](screenshots/69-github-pr16-diff.png)
+
+### What stops a bad repair now
+
+In [PR #14](https://github.com/afreenorbit/night-shift/pull/14), a passing fix rewrote a test to expect the wrong order. After the shift we added a check before push. If a flag repair changes tests, the crew holds the PR for a person. Replaying the original patch left the remote unchanged. A numeric fix that preserved the tests went through.
+
+[Verification results](repair-verification.md) · **216 tests passed** · **9/9 restart boundaries** · [Two independent npm/node-semver patch replays](repair-verification.md#independent-patches-from-npmnode-semver)
+
+### What the report admitted
+
+- The SonarQube rejection and the fix round, above.
+- Every Tirion session exited "incomplete" with one to three failed tool calls (under `fail-on-ask`), though each change passed every check; the crew trusts its own checks, not Tirion's verdict.
+- After each merge the crew could not fast-forward the original local checkout, because it had uncommitted edits to `README.md` and `docs/design.md`. Git refused rather than overwrite them. The merges on GitHub were unaffected.
+- "Needs you: approve 1 waiting flag" refers to `returns_window_60d`, which had already been retired in the afternoon Discord demo ([PR #10](https://github.com/afreenorbit/night-shift/pull/10)); with no code left, a ✅ would only be skipped.
+
+| | |
+|---|---|
+| ![Handover card in Discord](screenshots/60-discord-evening-handover-card.png) | ![The report pack in Discord](screenshots/63-discord-evening-report-pack.png) |
+| 23:27, #night-shift: the handover card | Then the comic and the voice note, with the dashboard and digest as files |
+
+## On a real codebase: a fork of an HMCTS app
+
+On 22 Dec we pointed the crew at code we did not write: [our fork](https://github.com/afreenorbit/probate-caveats-frontend) of [`hmcts/probate-caveats-frontend`](https://github.com/hmcts/probate-caveats-frontend), a UK courts service with about 4,200 lines of JavaScript, its own mocha tests and its own [SonarQube project](https://sonarcloud.io/summary/overall?id=afreenorbit_probate-caveats-frontend&branch=main). This is a demo on a fork. We are not affiliated with HMCTS, nothing was sent to them, and we approved the flag ourselves.
+
+| Job | Pull request | Result |
+|---|---|---|
+| Fix a SonarQube issue that was already in the app (S8786, a slow regular expression) | [#2](https://github.com/afreenorbit/probate-caveats-frontend/pull/2) | merged; SonarQube marks the issue **Fixed**, the app went from 87 open issues to 86 |
+| Retire `ft_probate_fee_increase_2026`, keeping the 2026 fee | [#1](https://github.com/afreenorbit/probate-caveats-frontend/pull/1) | blocked on the first shift, merged on the second; no trace of the flag is left in the code, config or tests |
+| Fix 3 SonarQube issues in `DateStep.js` (S7773) | [#3](https://github.com/afreenorbit/probate-caveats-frontend/pull/3) | merged; all 3 gone |
+| Fix 2 SonarQube issues in the payment breakdown step (S7773) | [#4](https://github.com/afreenorbit/probate-caveats-frontend/pull/4) | **held**, still open: the gate had passed, but SonarQube read "pending" when the crew checked again just before merging, so it did not merge |
+| Remove a private key from the repository (S6706, for `localhost`) | none | **failed, as it should**: nothing was published. The same job came up again that evening, and [Tirion's own session records](screenshots/122-realnight-tirion-denied-private-key.png) explain all eight sessions. In five, its permission rules denied the edit to the key file. In the other three it changed nothing and said why: the app loads that key when it starts in development, and a real fix means a person replacing the key. The crew only reported "no files changed"; since [PR #23](https://github.com/afreenorbit/night-shift/pull/23) it gives the reason |
+
+**Nobody planted that regular expression.** With the flag blocked, the crew's SonarQube janitor picked it up by itself. We compared the old and new versions separately: the same result on 500,000 random strings, and on 60,000 spaces the time fell from about 3 seconds to about 1 millisecond.
+
+| | |
+|---|---|
+| ![The regular expression fix](screenshots/88-real-app-pr2-diff.png) | ![SonarQube marks it fixed](screenshots/90-real-app-sonar-issue-fixed.png) |
+| PR #2: Tirion's one-line fix | SonarQube Cloud: status Fixed |
+| ![The flag's diff](screenshots/92-real-app-pr1-diff.png) | ![PR 1 merged](screenshots/95-real-app-pr1-merged.png) |
+| PR #1: the old fee path removed | PR #1: gate passed on the exact commit, then merged |
+| ![Merged, failed and held in Discord](screenshots/99-real-app-discord-merged-failed-held.png) | ![PR 3 merged](screenshots/98-real-app-pr3-merged.png) |
+| Discord: two merged, one failed, one held, each with its reason | PR #3: gate passed, 3 issues gone |
+
+What it took, and what went wrong:
+
+- **The first shift blocked the flag.** GitHub Actions could not install the app's packages: yarn's stricter check on public pull requests rejected an entry that was already in the app's lockfile. The crew used its two fix rounds and held the merge; Tirion did not touch the lockfile or the workflow to get a green check. We corrected the entry by hand on the fork and left the check on.
+- **We forgot to install the app's packages** before the first start, so its tests could not run. We stopped the crew, installed them and resumed the same shift.
+- **SonarQube could not see the fork's pull requests** until we gave its GitHub app access. The crew waited and did not merge without a verdict. We closed and reopened PR #2 to trigger its first analysis.
+- **Every pull request here needed that nudge.** Even with access, SonarQube's automatic analysis did not start by itself on the commits we needed, so we closed and reopened each of the four by hand, once. On PR #4 that probably also started the second analysis that made the crew hold it. The crew's code, checks and merges were its own, but these two shifts were not unattended. On our own repository, analysis starts without help.
+- **No coverage figure.** Automatic analysis does not import coverage, so the gate on the fork says nothing about it. The app's own unit tests ran on every change, in the crew's worktree and in GitHub Actions.
+- **A green result for the wrong commit.** On the second shift, SonarQube passed PR #1 on the commit from the first shift and missed the new one. The crew ignored that result, because it accepts only the exact commit it pushed. We reopened PR #1 to get the right one analysed, and then the crew merged.
+
+After these two shifts the app had 83 open issues: 79 are tests that SonarQube says have no assertion, which the crew did not touch.
+
+Logs: first shift [log](../runs/realapp-20261222/shift-log.md) and [report](../runs/realapp-20261222/morning-report.md) · second shift [log](../runs/realapp2-20261222/shift-log.md) and [report](../runs/realapp2-20261222/morning-report.md). More: [PR #1 opened](screenshots/91-real-app-pr1-opened.png) · [Actions failed](screenshots/93-real-app-pr1-actions-failed.png) · [PR #2 merged](screenshots/89-real-app-pr2-merged.png) · [main's gate](screenshots/94-real-app-sonar-main.png) · [ratings](screenshots/100-real-app-sonar-ratings.png) · [first report in Discord](screenshots/96-real-app-discord-report.png) · [second report](screenshots/101-real-app-discord-second-report.png) and [details](screenshots/102-real-app-discord-second-report-details.png)
+
+## Killed three more times, live: `livekill-20261222`
+
+After the judged run, on 22 Dec, we ran a shorter shift to answer one question: does it survive a kill at *any* step? A script stopped the whole process tree with `taskkill /T /F` at a planned step, waited 20 seconds or less, and ran the same command again. Log: [`shift-log.md`](../runs/livekill-20261222/shift-log.md) · kills: [`kills.log`](../runs/livekill-20261222/kills.log) · report: [`morning-report.md`](../runs/livekill-20261222/morning-report.md).
+
+| Killed at (IST) | During | Came back | Result |
+|---|---|---|---|
+| 11:30:47 | `free_returns_label`: Tirion was editing | after `workspace`, with a fresh Tirion session | [PR #17](https://github.com/afreenorbit/night-shift/pull/17) merged |
+| 13:49:59 | `parcel_bands_v1`: waiting for SonarQube | after `build`: same commit, same pull request | [PR #19](https://github.com/afreenorbit/night-shift/pull/19) rejected, fixed, merged |
+| 14:04:14 | `search_min_two_chars`: just before the merge step | after `publish` | [PR #20](https://github.com/afreenorbit/night-shift/pull/20) merged once |
+
+**The same trap, a better fix.** `parcel_bands_v1` hid a second planted sort bug ([disclosed here](seeded-sonar-issues.md)). SonarQube failed the pull request, and this time Tirion fixed the bug itself in one line, `bands.sort((a, b) => a - b)`, and left the tests alone. The [repair guard](repair-verification.md) had nothing to hold. It has blocked the bad PR #14 patch in a replay, but it has not yet had to block one in a live shift.
+
+| | |
+|---|---|
+| ![PR 19 rejected](screenshots/74-github-pr19-sonar-rejected.png) | ![PR 19 one-line fix](screenshots/77-github-pr19-one-line-fix.png) |
+| SonarQube fails PR #19, minutes after the kill | Tirion's fix: one line, no test touched |
+| ![PR 19 merged](screenshots/78-github-pr19-merged.png) | ![Restarts and merge in Discord](screenshots/82-discord-livekill-restarts-then-merged.png) |
+| Red, green, merged | The same story in Discord |
+
+What did not go to plan:
+
+- **`gift_message_120` failed and was not published.** The laptop was at 19% battery and too slow, and a test with a 45 s limit timed out twice. The crew opened no pull request.
+- **One kill does not count.** The one at 11:51 landed after that flag had already failed, so it proved nothing.
+- **We paused the shift by hand** from 11:53 to 13:46, until the laptop was plugged in.
+- **An accidental kill found a real bug.** We stopped the process while it was sending its report. The restart said "nothing to do", and the comic, voice note and dashboard never reached Discord. (The copies in [`report/`](../runs/livekill-20261222/report) were generated afterwards from the run record.) Tirion fixed it in [PR #21](https://github.com/afreenorbit/night-shift/pull/21) ([screenshot](screenshots/87-github-pr21-merged.png)): a restart now sends the missing parts.
+
+More: [PR #17](screenshots/71-github-pr17-merged-after-kill.png) · [PR #19 opened](screenshots/72-github-pr19-opened.png) · [still one commit after the kill](screenshots/73-github-pr19-one-commit-after-kill.png) · [the SonarQube issue](screenshots/75-sonar-pr19-issue.png) · [the rejected code](screenshots/76-github-pr19-rejected-diff.png) · [PR #20](screenshots/79-github-pr20-merged-after-kill.png) · Discord: [first restart](screenshots/80-discord-livekill-started-and-restart-1.png), [the failed flag](screenshots/81-discord-livekill-failed-flag.png), [restart before the merge](screenshots/83-discord-livekill-restart-before-merge.png), [the report](screenshots/84-discord-livekill-report.png)
+
+## The overnight shift: `night-20261221`
+
+The crew was started at 02:17 IST on 21 Dec 2026 with `npm run shift -- --shift night-20261221 --hours 6` and left alone. Full log: [`runs/night-20261221/shift-log.md`](../runs/night-20261221/shift-log.md); the report the team read in the morning: [`runs/night-20261221/morning-report.md`](../runs/night-20261221/morning-report.md).
+
+**5 flags merged · 0 blocked · 0 failed · 37 checks · 0 restarts · SonarQube gate on `main`: passed**
+
+| Flag | Pull request | Opened → merged (IST) | GitHub Actions | SonarQube PR gate | Commit on `main` |
+|---|---|---|---|---|---|
+| `rounding_v2` | [#2](https://github.com/afreenorbit/night-shift/pull/2) | 03:18 | passed | passed, 0 issues | `03f840d` |
+| `holiday_discount_2025` | [#3](https://github.com/afreenorbit/night-shift/pull/3) | 03:57 | passed | passed, 0 issues | `4804cfc` |
+| `fuzzy_search` | [#4](https://github.com/afreenorbit/night-shift/pull/4) | 04:58 | passed | passed, 0 issues | `9b00ccd` |
+| `free_shipping_threshold` | [#5](https://github.com/afreenorbit/night-shift/pull/5) | 05:57 | passed | passed, 0 issues | `4314da0` |
+| `new_email_templates` | [#6](https://github.com/afreenorbit/night-shift/pull/6) | 06:58 | passed | passed, 0 issues | `171d597` |
+
+The supervisor did not touch four flags: `old_checkout_flow` was already gone (merged in test shift 4 as PR #1), `ml_recommendations` has inconsistent environment states, `checkout_v2` is not approved, and `guildgate_kill_switch` is a control flag. `gift_wrap_option` and `legacy_tax_table` were posted to Discord for approval and stayed parked, because nobody reacted ✅ overnight. That is what should happen.
+
+What did not go to plan, as it happened:
+
+- Every Tirion session exited with code 1 ("incomplete", with 2 to 4 failed tool calls each, run under `--prompt-permission-mode fail-on-ask`), but only after it had written the change. The logs don't record which tool calls failed. The crew does not trust Tirion's own verdict. It checked each diff itself (only `sample-app/` touched, flag name gone, `npm test` green), and GitHub Actions and the SonarQube pull request gate then passed it. The morning report lists these under "What went wrong" instead of hiding them.
+- The laptop lid was closed at 08:08, so Windows went into Modern Standby 9 minutes before the scheduled 08:17 end. When it woke at 10:00, the supervisor carried on in the same process, ran its final check and closed the shift. No restart was needed and nothing was lost. Checks ran every 10 minutes from 02:17 to 08:08, and `shift.json` has each one's timestamp.
+- The first six-hour unattended run (Codex helping with setup, 20 Dec) is kept as well: [`runs/unattended-20261220/`](../runs/unattended-20261220/).
+
+| | |
+|---|---|
+| ![Six crew pull requests, all merged](screenshots/07-github-overnight-prs.png) | ![SonarQube: every pull request gate passed](screenshots/11-sonar-pull-requests.png) |
+| The crew's pull requests, each squash-merged by the crew through GitHub's API | SonarQube Cloud analysed every pull request; all gates passed |
+| ![PR #6 with the Scout brief, Tirion summary and SonarQube comment](screenshots/08-github-pr6-sonar-comment.png) | ![main gate after the shift](screenshots/09-sonar-main-after-overnight.png) |
+| PR #6: the Scout brief, what Tirion changed (including its "incomplete" status), the SonarQube bot's gate, and the merge | `main` after the shift: gate passed, 0 open issues, 92.5% coverage |
+
+## SonarQube says no, the plug gets pulled: `plug-20261221`
+
+Every pull request overnight passed on the first try, so the morning after (10:32 to 11:32 IST) a one-hour shift tested the two things a team would worry about. Log: [`runs/plug-20261221/shift-log.md`](../runs/plug-20261221/shift-log.md); report: [`runs/plug-20261221/morning-report.md`](../runs/plug-20261221/morning-report.md). **2 merged · 0 blocked · 0 failed · 1 restart.**
+
+**1. Pull the plug, for real.** At 10:37:07, while the crew was waiting for SonarQube on PR #7 (`gift_wrap_option`), the whole process tree was killed with `taskkill /T /F`. There was no Ctrl+C and no chance to clean up. 45 seconds later the same command ran again. The new process took over the dead process's lock and logged `resuming (restart 1): gift_wrap_option after step build`. It did not run Tirion again: it reused the same commit (93b9996) and the same pull request, went back to waiting for SonarQube, and merged at 10:42.
+
+**2. SonarQube rejects a change, and Tirion fixes it.** Removing a flag can expose a bug that the flag was hiding. [`docs/seeded-sonar-issues.md`](seeded-sonar-issues.md) shows how this one was planted, and also the first attempt that did not work. `vatBandsFooter` sorted with `bands.sort(legacy ? byRateAscending : undefined)`. SonarQube cannot see a bug in that form, and the tests didn't catch it, but with the flag off the footer read `0% / 20% / 5%`. Here is what happened when the crew retired `legacy_tax_table`:
+
+| Time | What happened |
+|---|---|
+| 11:07 | Tirion's change leaves a plain `bands.sort()`. The crew's local checks pass (scope, flag gone, `npm test`). It opens [PR #9](https://github.com/afreenorbit/night-shift/pull/9). |
+| 11:13 | **SonarQube fails the PR gate**: S2871, a CRITICAL reliability bug, "Provide a compare function to avoid sorting elements alphabetically". The crew does not merge. It logs `SonarQube fix round 1 of 2: sending 1 issue to Tirion`. |
+| 11:17 | Tirion writes `bands.sort((a, b) => a - b)` and, without being asked, tightens the test to `assert.equal(vatBandsFooter(isEnabled), "0% / 5% / 20%")`. Pushed to the same pull request. |
+| 11:24 | GitHub Actions pass, the gate passes with 0 issues, and the crew merges (6545bcc). The footer now reads `0% / 5% / 20%`. |
+
+| | |
+|---|---|
+| ![Pull-the-plug run: kill and resume](screenshots/12-terminal-pull-the-plug.png) | ![Timeline with the restart marker](screenshots/14-timeline-plug-shift.png) |
+| The kill and the resume, rendered from the real console output and shift log | `npm run timeline`: the dashed line is the restart; `legacy_tax_table` shows Tirion → SonarQube (failed) → Tirion → passed |
+| ![PR 9: red cross on the first commit, green on the fix](screenshots/13-github-pr9-sonar-rejected-then-fixed.png) | ![Tirion's fix commit](screenshots/16-github-pr9-fix-commit.png) |
+| PR #9: the first commit failed (✗), the crew's "Fix SonarQube findings" commit passed (✓), then the merge | Tirion's fix: a numeric comparator, and a test that checks the order |
+| ![SonarQube issue on PR 9, fixed](screenshots/17-sonar-pr9-issue-fixed.png) | ![Overnight timeline](screenshots/15-timeline-overnight-shift.png) |
+| SonarQube Cloud: the S2871 bug on PR #9, now Fixed | The overnight shift's timeline, 02:17 onwards |
+
+### It doesn't only report good news
+
+`main` did not start out clean. Its first analysis failed the gate with 11 issues (some planted on purpose, see [docs/seeded-sonar-issues.md](seeded-sonar-issues.md)). Tirion fixed them through the same loop before the shift, and the gate turned green.
+
+| | |
+|---|---|
+| ![main gate failed](screenshots/01-sonar-main-gate-failed.png) | ![11 open issues](screenshots/02-sonar-main-issues.png) |
+| Before: the `main` gate failed | The 11 issues SonarQube found |
+| ![main gate passed](screenshots/03-sonar-main-gate-passed.png) | ![PR 1 checks](screenshots/05-github-pr1-checks.png) |
+| After Tirion's fix: passed | PR #1 (test shift 4): tests and the SonarQube scan as required checks |
+
+## The morning report, five ways
+
+Every format is generated by the crew at the end of the shift from the same run record (`runs/<shift>/shift.json`),
+so they cannot disagree, and every one says what went wrong. Tonight's, from `evening-20261221`, posted to Discord at 23:27:
+
+| Format | `evening-20261221` | |
+|---|---|---|
+| Discord message (handover card, details, then the files) | [morning-report.md](https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/morning-report.md) | ![handover card](screenshots/60-discord-evening-handover-card.png) [details](screenshots/61-discord-evening-details-flags.png) · [what went wrong](screenshots/62-discord-evening-what-went-wrong.png) · [files](screenshots/64-discord-evening-report-files.png) |
+| Email digest, every change linked | [rendered](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/digest.html) · [.eml](https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/digest.eml) · [text](https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/digest.txt) | [screenshot](screenshots/66-evening-email-digest.png); written, not sent: sending needs a mail account |
+| One-page dashboard | [rendered](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/dashboard.html) | ![dashboard](screenshots/65-evening-dashboard.png) |
+| Voice note read out by the crew (17 s) | [voice-note.mp3](https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/voice-note.mp3) · [script](https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/voice-note.txt) | edge-tts, with Windows' offline voice as fallback |
+| Comic strip | [comic.png](https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/comic.png) | ![comic](screenshots/67-evening-comic.png) |
+
+The overnight run's pack, regenerated with `npm run report-pack -- --shift night-20261221`, was delivered at 10:00 in the morning:
+
+| Format | `night-20261221` | |
+|---|---|---|
+| Discord message (handover card, then details) | [morning-report.md](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/morning-report.md) | ![handover card in Discord](screenshots/26-discord-handover-card.png) posted by the crew to #night-shift; this one is from the Discord approval run, and it says plainly that main's gate was failing at the time |
+| Email digest, every change linked | [rendered](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/digest.html) · [.eml](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/digest.eml) · [text](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/digest.txt) | written, not sent: sending needs a mail account |
+| One-page dashboard | [rendered](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/dashboard.html) | ![dashboard](screenshots/20-report-dashboard.png) |
+| Voice note read out by the crew | [voice-note.mp3](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/voice-note.mp3) · [script](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/voice-note.txt) | edge-tts, with Windows' offline voice as fallback |
+| Comic strip | [comic.png](https://github.com/afreenorbit/night-shift/blob/main/runs/night-20261221/report/comic.png) | ![comic](screenshots/22-report-comic.png) |
+
+At the end of a shift the crew posts the comic, the voice note, the dashboard and the digest to Discord as one message
+after the report cards. Built by Tirion from [docs/prompts/16-morning-report-pack.md](prompts/16-morning-report-pack.md).
+How the project scores against each judging criterion: [docs/scorecard.md](scorecard.md).
+

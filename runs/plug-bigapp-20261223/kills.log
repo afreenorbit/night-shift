@@ -1,0 +1,7 @@
+08:18:10 KILLED process 23800 while git was creating the worktree
+08:18:22 same command again, process 29412
+08:18:45 taskkill: Command failed: taskkill /T /F /PID 29412
+08:18:45 KILLED process 29412 while Tirion was editing
+08:18:57 same command again, process 31140
+08:29:51 KILLED process 31140 while the crew was waiting for SonarQube
+08:30:03 same command again, process 20000
