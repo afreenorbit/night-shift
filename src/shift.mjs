@@ -9,7 +9,7 @@ import { planFlags } from "./flag-plan.mjs";
 import { FLAG_STEPS, runFlagWorkflow as defaultRunFlagWorkflow, shortSha } from "./flag-workflow.mjs";
 import { COLORS, markdownForDiscord, sonarBranchUrl, sonarPullRequestUrl } from "./discord.mjs";
 import { findRetirementCandidates } from "./discord-approvals.mjs";
-import { planJanitorJobs } from "./janitor-plan.mjs";
+import { planJanitorJobs, shiftTag } from "./janitor-plan.mjs";
 import { runJanitorWorkflow as defaultRunJanitorWorkflow } from "./janitor-workflow.mjs";
 import { CONFIG, testCommandText } from "./crew-config.mjs";
 import {
@@ -559,7 +559,8 @@ export async function runShift({
       }
     }
 
-    // The SonarQube janitor works only while no flag is due, queued or running, and no janitor job is waiting.
+    // The SonarQube janitor works only while no flag is due, queued or running, and no janitor job is waiting. New jobs
+    // carry the shift's start (`sonar-<file stem>-<MMDD-HHmm>`), so their branches never clash with an earlier night's.
     async function planJanitor(at) {
       if (typeof deps.readMainIssues !== "function" || isActive(state.flags) || isActive(state.jobs)) return;
       let issues;
@@ -569,7 +570,7 @@ export async function runShift({
         await log("Supervisor", `SonarQube janitor could not read the open issues on main: ${error.message}`, { error: true });
         return;
       }
-      const { queue } = planJanitorJobs(issues, state.jobs);
+      const { queue } = planJanitorJobs(issues, state.jobs, shiftTag(state.startedAt));
       if (queue.length === 0) return;
       for (const { name, file, issues: fileIssues, attempt } of queue) {
         const previous = state.jobs[name];

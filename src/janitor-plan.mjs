@@ -3,7 +3,7 @@ export const MAX_JANITOR_ATTEMPTS = 2;
 
 const activeStates = new Set(["queued", "running"]);
 
-/** `sonar-<file stem>`, e.g. `sonar-pricing` for sample-app/src/pricing.mjs; safe as a branch name. */
+/** `sonar-<file stem>` (no shift tag), e.g. `sonar-pricing` for sample-app/src/pricing.mjs; safe as a branch name. */
 export function janitorJobName(file) {
   const base = String(file).split("/").pop() ?? "";
   const stem = base.includes(".") ? base.slice(0, base.indexOf(".")) : base;
@@ -35,8 +35,8 @@ export function groupIssuesByFile(issues) {
     }));
 }
 
-function uniqueName(file, jobs, taken) {
-  const base = janitorJobName(file);
+function uniqueName(file, jobs, taken, tag) {
+  const base = tag ? `${janitorJobName(file)}-${tag}` : janitorJobName(file);
   for (let suffix = 1; ; suffix += 1) {
     const name = suffix === 1 ? base : `${base}-${suffix}`;
     const owner = jobs[name]?.file;
@@ -45,12 +45,26 @@ function uniqueName(file, jobs, taken) {
 }
 
 /**
+ * `MMDD-HHmm` in UTC of an ISO time, e.g. `1223-0248` for 2026-12-23T02:48:05.210Z; an empty string when the time
+ * is missing or not valid. A shift's tag keeps its janitor branches apart from those of an earlier night.
+ */
+export function shiftTag(startedAt) {
+  if (typeof startedAt !== "string" || !startedAt) return "";
+  const time = new Date(startedAt);
+  if (Number.isNaN(time.getTime())) return "";
+  const two = (value) => String(value).padStart(2, "0");
+  return `${two(time.getUTCMonth() + 1)}${two(time.getUTCDate())}-${two(time.getUTCHours())}${two(time.getUTCMinutes())}`;
+}
+
+/**
  * Plans one janitor job per file with open issues. `jobs` is the shift's janitor job map. A file is skipped
  * while its job is queued or running, once it merged or was blocked, and after its job failed
  * MAX_JANITOR_ATTEMPTS times; a job that failed fewer times gets another attempt under the same name.
+ * A new job is named `sonar-<file stem>-<tag>` (`sonar-<file stem>` without a `tag`), with `-2` and so on added when
+ * two files share a stem; a file that already has a job keeps that job's name, whatever the tag is.
  * Returns `{ queue: [{ name, file, issues, attempt }], skipped: [{ name, file, reason }] }`.
  */
-export function planJanitorJobs(issues, jobs = {}) {
+export function planJanitorJobs(issues, jobs = {}, tag = "") {
   const queue = [];
   const skipped = [];
   const taken = new Set();
@@ -72,7 +86,7 @@ export function planJanitorJobs(issues, jobs = {}) {
       queue.push({ name, file, issues: fileIssues, attempt: attempts + 1 });
       continue;
     }
-    const name = uniqueName(file, jobs, taken);
+    const name = uniqueName(file, jobs, taken, typeof tag === "string" ? tag : "");
     taken.add(name);
     queue.push({ name, file, issues: fileIssues, attempt: 1 });
   }
