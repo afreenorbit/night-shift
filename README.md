@@ -2,7 +2,7 @@
 
 While your team sleeps, Graveyard Crew removes feature flags that a person has approved for retirement and fixes open SonarQube issues, one pull request at a time. **Tirion** writes every change, **SonarQube** and the tests decide whether it can merge, and **Omega** saves each finished step, so a crash does not start the night again.
 
-**[Watch the demo (2:45)](https://youtu.be/QjWPg_qqIbY)** · [All five runs](runs/README.md) · [Last night's run log](runs/bigapp-20261222/shift-log.md) · [Screenshots, run by run](docs/screenshots/README.md) · [Scorecard with evidence](docs/scorecard.md)
+**[Watch the demo (2:45)](https://youtu.be/QjWPg_qqIbY)** · [All five runs](runs/README.md) · [Last night's run log](runs/bigapp-20261222/shift-log.md) · [Screenshots, run by run](docs/screenshots/README.md) · [What we built](docs/what-we-built.md)
 
 ## Five six-hour runs, two of them on real apps
 
@@ -10,7 +10,7 @@ While your team sleeps, Graveyard Crew removes feature flags that a person has a
 |---|---|---|---|---|---|
 | 22 Dec 23:42 → 23 Dec 07:57, with a 78-minute pause | [probate-frontend](https://github.com/afreenorbit/probate-frontend), 15,700 lines | **20**: 4 flags, 16 cleanups | 1 | **failed: the crew stopped itself** | [log](runs/bigapp-20261222/shift-log.md) · [report](runs/bigapp-20261222/morning-report.md) · [timeline](docs/screenshots/run-5_22-Dec_2342-0757_overnight_bigger-real-app/255-bigapp-timeline-final.png) |
 | 22 Dec 17:40 → 23:40 | [probate-caveats-frontend](https://github.com/afreenorbit/probate-caveats-frontend), 4,200 lines | **7**: 3 flags, 4 cleanups | 1 | passed | [log](runs/realnight-20261222/shift-log.md) · [report](runs/realnight-20261222/morning-report.md) · [timeline](docs/screenshots/run-4_22-Dec_1740-2340_evening_real-app/153-realnight-timeline-final.png) |
-| 21 Dec 17:27 → 23:27 | our sample app | 5 flags | 0 | passed | [log](runs/evening-20261221/shift-log.md) · [report](runs/evening-20261221/morning-report.md) · [details](docs/runs.md#the-judged-run-evening-20261221-6-hours-unattended) |
+| 21 Dec 17:27 → 23:27 | our sample app | 5 flags | 0 | passed | [log](runs/evening-20261221/shift-log.md) · [report](runs/evening-20261221/morning-report.md) · [details](docs/runs.md#the-evening-run-evening-20261221-6-hours-unattended) |
 | 21 Dec 02:17 → 10:00, laptop asleep 08:08 to 10:00 | our sample app | 5 flags | 0 | passed | [log](runs/night-20261221/shift-log.md) · [report](runs/night-20261221/morning-report.md) · [details](docs/runs.md#the-overnight-shift-night-20261221) |
 | 20 Dec 18:54 → 21 Dec 00:54 | our sample app | 1 flag, verified locally | 0 | not used yet | [records](runs/unattended-20261220/) |
 
@@ -140,6 +140,6 @@ To try the restart, close the window and run the same command again. To use it o
 
 ## More
 
-[Every run in detail](docs/runs.md) · [Scorecard with evidence](docs/scorecard.md) · [SonarQube, live](https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift) · [Every Tirion session](docs/tirion-sessions.md) · [How it works](docs/how-it-works.md) · [Setup](docs/setup.md)
+[Every run in detail](docs/runs.md) · [What we built](docs/what-we-built.md) · [SonarQube, live](https://sonarcloud.io/summary/new_code?id=afreenorbit_night-shift) · [Every Tirion session](docs/tirion-sessions.md) · [How it works](docs/how-it-works.md) · [Setup](docs/setup.md)
 
 Tirion wrote most of the code from the prompts in [`docs/prompts/`](docs/prompts/). Every session, including the ones that stopped early, and every change made without it is in [`docs/tirion-sessions.md`](docs/tirion-sessions.md). Claude Code wrote the [design brief](docs/design.md) and the prompts and reviewed the results. Earlier, Codex helped set up the repository.

@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md). The runs from 20 to 22 Dec 2026, with what went wrong in each.
 
-## The judged run: `evening-20261221`, 6 hours unattended
+## The evening run: `evening-20261221`, 6 hours unattended
 
 Started at 17:27 IST on 21 Dec 2026 with `npm run shift -- --shift evening-20261221 --hours 6 --interval-minutes 10` and left alone until it ended itself at 23:27. Log: [`runs/evening-20261221/shift-log.md`](../runs/evening-20261221/shift-log.md) · report: [`morning-report.md`](../runs/evening-20261221/morning-report.md) · [dashboard](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/evening-20261221/report/dashboard.html).
 
@@ -95,7 +95,7 @@ Logs: first shift [log](../runs/realapp-20261222/shift-log.md) and [report](../r
 
 ## Killed three more times, live: `livekill-20261222`
 
-After the judged run, on 22 Dec, we ran a shorter shift to answer one question: does it survive a kill at *any* step? A script stopped the whole process tree with `taskkill /T /F` at a planned step, waited 20 seconds or less, and ran the same command again. Log: [`shift-log.md`](../runs/livekill-20261222/shift-log.md) · kills: [`kills.log`](../runs/livekill-20261222/kills.log) · report: [`morning-report.md`](../runs/livekill-20261222/morning-report.md).
+After that evening run, on 22 Dec, we ran a shorter shift to answer one question: does it survive a kill at *any* step? A script stopped the whole process tree with `taskkill /T /F` at a planned step, waited 20 seconds or less, and ran the same command again. Log: [`shift-log.md`](../runs/livekill-20261222/shift-log.md) · kills: [`kills.log`](../runs/livekill-20261222/kills.log) · report: [`morning-report.md`](../runs/livekill-20261222/morning-report.md).
 
 | Killed at (IST) | During | Came back | Result |
 |---|---|---|---|
@@ -210,5 +210,5 @@ The overnight run's pack, regenerated with `npm run report-pack -- --shift night
 
 At the end of a shift the crew posts the comic, the voice note, the dashboard and the digest to Discord as one message
 after the report cards. Built by Tirion from [docs/prompts/16-morning-report-pack.md](prompts/16-morning-report-pack.md).
-How the project scores against each judging criterion: [docs/scorecard.md](scorecard.md).
+What we built, point by point: [what-we-built.md](what-we-built.md).
 
