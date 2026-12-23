@@ -502,3 +502,20 @@ for (const kind of ["sonar", "ci"]) {
     assert.equal(fake.count("mergePullRequest"), 0);
   });
 }
+
+test("a repair push to a branch somebody else moved is held for a person", async (context) => {
+  const directory = await tempDir(context);
+  const fake = createFakeDeps({ gates: [failedGate], issues: [[sampleIssue]] });
+  const publish = fake.deps.commitAndPush;
+  const moved = "Human review required: night-shift/rounding_v2 on origin is at 2222222, not at 1111111 that Night Shift pushed last";
+  fake.deps.commitAndPush = async (args) => {
+    if (args.repairBase === undefined) return publish(args);
+    throw Object.assign(new Error(moved), { code: "BRANCH_MOVED" });
+  };
+  const { output } = await runFlagWorkflow({ directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps });
+  assert.equal(output.outcome, "blocked");
+  assert.equal(output.publish.reason, moved);
+  assert.equal(output.publish.history.at(-1).fix.hold, moved);
+  assert.equal(fake.count("commitAndPush"), 1);
+  assert.equal(fake.count("mergePullRequest"), 0);
+});

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, npmCommand, openWorkspace, resumePublished, runTests,
+  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, npmCommand, openWorkspace, refreshBranch, resumePublished, runTests,
   updateLocalMain
 } from "../src/git-workspace.mjs";
 
@@ -352,6 +352,105 @@ test("after a restart, a branch an earlier attempt left on the remote is not thi
   assert.deepEqual(await resumePublished({ dir, flag: "old_flow" }), notPublished);
   assert.equal(await git(dir, "rev-parse", "HEAD"), head);
   assert.equal(await git(dir, "status", "--porcelain"), "?? sample-app/src/new.mjs");
+});
+
+/** A clone of the remote made with `--single-branch --branch main`: git keeps no `origin/night-shift/...` refs there. */
+async function singleBranchClone(context) {
+  const made = await makeRepo(context);
+  const repo = join(made.root, "single");
+  await git(made.root, "clone", "--single-branch", "--branch", "main", made.remote, repo);
+  assert.equal(await git(repo, "config", "remote.origin.fetch"), "+refs/heads/main:refs/remotes/origin/main");
+  return { ...made, repo, dir: join(made.root, "single-work") };
+}
+
+const remoteSha = async (remote, branch = "night-shift/old_flow") => git(remote, "rev-parse", `refs/heads/${branch}`);
+
+/** `defaultRun` that also records the git subcommands it ran. */
+function recordingRun() {
+  const commands = [];
+  const run = (cmd, args, options) => {
+    commands.push(args[0]);
+    return defaultRun(cmd, args, options);
+  };
+  return { run, commands };
+}
+
+test("in a single-branch clone a first push, a repair push and a refresh all reach the remote", async (context) => {
+  const { seed, repo, dir, remote } = await singleBranchClone(context);
+  const branch = "night-shift/old_flow";
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await removeOldFlow(dir);
+  const first = await commitAndPush({ dir, flag: "old_flow", message: "Retire feature flag old_flow" });
+  assert.equal(await remoteSha(remote), first);
+
+  await writeFiles(dir, { "sample-app/src/flags.mjs": flagsSource({ keep_me: true }) });
+  await git(dir, "add", "-A");
+  await git(dir, "commit", "-m", "Fix SonarQube findings for old_flow (round 1)");
+  // The push commitAndPush used before: without a remote-tracking ref git refuses the lease.
+  await assert.rejects(git(dir, "push", "--force-with-lease", "origin", branch), (error) => /stale info/.test(String(error.stderr)));
+  assert.equal(await remoteSha(remote), first);
+  const repair = await commitAndPush({ dir, flag: "old_flow", message: "unused: already committed", repairBase: first });
+  assert.equal(repair, await git(dir, "rev-parse", "HEAD"));
+  assert.notEqual(repair, first);
+  assert.equal(await remoteSha(remote), repair);
+
+  await writeFiles(seed, { "README.md": "# demo, moved on\n" });
+  await git(seed, "commit", "-am", "main moves");
+  await git(seed, "push", "origin", "main");
+  const refreshed = await refreshBranch({ dir, sha: repair, branch });
+  assert.equal(refreshed.ok, true);
+  assert.equal(refreshed.merged, true);
+  assert.equal(await remoteSha(remote), refreshed.sha);
+
+  // Run again, as after a restart once the push went through: the remote already is at HEAD, nothing is pushed.
+  const { run, commands } = recordingRun();
+  const again = await refreshBranch({ dir, sha: repair, branch, run });
+  assert.deepEqual({ ok: again.ok, sha: again.sha, merged: again.merged }, { ok: true, sha: refreshed.sha, merged: false });
+  assert.ok(!commands.includes("push"), `no push: ${commands.join(" ")}`);
+  assert.equal(await remoteSha(remote), refreshed.sha);
+});
+
+test("a repair push to a branch somebody else moved or deleted throws BRANCH_MOVED and leaves the remote alone", async (context) => {
+  const { seed, repo, dir, remote } = await singleBranchClone(context);
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await removeOldFlow(dir);
+  const first = await commitAndPush({ dir, flag: "old_flow", message: "Retire feature flag old_flow" });
+  await writeFiles(seed, { "README.md": "# somebody else\n" });
+  await git(seed, "commit", "-am", "somebody else");
+  await git(seed, "push", "--force", "origin", "HEAD:refs/heads/night-shift/old_flow");
+  const theirs = await remoteSha(remote);
+
+  await writeFiles(dir, { "sample-app/src/flags.mjs": flagsSource({ keep_me: true }) });
+  const repair = () => commitAndPush({ dir, flag: "old_flow", message: "Fix (round 1)", repairBase: first });
+  await assert.rejects(repair, {
+    code: "BRANCH_MOVED",
+    message: new RegExp(`night-shift/old_flow.*${theirs.slice(0, 7)}.*${first.slice(0, 7)}`)
+  });
+  assert.equal(await remoteSha(remote), theirs);
+
+  await git(seed, "push", "origin", ":refs/heads/night-shift/old_flow");
+  await assert.rejects(repair, { code: "BRANCH_MOVED", message: new RegExp(`none.*${first.slice(0, 7)}`) });
+  assert.equal(await git(remote, "branch", "--list", "night-shift/old_flow"), "");
+
+  // refreshBranch expects the commit that passed the checks on the remote, too.
+  await git(seed, "push", "origin", "HEAD:refs/heads/night-shift/old_flow");
+  await assert.rejects(refreshBranch({ dir, sha: first, branch: "night-shift/old_flow" }), { code: "BRANCH_MOVED" });
+  assert.equal(await remoteSha(remote), theirs);
+});
+
+test("in a single-branch clone a first push still replaces a branch an earlier attempt left behind", async (context) => {
+  const { seed, repo, dir, remote } = await singleBranchClone(context);
+  await writeFiles(seed, { "README.md": "# an earlier attempt\n" });
+  await git(seed, "commit", "-am", "an earlier attempt");
+  await git(seed, "push", "origin", "HEAD:refs/heads/night-shift/old_flow");
+  const leftover = await remoteSha(remote);
+
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await removeOldFlow(dir);
+  const sha = await commitAndPush({ dir, flag: "old_flow", message: "Retire feature flag old_flow" });
+  assert.notEqual(sha, leftover);
+  assert.equal(await remoteSha(remote), sha);
+  assert.equal(await git(remote, "rev-parse", "refs/heads/main"), await git(repo, "rev-parse", "origin/main"), "main is untouched");
 });
 
 /** A git stand-in for updateLocalMain: records every call and answers `worktree list` with `porcelain`. */
