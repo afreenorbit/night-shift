@@ -21,7 +21,7 @@ The initial flag retirement can remove tests for the retired branch. Main's orig
 
 The [fixture](../test/fixtures/pr14.json) holds the two files from [the initial PR head](https://github.com/afreenorbit/night-shift/commit/54d3893dbd61032892a0090d7853fbee7f2adc5d) and [Tirion's repair](https://github.com/afreenorbit/night-shift/commit/b8f94bb9d636edc6e12e7c2e50da0bcf8de784c1). The original test checked membership but missed ordering. The repair explicitly expected 10,000 before 500. The [replay](../test/guards.test.mjs) verifies that the guard stops that patch before commit or push and leaves the remote unchanged. A numeric comparator with the original test preserved can be pushed to the temporary remote. [PR #16](https://github.com/afreenorbit/night-shift/pull/16) separately fixed the real ordering and added a regression assertion.
 
-![Selected output of the four repair tests](screenshots/70-repair-replay.png)
+![Selected output of the four repair tests](screenshots/building-the-crew/70-repair-replay.png)
 
 ## Independent patches from npm/node-semver
 
