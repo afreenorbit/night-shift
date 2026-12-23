@@ -1,6 +1,74 @@
 # Every run in detail
 
-[Back to the README](../README.md). The runs from 20 to 22 Dec 2026, with what went wrong in each.
+[Back to the README](../README.md). The runs from 20 to 23 Dec 2026, with what went wrong in each.
+
+## Run 6: `realapp2-20261223`, on the bigger real app
+
+Started at 14:19 IST on 23 Dec 2026 on our copy of [probate-frontend](https://github.com/afreenorbit/probate-frontend), and left alone until it ended by itself at 20:19. We killed it once, on purpose. Log: [`shift-log.md`](../runs/realapp2-20261223/shift-log.md) · report: [`morning-report.md`](../runs/realapp2-20261223/morning-report.md) · [dashboard](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/realapp2-20261223/report/dashboard.html) · [timeline](https://htmlpreview.github.io/?https://github.com/afreenorbit/night-shift/blob/main/runs/realapp2-20261223/timeline.html) · [all 81 screenshots](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/).
+
+**20 cleanups merged (38 SonarQube issues) · 1 flag held for a person · 2 failed · 4 flags skipped, already removed · 31 checks · 1 restart · 6.0 hours**
+
+- **No flag was merged by the crew in this run.** All 20 merges are small SonarQube cleanups. The two flags left in the app were large: one touched 16 files, the other 21.
+- The second failure is the private key file that Tirion is not allowed to edit, as in runs 4 and 5.
+- Tirion's sessions ended early 7 times. The crew used what they had written only when it passed every check.
+- From 17:39 the crew started nothing new, because SonarQube was failing `main`. Three cleanups were left over. The report also lists `ft_stop_ihtonline` as not finished, but run 5 had already removed that flag.
+
+![The morning report in Discord](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/367-discord-morning-report.png)
+
+### The first try found a bug in the crew
+
+The shift first started at 13:18 as [`realapp-20261223`](../runs/realapp-20261223/shift-log.md). We stopped it at 14:09, so it does not count as a six-hour run.
+
+| Time | What happened |
+|---|---|
+| 13:19 and 13:28 | We force-stopped the crew twice: while Tirion was editing, and while it waited for SonarQube. It carried on both times. It took two minutes to start again after the first stop, because of a mistake in our own start script |
+| 13:30 | GitHub's tests failed on [PR #28](https://github.com/afreenorbit/probate-frontend/pull/28): 3 of the app's own tests, not planted by us. The crew sent it back to Tirion |
+| 13:39 | Tirion fixed the two lines it had left out, without touching a test. The push then hung on a sign-in window on our laptop, so we restarted the crew |
+| 13:56 | The repair was ready again, but git refused to push it. The crew's copy of the app tracked only `main`, so git could not compare the branch. **The flag failed although its repair was right** |
+| 14:13 | Tirion fixed that in the crew's code. The new tests fail with the old code, with the same error ([PR #31](https://github.com/afreenorbit/night-shift/pull/31)) |
+
+[The failed tests](screenshots/first-try-of-run-6_23-Dec_1318-1409_stopped-to-fix-a-bug/286-github-tests-failed-first-try.png) · [Tirion's repair](screenshots/first-try-of-run-6_23-Dec_1318-1409_stopped-to-fix-a-bug/289-tirion-ft_will_condition-repair.png) · [Discord](screenshots/first-try-of-run-6_23-Dec_1318-1409_stopped-to-fix-a-bug/292-discord-ft_will_condition-failed-push-refused.png)
+
+### The big flag: killed, refused, fixed, then left for a person
+
+`ft_will_condition` had 34 mentions in 16 files.
+
+| Time | What happened |
+|---|---|
+| 14:20 | We force-stopped the crew with 9 files half changed. It started again and went back to Tirion's step |
+| 14:28 | Tirion's change passed the app's unit tests, but only because it had added a line to two expected results in `test/unit/testSummary.js`. The crew also runs `main`'s own tests. They failed, so it refused the change. It would have left an extra empty field behind, not a bug that users would see |
+| 14:35 | On the second try, Tirion put the test back and removed the rest of the flag's code |
+| 14:38 | GitHub's tests and SonarQube passed. The crew still did not merge it: 17 files and 289 lines is over its limits, so it [asked for a person](https://github.com/afreenorbit/probate-frontend/pull/28) |
+| After the run | A person read the change, brought it up to date with `main`, and merged it once every check had passed again. It is not one of the crew's 20 |
+
+| | |
+|---|---|
+| ![Killed while Tirion was editing, then back](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/293-terminal-killed-mid-edit-and-back.png) | ![The crew held PR 28](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/301-github-pr28-held-by-the-crew.png) |
+| Killed at 14:20, then back at the same flag | All checks passed, but it is too big to merge alone |
+
+### The hardest flag: refused, and never pushed
+
+`ft_excepted_estates` had 56 mentions in 21 files. In a trial, removing it had broken 54 of the app's tests. We approved it **without listing its old tests, on purpose**, to see if the crew would refuse the change.
+
+It did, twice, and nothing reached GitHub. But this was not a fair test of Tirion. Its connection to Claude dropped during the first try, and the second session was cancelled before it changed anything. So the crew refused the same unfinished change twice.
+
+[Tirion, first try](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/317-tirion-r1-hard-flag.png) · [second try](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/318-tirion-r2-hard-flag.png) · [Omega](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/319-omega-hard-flag.png) · [Discord](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/321-discord-hard-flag-failed-two-merges.png)
+
+### The cleanups: small, and one that only cleared the warning
+
+Between flags, the crew fixed SonarQube issues that were already in the app. Most were the same small edit, such as `isNaN` to `Number.isNaN`. Tirion kept the conversion to a number, so the pages behave as before.
+
+[PR #45](https://github.com/afreenorbit/probate-frontend/pull/45) is worth a closer look. SonarQube had warned about a slow text pattern. The new pattern finds the same matches in all 4,741 texts of the app that we checked, and SonarQube's warning is gone. **But it is not faster.** In the worst case we tried, 40,000 open braces in a row, it took about 1.5 seconds; the old one took about 0.5. Real texts on this page are short, but they can include what a user typed. So we count this as a warning cleared, not as a speed or security fix.
+
+### SonarQube failed `main`, and the crew stopped by itself
+
+At about 17:26, SonarQube failed the app's `main`: 3.2% of the new lines were repeated code, and the limit is 3%. Nothing else failed. Two date-of-death pages already had almost the same block. [PR #46](https://github.com/afreenorbit/probate-frontend/pull/46) changed one line in one of them, so SonarQube counted the old copy as new. The pull request had passed on its own.
+
+**The crew did not notice at once.** It reads `main` between jobs, at most every 10 minutes. It had last looked at 17:24, so it merged two more small cleanups (PRs #47 and #48). At 17:39 it saw the failure, said so in Discord and started nothing new.
+
+**After the run, we fixed `main`.** Tirion moved the repeated checks into one shared place ([PR #49](https://github.com/afreenorbit/probate-frontend/pull/49)). The old and new pages gave the same result for 13,260 dates, and [SonarQube passes again](screenshots/run-6_23-Dec_1419-2019_evening_bigger-real-app/373-sonarqube-main-green-after-the-run.png). This is our fix, not one of the crew's 20.
+
+**And we fixed the crew.** It now reads `main` before every job. SonarQube still needs a few minutes after each merge, so one more change can start before a failure shows ([prompt 37](prompts/37-read-main-before-every-job.md)).
 
 ## The evening run: `evening-20261221`, 6 hours unattended
 
@@ -183,7 +251,7 @@ Every pull request overnight passed on the first try, so the morning after (10:3
 | ![main gate failed](screenshots/building-the-crew/01-sonar-main-gate-failed.png) | ![11 open issues](screenshots/building-the-crew/02-sonar-main-issues.png) |
 | Before: the `main` gate failed | The 11 issues SonarQube found |
 | ![main gate passed](screenshots/building-the-crew/03-sonar-main-gate-passed.png) | ![PR 1 checks](screenshots/building-the-crew/05-github-pr1-checks.png) |
-| After Tirion's fix: passed | PR #1 (test shift 4): tests and the SonarQube scan as required checks |
+| After Tirion's fix: passed | PR #1 (test shift 4): the tests and the SonarQube scan ran as checks |
 
 ## The morning report, five ways
 
