@@ -152,7 +152,7 @@ export async function runFlagWorkflow({
       try {
         sha = await pushBranch({ deps, say, dir, name: flag, branch, message: commit, repairBase: sha });
       } catch (error) {
-        if (error.code !== "REPAIR_CHANGED_TESTS") throw error;
+        if (error.code !== "REPAIR_CHANGED_TESTS" && error.code !== "BRANCH_MOVED") throw error;
         entry.fix.hold = error.message;
         await say("Supervisor", error.message, { error: true });
         return error.message;

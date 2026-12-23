@@ -393,12 +393,50 @@ async function stagePaths(run, dir, config) {
   return paths;
 }
 
-/** Commits the app's changes (and `app.alsoSearch`) and force-pushes (with lease) the flag branch. Returns the commit sha. */
+/** The commit `refs/heads/<branch>` holds on `remote` (`git ls-remote`), or null when it has none. */
+async function remoteBranchSha(run, dir, remote, branch) {
+  const ref = `refs/heads/${branch}`;
+  const listed = lines(await git(run, dir, ["ls-remote", "--heads", remote, ref]))
+    .map((line) => line.split(/\s+/))
+    .find(([, name]) => name === ref);
+  return listed ? listed[0] : null;
+}
+
+const short = (sha) => (sha ? sha.slice(0, 7) : "none");
+
+/**
+ * Pushes HEAD of `dir` to `refs/heads/<branch>` on `remote` without relying on a remote-tracking ref (a clone made
+ * with `--single-branch` keeps none for the flag branch, so a plain `--force-with-lease` would refuse with
+ * "stale info"). The lease is the commit `git ls-remote` reports, or none when the branch does not exist. Nothing is
+ * pushed when the remote already is at HEAD. With `expected` (the commit the caller last pushed), a branch that holds
+ * another commit, or was deleted, throws an `Error` with `code = "BRANCH_MOVED"`: somebody else changed it, and
+ * nothing is overwritten. Returns `{ pushed }`.
+ */
+async function pushHead({ run, dir, remote, branch, expected }) {
+  const head = (await git(run, dir, ["rev-parse", "HEAD"])).trim();
+  const current = await remoteBranchSha(run, dir, remote, branch);
+  if (current === head) return { pushed: false };
+  if (expected !== undefined && current !== expected) {
+    const error = new Error(`Human review required: ${branch} on ${remote} is at ${short(current)}, not at ${short(expected)} that Night Shift pushed last; somebody else changed the branch, so nothing was pushed`);
+    error.code = "BRANCH_MOVED";
+    throw error;
+  }
+  await git(run, dir, ["push", `--force-with-lease=refs/heads/${branch}:${current ?? ""}`, remote, `HEAD:refs/heads/${branch}`]);
+  return { pushed: true };
+}
+
+/**
+ * Commits the app's changes (and `app.alsoSearch`) and pushes the flag branch with an explicit lease (`pushHead`).
+ * A first push (no `repairBase`) may replace a branch an earlier attempt left behind; a repair push expects the
+ * remote branch at `repairBase` and throws `BRANCH_MOVED` otherwise. Returns the commit sha.
+ */
 export async function commitAndPush({ dir, flag, message, repairBase, remote = "origin", run = defaultRun, config = CONFIG }) {
   const branch = branchFor(flag);
   await clearStaleIndexLock({ dir, run });
   await git(run, dir, ["add", "-A", "--", ...await stagePaths(run, dir, config)]);
   // Compare exactly what would ship, including new files and any local commits by the worker.
+  // The commit the repair starts from, resolved before the commit below can move a symbolic name such as HEAD.
+  const expected = repairBase === undefined ? undefined : (await git(run, dir, ["rev-parse", "--verify", `${repairBase}^{commit}`])).trim();
   if (repairBase !== undefined) {
     const paths = lines(await git(run, dir, ["diff", "--cached", "--name-only", "--no-renames", repairBase, "--", config.app.test]));
     if (paths.length) {
@@ -415,7 +453,7 @@ export async function commitAndPush({ dir, flag, message, repairBase, remote = "
     staged = true;
   }
   if (staged) await git(run, dir, ["commit", "-m", message]);
-  await git(run, dir, ["push", "--force-with-lease", remote, branch]);
+  await pushHead({ run, dir, remote, branch, expected });
   return (await git(run, dir, ["rev-parse", "HEAD"])).trim();
 }
 
@@ -434,12 +472,8 @@ export async function resumePublished({ dir, flag, remote = "origin", base = "ma
   const branch = branchFor(flag);
   const none = { published: false, repairs: 0, discarded: [] };
   await git(run, dir, ["fetch", remote]);
-  const ref = `refs/heads/${branch}`;
-  const listed = lines(await git(run, dir, ["ls-remote", "--heads", remote, ref]))
-    .map((line) => line.split(/\s+/))
-    .find(([, name]) => name === ref);
-  if (!listed) return none;
-  const sha = listed[0];
+  const sha = await remoteBranchSha(run, dir, remote, branch);
+  if (!sha) return none;
   const contains = async (ancestor, of) => {
     try {
       await git(run, dir, ["merge-base", "--is-ancestor", ancestor, of]);
@@ -535,7 +569,9 @@ export async function baseFreshness({ dir, sha, remote = "origin", base = "main"
  * Brings the flag branch checked out in `dir` up to date with `<remote>/<base>` by a merge commit (never a
  * rebase: the commit that passed the checks stays in the history) and pushes it. A conflict aborts the merge and
  * returns `{ ok: false, reason }`; nothing is pushed. When a kill cut off an earlier refresh after the merge,
- * the merge commit already in HEAD is pushed again. Returns `{ ok, sha, mainSha, merged }`.
+ * the merge commit already in HEAD is pushed again; when the remote already is at HEAD, nothing is pushed. The push
+ * (`pushHead`) expects the remote branch at `sha` and throws `BRANCH_MOVED` when somebody else changed it.
+ * Returns `{ ok, sha, mainSha, merged }`.
  */
 export async function refreshBranch({ dir, sha, branch, push = true, remote = "origin", base = "main", run = defaultRun }) {
   await git(run, dir, ["fetch", remote, base]);
@@ -563,6 +599,6 @@ export async function refreshBranch({ dir, sha, branch, push = true, remote = "o
       return { ok: false, reason: `merging the latest ${base} (${mainSha.slice(0, 7)}) into ${branch} conflicts: ${lastChars(errorText(error), 300)}` };
     }
   }
-  if (push) await git(run, dir, ["push", "--force-with-lease", remote, `HEAD:refs/heads/${branch}`]);
+  if (push) await pushHead({ run, dir, remote, branch, expected: sha });
   return { ok: true, sha: (await git(run, dir, ["rev-parse", "HEAD"])).trim(), mainSha, merged };
 }
