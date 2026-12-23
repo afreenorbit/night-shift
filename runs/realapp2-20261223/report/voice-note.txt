@@ -1,0 +1,1 @@
+Good evening. We finished 20 cleanup jobs. We failed on the ft excepted estates flag, because Tirion could not produce a clean change. 2 other changes got stuck too. We also restarted once. Tirion's sessions ended early 7 times, though the checks passed what they wrote. We need you to fix the failing SonarQube gate on main and look at 3 stuck changes.

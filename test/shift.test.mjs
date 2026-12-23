@@ -549,6 +549,73 @@ test("Discord hears a failing main gate once, when it turns red", async (context
   assert.deepEqual(gatePosts, ["🚦 The SonarQube gate on main is failing (new_bugs). No new flags start until it passes."]);
 });
 
+test("the gate on main is read again before each job: a red main stops the next one until a check sees it pass", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  const red = { status: "failed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main", metrics: ["new_bugs"] };
+  const green = { status: "passed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main" };
+  let merged = false;
+  const starts = [];
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true], beta_banner: [0, true] }),
+    onCall: (name, args) => {
+      if (name === "mergePullRequest") merged = true;
+      if (name === "openWorkspace") starts.push([args.flag, clock.now - start]);
+    },
+    // Main turns red once the first flag merged, and passes again from minute 20.
+    overrides: { readMainGate: async () => structuredClone(merged && clock.now < start + minutes(20) ? red : green) }
+  });
+  const discord = fakeNotifier();
+  const state = await runShift({
+    root, shiftId: "red-between", hours: 0.5, intervalMinutes: 10, now: clock.read, sleep: clock.sleep,
+    deps: fake.deps, model: model(), notifier: discord.notifier
+  });
+
+  // beta_banner was queued at minute 0 with alpha_flow, but waits for the check at minute 20 that sees main pass.
+  assert.deepEqual(starts, [["alpha_flow", 0], ["beta_banner", minutes(20)]]);
+  assert.equal(state.flags.alpha_flow.state, "merged");
+  assert.equal(state.flags.beta_banner.state, "merged");
+  assert.deepEqual(state.checks.map((check) => [check.minutesSinceStart, check.mainGate, check.final]), [
+    [0, "passed", false], [10, "failed", false], [20, "passed", false], [30, "passed", true]
+  ], "the reading before a job is not a check");
+  const gatePosts = discord.posts.filter((post) => post.startsWith("🚦"));
+  assert.deepEqual(gatePosts, ["🚦 The SonarQube gate on main is failing (new_bugs). No new flags start until it passes."]);
+
+  const jsonl = (await readLines(join(root, "runs", "red-between", "shift-log.jsonl"))).map((line) => JSON.parse(line));
+  const messages = jsonl.map((entry) => `${entry.role}: ${entry.message}`);
+  const red1 = messages.indexOf("SonarQube: the gate on main failed (new_bugs); no new flags start until it passes");
+  assert.ok(red1 > messages.findIndex((line) => line.startsWith("Supervisor: check 1:")), messages.join("\n"));
+  assert.ok(red1 < messages.findIndex((line) => line.startsWith("Supervisor: check 2:")), "logged when the reading before the job turns red");
+});
+
+test("a reading of the gate on main that throws before a job is logged and the job still starts", async (context) => {
+  const root = await makeRoot(context);
+  const clock = fakeClock();
+  let reads = 0;
+  const fake = createFakeDeps({
+    approvals: approvalsFor({ alpha_flow: [0, true], beta_banner: [0, true] }),
+    overrides: {
+      readMainGate: async () => {
+        reads += 1;
+        if (reads === 2) throw new Error("SonarQube returned HTTP 503");
+        return { status: "passed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main" };
+      }
+    }
+  });
+  const state = await runShift({
+    root, shiftId: "gate-offline", hours: 0.25, intervalMinutes: 10, now: clock.read, sleep: clock.sleep, deps: fake.deps, model: model()
+  });
+  assert.equal(state.flags.alpha_flow.state, "merged");
+  assert.equal(state.flags.beta_banner.state, "merged");
+  assert.ok(state.finishedAt);
+  assert.equal(state.mainGate.status, "passed");
+  assert.ok(state.checks.every((check) => !check.error));
+  const jsonl = (await readLines(join(root, "runs", "gate-offline", "shift-log.jsonl"))).map((line) => JSON.parse(line));
+  assert.deepEqual(jsonl.filter((entry) => entry.message.includes("HTTP 503")).map((entry) => [entry.role, entry.message]), [
+    ["Supervisor", "could not read the gate on main before the next job: SonarQube returned HTTP 503; going on with the last known gate"]
+  ]);
+});
+
 test("a failed or throwing Discord post is logged once as a Supervisor line and the shift goes on", async (context) => {
   const root = await makeRoot(context);
   const clock = fakeClock();

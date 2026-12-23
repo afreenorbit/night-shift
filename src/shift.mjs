@@ -433,39 +433,73 @@ export async function runShift({
         };
         skipped.push({ name, reason });
       }
+      await applyMainGate(mainGate, at, {
+        // A check logs the failed gate on every check while it stays red; the card is still posted once.
+        logWhileRed: true,
+        afterUpdate: async () => {
+          state.checks.push({
+            number, at: iso(at), final, minutesSinceStart: Math.round(minutesSinceStart), mainGate: mainGate.status,
+            queued, skipped: skipped.map(({ name }) => name), waiting: waitingCount, durationMs: output.durationMs ?? null
+          });
+          await save();
+
+          const news = [];
+          if (queued.length > 0) news.push(`queued ${queued.map((name) => `\`${name}\` (keep ${kept(state.flags[name].keep)})`).join(", ")}`);
+          if (skipped.length > 0) news.push(`skipped ${skipped.map(({ name }) => `\`${name}\``).join(", ")}`);
+          await log("Supervisor", `${final ? "final check" : `check ${number}`}: ${news.length > 0 ? news.join("; ") : "nothing new"}; ` +
+            `${waitingCount} waiting for approval; main gate ${mainGate.status}`, {
+            check: number, queued, skipped: skipped.map(({ name }) => name), waiting: waitingCount, mainGate: mainGate.status
+          });
+          for (const { name, reason } of skipped) await log("Supervisor", `skipped \`${name}\`: ${reason}`, { flag: name });
+        }
+      });
+      if (!final && !gateBlocked) await planJanitor(at);
+      return true;
+    }
+
+    /**
+     * What follows a reading of the gate on main, from a check or just before a job starts: records it in
+     * `state.mainGate` and `gateBlocked`, runs `afterUpdate`, then, when the gate is red, logs it (when it turns
+     * red, or on every reading with `logWhileRed`) and posts the Discord card once, when it turns red.
+     */
+    async function applyMainGate(mainGate, at, { afterUpdate, logWhileRed = false } = {}) {
       state.mainGate = { status: mainGate.status, at: iso(at), url: mainGate.url ?? null, metrics: mainGate.metrics ?? [] };
       const gateWasBlocked = gateBlocked;
       gateBlocked = mainGate.status === "failed";
-      state.checks.push({
-        number, at: iso(at), final, minutesSinceStart: Math.round(minutesSinceStart), mainGate: mainGate.status,
-        queued, skipped: skipped.map(({ name }) => name), waiting: waitingCount, durationMs: output.durationMs ?? null
+      if (afterUpdate) await afterUpdate();
+      if (!gateBlocked || (gateWasBlocked && !logWhileRed)) return;
+      await log("SonarQube", `the gate on main failed${mainGate.metrics?.length ? ` (${mainGate.metrics.join(", ")})` : ""}; no new flags start until it passes`, {
+        mainGate: "failed"
       });
-      await save();
-
-      const news = [];
-      if (queued.length > 0) news.push(`queued ${queued.map((name) => `\`${name}\` (keep ${kept(state.flags[name].keep)})`).join(", ")}`);
-      if (skipped.length > 0) news.push(`skipped ${skipped.map(({ name }) => `\`${name}\``).join(", ")}`);
-      await log("Supervisor", `${final ? "final check" : `check ${number}`}: ${news.length > 0 ? news.join("; ") : "nothing new"}; ` +
-        `${waitingCount} waiting for approval; main gate ${mainGate.status}`, {
-        check: number, queued, skipped: skipped.map(({ name }) => name), waiting: waitingCount, mainGate: mainGate.status
-      });
-      for (const { name, reason } of skipped) await log("Supervisor", `skipped \`${name}\`: ${reason}`, { flag: name });
-      if (gateBlocked) {
-        await log("SonarQube", `the gate on main failed${mainGate.metrics?.length ? ` (${mainGate.metrics.join(", ")})` : ""}; no new flags start until it passes`, {
-          mainGate: "failed"
+      // Posted when the gate turns red, not on every reading while it stays red.
+      if (!gateWasBlocked) {
+        const metrics = mainGate.metrics?.length ? ` (${mainGate.metrics.join(", ")})` : "";
+        await notify(`🚦 The SonarQube gate on main is failing${metrics}. No new flags start until it passes.`, {
+          title: "🚦 The SonarQube gate on main is failing", color: COLORS.held,
+          description: `Failing${metrics}. No new flags start until it passes.`,
+          url: sonarLink("main") ?? undefined,
+          fields: sonarLink("main") ? [{ name: "SonarQube", value: `[main gate](${sonarLink("main")})` }] : []
         });
-        // Posted when the gate turns red, not on every check while it stays red.
-        if (!gateWasBlocked) {
-          const metrics = mainGate.metrics?.length ? ` (${mainGate.metrics.join(", ")})` : "";
-          await notify(`🚦 The SonarQube gate on main is failing${metrics}. No new flags start until it passes.`, {
-            title: "🚦 The SonarQube gate on main is failing", color: COLORS.held,
-            description: `Failing${metrics}. No new flags start until it passes.`,
-            url: sonarLink("main") ?? undefined,
-            fields: sonarLink("main") ? [{ name: "SonarQube", value: `[main gate](${sonarLink("main")})` }] : []
-          });
-        }
       }
-      if (!final && !gateBlocked) await planJanitor(at);
+    }
+
+    /**
+     * Reads the gate on main just before a queued job starts, so a red main stops the next merge without
+     * waiting for the next check. Not a check: nothing goes into `state.checks`. A reading that throws is
+     * logged and the last known gate stands.
+     */
+    async function rereadMainGate() {
+      let mainGate;
+      try {
+        mainGate = await deps.readMainGate();
+        if (typeof mainGate?.status !== "string") throw new Error("the reading has no status");
+      } catch (error) {
+        await log("Supervisor", `could not read the gate on main before the next job: ${error.message}; going on with the last known gate`, {
+          error: true
+        });
+        return;
+      }
+      await applyMainGate(mainGate, clock(), { afterUpdate: save });
     }
 
     /**
@@ -780,14 +814,17 @@ export async function runShift({
     let lastCheck = -Infinity;
     for (;;) {
       if (clock() >= endMs) break;
+      // True when this turn's check has just read the gate on main.
+      let gateRead = false;
       if (clock() - lastCheck >= intervalMs) {
         lastCheck = clock();
-        await check();
+        gateRead = (await check()) === true;
       }
       if (clock() >= endMs) break;
       // Flags always go before janitor jobs.
       const nextFlag = Object.entries(state.flags).find(([, entry]) => entry.state === "queued")?.[0];
       const nextJob = nextFlag ? null : Object.entries(state.jobs).find(([, entry]) => entry.state === "queued")?.[0];
+      if ((nextFlag || nextJob) && !gateBlocked && !gateRead) await rereadMainGate();
       if ((nextFlag || nextJob) && !gateBlocked) {
         if (nextFlag) await runFlag(nextFlag, { resume: false });
         else await runJob(nextJob, { resume: false });

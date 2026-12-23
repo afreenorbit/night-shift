@@ -1,0 +1,73 @@
+Night Shift plug test during a repair: SonarQube sends the first flag back, the plug is pulled while Tirion's
+repair is half written, and the restarted shift must drop that half and repair again.
+Everything runs offline in a temporary folder: fake Tirion, fake GitHub and SonarQube, scripted model, local git remote.
+
+1. Setting up a throwaway repository with a copy of test/fixtures/sample-app/ in <temp>\night-shift-plug-test-FgD3n0
+2. Starting the shift (SonarQube rejects the first commit it analyses with one issue)
+     | 13:13:47  Supervisor shift plug-test started: 0.5 h, a check every 10 min
+     | 13:13:47  Supervisor check 1: queued old_checkout_flow (keep on); skipped ml_recommendations, legacy_tax_table, gift_wrap_option, checkout_v2, guildgate_kill_switch; 5 waiting for approval; main gate passed
+     | 13:13:47  Supervisor skipped ml_recommendations: inconsistent or invalid environment states
+     | 13:13:47  Supervisor skipped legacy_tax_table: retirement has not been approved
+     | 13:13:47  Supervisor skipped gift_wrap_option: retirement has not been approved
+     | 13:13:47  Supervisor skipped checkout_v2: retirement has not been approved
+     | 13:13:47  Supervisor skipped guildgate_kill_switch: excluded control flag
+     | 13:13:47  Supervisor starting old_checkout_flow (keep on)
+     | 13:13:47  Scout      found 7 mentions of old_checkout_flow in 4 files
+     | 13:13:47  Scout      The flag is checked in checkout.mjs and shipping.mjs; keep the on branches and drop the legacy tests.
+     | 13:13:48  Supervisor opened worktree on night-shift/old_checkout_flow
+     | 13:13:50  Tirion     removed old_checkout_flow in 4 files (round 1, sess_plugtest_mxztthpr)
+     | 13:13:50  Checks     scope ok, npm test passed (round 1)
+     | 13:13:50  Tirion     change for old_checkout_flow ready after 1 round (sess_plugtest_mxztthpr)
+     | 13:13:51  Supervisor pushed night-shift/old_checkout_flow at 46786be
+     | 13:13:51  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 13:13:51  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at 46786be in PR #1 (up to 25 min)
+     | 13:13:55  Checks     GitHub Actions passed on night-shift/old_checkout_flow at 46786be
+     | 13:13:55  SonarQube  PR #1 gate failed, 1 open issue on the pull request (46786be)
+     | 13:13:55  Supervisor SonarQube fix round 1 of 2: sending 1 issue to Tirion
+
+3. Pulled the plug in the publish step of flag old_checkout_flow, during its SonarQube repair round (taskkill /F, no clean-up)
+   Half a repair in the worktree: "half a repair" in sample-app/src/cart.mjs, new sample-app/src/half-repair.mjs
+   Finished before the kill: scan, scout, workspace, build
+
+4. Restarting the same command (Tirion now writes the whole repair)
+     | 13:14:03  Supervisor took over the lock from process 21804, which is no longer running
+     | 13:14:03  Supervisor process stopped earlier; resuming (restart 1): old_checkout_flow after step build
+     | 13:14:04  Supervisor restarted during publishing: night-shift/old_checkout_flow was already pushed at 46786be, 0 repair rounds used; dropped the unfinished repair in sample-app/src/cart.mjs, sample-app/src/half-repair.mjs
+     | 13:14:05  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 13:14:05  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at 46786be in PR #1 (up to 25 min)
+     | 13:14:09  Checks     GitHub Actions passed on night-shift/old_checkout_flow at 46786be
+     | 13:14:09  SonarQube  PR #1 gate failed, 1 open issue on the pull request (46786be)
+     | 13:14:09  Supervisor SonarQube fix round 1 of 2: sending 1 issue to Tirion
+     | 13:14:12  Tirion     removed old_checkout_flow in 5 files (SonarQube fix round 1, sess_plugtest_mxztty0l)
+     | 13:14:12  Checks     scope ok, npm test passed (SonarQube fix round 1)
+     | 13:14:13  Supervisor pushed night-shift/old_checkout_flow at c559901
+     | 13:14:13  Supervisor pull request #1 for night-shift/old_checkout_flow: https://github.com/night-shift/plug-test/pull/1
+     | 13:14:13  SonarQube  waiting for the analysis of night-shift/old_checkout_flow at c559901 in PR #1 (up to 25 min)
+     | 13:14:17  Checks     GitHub Actions passed on night-shift/old_checkout_flow at c559901
+     | 13:14:17  SonarQube  PR #1 gate passed, 0 open issues on the pull request (c559901)
+     | 13:14:17  SonarQube  pull request gate passed, 0 open issues on night-shift/old_checkout_flow at c559901 (1 fix round) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 13:14:17  Gatekeeper The SonarQube pull request gate passed with no open issues, so the change may be merged.
+     | 13:14:19  Merger     merged old_checkout_flow into main as a8a9731 (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 13:14:19  Reviewer   The flag was removed, the checks and the SonarQube gate passed, and the change was merged into main.
+     | 13:14:19  Supervisor old_checkout_flow finished: merged
+     | 13:14:19  Supervisor old_checkout_flow is merged (a8a9731 on main) (PR #1: https://github.com/night-shift/plug-test/pull/1)
+     | 13:14:20  Supervisor check 2: nothing new; 5 waiting for approval; main gate passed
+     | 13:14:20  Supervisor check 3: nothing new; 5 waiting for approval; main gate passed
+     | 13:14:20  Supervisor check 4: nothing new; 5 waiting for approval; main gate passed
+     | 13:14:21  Supervisor final check: nothing new; 5 waiting for approval; main gate passed
+     | 13:14:21  Supervisor shift over: 1 merged, 0 blocked, 0 failed, 5 skipped, 0 not started; 5 checks, 1 restarts
+
+5. Verdict
+   [ok]   the restarted shift ran to the end
+   [ok]   the crew was killed in the publish step while the repair was unfinished ("half a repair" in sample-app/src/cart.mjs, new sample-app/src/half-repair.mjs, no repair commit pushed yet)
+   [ok]   after the restart the log names the dropped files: "restarted during publishing: night-shift/old_checkout_flow was already pushed at 46786be, 0 repair rounds used; dropped the unfinished repair in sample-app/src/cart.mjs, sample-app/src/half-repair.mjs"
+   [ok]   no commit that reached the remote holds "half a repair" or sample-app/src/half-repair.mjs (4 commits of main and night-shift/old_checkout_flow)
+   [ok]   the repair round ran again after the restart: cut off once, then whole, and counted as one fix round
+   [ok]   old_checkout_flow was merged exactly once: one pull request, one commit on main (a8a9731)
+   [ok]   steps that ran before the kill: scan, scout, workspace, build
+   [ok]   no step that finished before the kill started again
+   [ok]   the shift resumed old_checkout_flow once, from the publish step it was killed in
+   [ok]   each of the 9 steps finished exactly once (workflow.step.finished in events.jsonl)
+   [ok]   each tool call finished exactly once in the tool journal (5 calls)
+
+PASS: the shift survived a hard kill in the middle of a repair, dropped the unfinished repair and shipped only the whole one (41.4 s).
