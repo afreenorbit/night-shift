@@ -2,10 +2,14 @@
 // workspace operations on a temporary repository, the fake Tirion in ./fake-tirion.mjs, the fake GitHub pull
 // request API in ./fake-github.mjs, a fake SonarQube that passes every gate after a short delay, GitHub
 // Actions checks that pass, and a scripted Omega model. Nothing here reaches the network.
-// Usage: node scripts/plug-test/demo-shift.mjs <work-directory>
+// With PLUG_TEST_SONAR_STATE set (`plug-test --during-repair`), SonarQube instead rejects the first commit it
+// analyses (a failed gate with one open issue) and accepts every other commit; what it saw is kept in that file,
+// so a killed and restarted shift sees the same verdicts.
+// Usage: node scripts/plug-test/demo-shift.mjs <work-directory> [<step to stop before>]
 //   <work-directory>/repo   a clone of a local bare remote holding a copy of test/fixtures/sample-app/
 //   <work-directory>/crew   where runs/<shift>/ is written
 // Running it again with the same directory resumes the shift, exactly like `npm run shift`.
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { functionModel } from "@future-agi/omega-core/testing";
@@ -27,9 +31,54 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** The one issue the rejecting SonarQube finds on the first commit it analyses. */
+const REJECTED_ISSUE = {
+  key: "PLUG-1", rule: "javascript:S1481", severity: "MINOR", type: "CODE_SMELL",
+  message: "Remove the declaration of the unused local variable.", file: "sample-app/src/cart.mjs", line: 1
+};
+
+/**
+ * A SonarQube that rejects the first commit it analyses and accepts the others. `stateFile` keeps that commit and
+ * the commit last analysed for each pull request, which the gate and the issues are read for.
+ */
+function rejectingSonar(stateFile, passed) {
+  const load = async () => {
+    try {
+      return JSON.parse(await readFile(stateFile, "utf8"));
+    } catch (error) {
+      if (error.code === "ENOENT") return { rejected: null, analysed: {} };
+      throw error;
+    }
+  };
+  const save = async (state) => {
+    const temporary = `${stateFile}.${process.pid}.tmp`;
+    await writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`);
+    await rename(temporary, stateFile);
+  };
+  const rejects = async (pullRequestNumber) => {
+    const state = await load();
+    return Boolean(state.rejected) && state.analysed[pullRequestNumber] === state.rejected;
+  };
+  return {
+    waitForPullRequestAnalysis: async ({ pullRequestNumber, revision }) => {
+      await delay(SONAR_DELAY_MS);
+      const state = await load();
+      state.rejected ??= revision;
+      state.analysed[pullRequestNumber] = revision;
+      await save(state);
+      return { status: "analysed", attempts: 1 };
+    },
+    readPullRequestGate: async ({ pullRequestNumber }) => ((await rejects(pullRequestNumber))
+      ? { status: "failed", failedConditions: [{ metric: "new_violations", actual: "1", threshold: "0" }], url: SONAR_DASHBOARD }
+      : { ...passed }),
+    readPullRequestIssues: async ({ pullRequestNumber }) => ((await rejects(pullRequestNumber)) ? [{ ...REJECTED_ISSUE }] : [])
+  };
+}
+
 /**
  * The crew's deps: real git in `<work>/repo`, the fake Tirion, pull requests on the fake GitHub (merged into
- * `<work>/remote.git`), and a SonarQube and GitHub Actions that always pass.
+ * `<work>/remote.git`), GitHub Actions that always pass and a SonarQube that always passes (or, with
+ * PLUG_TEST_SONAR_STATE, rejects the first commit).
  */
 function demoDeps(work, stopBefore) {
   const real = createCrewDeps({
@@ -57,7 +106,8 @@ function demoDeps(work, stopBefore) {
     },
     waitForBranchChecks: async () => ({ status: "passed", failedJobs: [], url: GITHUB_ACTIONS, attempts: 1 }),
     readPullRequestGate: async () => ({ ...passed }),
-    readPullRequestIssues: async () => []
+    readPullRequestIssues: async () => [],
+    ...(process.env.PLUG_TEST_SONAR_STATE ? rejectingSonar(process.env.PLUG_TEST_SONAR_STATE, passed) : {})
   };
 }
 

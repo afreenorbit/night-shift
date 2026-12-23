@@ -344,12 +344,12 @@ function issueCount(entry) {
 function janitorSections(out, jobs, repository) {
   if (jobs.length === 0) return;
   out.push("", "## SonarQube janitor", "");
-  out.push("| Job | File | Outcome | Pull request | Commit on main | SonarQube PR gate | Issues fixed | Tirion rounds |");
-  out.push("|---|---|---|---|---|---|---|---|");
+  out.push("| Job | File | Outcome | Pull request | Commit on main | SonarQube PR gate | Issues fixed | Tirion rounds | SonarQube fix rounds |");
+  out.push("|---|---|---|---|---|---|---|---|---|");
   for (const entry of jobs) {
     const result = entry.result ?? {};
     out.push(`| ${code(entry.name)} | ${code(entry.file)} | ${entry.state} | ${prLink(entry)} | ${commitLink(result, repository)} | ${cell(branchGate(result))} | ` +
-      `${issueCount(entry)} | ${result.build?.rounds ?? "—"} |`);
+      `${issueCount(entry)} | ${result.build?.rounds ?? "—"} | ${result.publish?.fixRounds ?? "—"} |`);
   }
   out.push("", "## SonarQube issues fixed", "");
   const fixed = jobs.flatMap((entry) => (entry.state === "merged" ? (entry.result?.fixedIssues ?? []).map((issue) => ({ issue, entry })) : []));
@@ -481,8 +481,18 @@ function pauseBullet(pauses) {
   return `${pauses.length} pauses with no checks, ${total} in all`;
 }
 
-function needsYouBullet(pending, stuck) {
-  const wanted = [];
+/**
+ * `fix the failing SonarQube gate on main (<metrics>)` when the last known gate on main failed, else null: a red
+ * main blocks new flags until a person fixes it.
+ */
+export function mainGateAsk(state) {
+  if (state.mainGate?.status !== "failed") return null;
+  const metrics = (state.mainGate.metrics ?? []).filter(Boolean);
+  return `fix the failing SonarQube gate on main${metrics.length > 0 ? ` (${metrics.join(", ")})` : ""}`;
+}
+
+function needsYouBullet(pending, stuck, gateAsk) {
+  const wanted = gateAsk ? [gateAsk] : [];
   if (pending.length > 0) wanted.push(`react ✅ on ${plural(pending.length, "flag")} in Discord`);
   for (const entry of stuck) {
     wanted.push(`look at ${entry.state} ${code(entry.name)}${prOf(entry) ? ` ${prLink(entry)}` : ""}`);
@@ -501,6 +511,7 @@ export function handoverCard(state, { discordApprovals, now = Date.now() } = {})
   const pending = pendingApprovals(state, discordApprovals);
   const stuck = entries.filter((entry) => isStuck(entry));
   const gate = state.mainGate?.status ?? "unknown";
+  const gateAsk = mainGateAsk(state);
   const bullets = [
     mergedBullet(state, flags, jobs, pending),
     stuckBullet(entries),
@@ -508,12 +519,12 @@ export function handoverCard(state, { discordApprovals, now = Date.now() } = {})
     restartBullet(state.restarts ?? []),
     pauseBullet(findPauses(state)),
     `SonarQube quality gate on main: ${gate.charAt(0).toUpperCase()}${gate.slice(1)}`,
-    needsYouBullet(pending, stuck)
+    needsYouBullet(pending, stuck, gateAsk)
   ].filter(Boolean);
   return {
     greeting: `${greeting(now)}. Here is what happened while you were away:`,
     bullets,
-    needsHuman: pending.length > 0 || stuck.length > 0
+    needsHuman: Boolean(gateAsk) || pending.length > 0 || stuck.length > 0
   };
 }
 
@@ -596,9 +607,11 @@ export function renderMorningReport(state, { shiftDir, discordApprovals, now = D
   out.push("", "## Needs a human", "");
   const stuck = [...flags, ...jobs].filter((entry) => isStuck(entry));
   const pending = pendingApprovals(state, discordApprovals);
-  if (stuck.length === 0 && pending.length === 0) {
+  const gateAsk = mainGateAsk(state);
+  if (!gateAsk && stuck.length === 0 && pending.length === 0) {
     out.push("Nothing is waiting for you.");
   } else {
+    if (gateAsk) out.push(`- ${gateAsk.charAt(0).toUpperCase()}${gateAsk.slice(1)}: no new flag starts while it fails.`);
     for (const entry of stuck) {
       const branch = entry.result?.branch ?? entry.result?.publish?.branch ?? `night-shift/${entry.name}`;
       const pr = prOf(entry) ? ` Pull request: ${prLink(entry)}.` : "";

@@ -53,12 +53,13 @@ test("a clean flag goes from scan to merge, with each step recorded", async (con
   assert.equal(model.calls, 3);
 
   assert.deepEqual(fake.names(), [
-    "grepFlag", "openWorkspace", "runTirion", "checkScope", "runTests", "commitAndPush",
+    "grepFlag", "openWorkspace", "runTirion", "checkScope", "runTests", "resumePublished", "commitAndPush",
     "findOrOpenPullRequest", "waitForPullRequestAnalysis", "waitForBranchChecks", "readPullRequestGate", "readPullRequestIssues",
     "getPullRequest", "readPullRequestGate", "readPullRequestIssues", "mergePullRequest", "updateLocalMain", "closeWorkspace"
   ]);
   const call = (name) => fake.calls.find((entry) => entry.name === name).args;
   assert.equal(call("openWorkspace").dir, join(directory, "work"));
+  assert.deepEqual(call("resumePublished"), { dir: join(directory, "work"), flag: "rounding_v2" });
   assert.equal(call("runTirion").storePath, join(directory, "subagents.json"));
   assert.match(call("runTirion").task, /SCOUT BRIEF: pricing\.mjs keeps the on branch/);
   assert.match(call("runTirion").task, /- sample-app\/src\/pricing\.mjs/);
@@ -206,6 +207,69 @@ test("a gate that passes after one fix round is merged", async (context) => {
   assert.equal(result.publish.sha, "2".repeat(40));
   assert.deepEqual(result.publish.tirionSessions, ["sess_2"]);
   assert.equal(fake.count("mergePullRequest"), 1);
+});
+
+/** commitAndPush of the fake deps, also recording each push's repairBase in `pushes`. */
+function recordPushes(fake) {
+  const pushes = [];
+  const publish = fake.deps.commitAndPush;
+  fake.deps.commitAndPush = async (args) => {
+    pushes.push({ message: args.message, repairBase: args.repairBase });
+    return publish(args);
+  };
+  return pushes;
+}
+
+test("a restart inside a repair round takes the pushed commit, drops the half repair and allows only the rounds left", async (context) => {
+  const directory = await tempDir(context);
+  const pushed = "a".repeat(40);
+  const fake = createFakeDeps({
+    gates: [failedGate], issues: [[sampleIssue]],
+    resumed: [{ published: true, sha: pushed, repairs: 1, discarded: ["sample-app/src/half.mjs"] }]
+  });
+  const pushes = recordPushes(fake);
+  const logs = [];
+  const outcome = await runFlagWorkflow({
+    directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps,
+    log: (role, message) => { logs.push(`${role}: ${message}`); }
+  });
+  const result = outcome.output;
+  assert.deepEqual(pushes, [{ message: "Fix SonarQube findings for rounding_v2 (round 2)", repairBase: pushed }],
+    "nothing is pushed before the checks of the pushed commit are read");
+  assert.equal(fake.names().indexOf("resumePublished") < fake.names().indexOf("findOrOpenPullRequest"), true);
+  assert.equal(fake.calls.find(({ name }) => name === "waitForPullRequestAnalysis").args.revision, pushed);
+  assert.ok(logs.includes("Supervisor: restarted during publishing: night-shift/rounding_v2 was already pushed at aaaaaaa, " +
+    "1 repair round used; dropped the unfinished repair in sample-app/src/half.mjs"), logs.join("\n"));
+  assert.ok(logs.includes("Supervisor: SonarQube fix round 2 of 2: sending 1 issue to Tirion"), logs.join("\n"));
+  assert.ok(!logs.some((line) => line.includes("fix round 1 of 2")), "the round used before the restart is not run again");
+  assert.equal(fake.count("runTirion"), 2, "the build and one repair round");
+  assert.equal(result.outcome, "blocked");
+  assert.equal(result.publish.status, "failed");
+  assert.equal(result.publish.fixRounds, 2);
+  assert.match(result.publish.reason, /after 2 SonarQube fix rounds$/);
+  assert.equal(result.merge.status, "held");
+  assert.equal(fake.count("mergePullRequest"), 0);
+});
+
+test("a failure to check what was already pushed stops the flag before anything is pushed", async (context) => {
+  const directory = await tempDir(context);
+  const fake = createFakeDeps({
+    overrides: { resumePublished: async () => { throw new Error("git fetch failed: no route to origin"); } }
+  });
+  const logs = [];
+  const outcome = await runFlagWorkflow({
+    directory, flag: "rounding_v2", keep: true, model: crewModel(), deps: fake.deps,
+    log: (role, message) => { logs.push(`${role}: ${message}`); }
+  });
+  const result = outcome.output;
+  const reason = "could not check whether night-shift/rounding_v2 was already pushed: git fetch failed: no route to origin";
+  assert.equal(result.publish.status, "failed");
+  assert.equal(result.publish.reason, reason);
+  assert.equal(result.publish.sha, null);
+  assert.ok(logs.includes(`Supervisor: ${reason}`), logs.join("\n"));
+  assert.equal(result.outcome, "blocked");
+  assert.equal(result.merge.status, "held");
+  for (const name of ["commitAndPush", "findOrOpenPullRequest", "mergePullRequest"]) assert.equal(fake.count(name), 0, name);
 });
 
 test("no SonarQube analysis within 25 minutes blocks the flag", async (context) => {

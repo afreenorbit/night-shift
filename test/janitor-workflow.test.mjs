@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { functionModel } from "@future-agi/omega-core/testing";
 import { declinedReason, SONAR_WAIT_MS } from "../src/crew-kit.mjs";
 import { matchTargetedIssues, runJanitorWorkflow } from "../src/janitor-workflow.mjs";
-import { createFakeDeps, failedChecks, failedGate, mainIssues, passedChecks } from "./helpers/fake-crew.mjs";
+import { createFakeDeps, failedChecks, failedGate, mainIssues, passedChecks, passedGate } from "./helpers/fake-crew.mjs";
 
 const file = "sample-app/src/pricing.mjs";
 const targeted = mainIssues.filter((issue) => issue.file === file);
@@ -44,13 +44,15 @@ test("a janitor job fixes one file's issues and merges only on a passed gate wit
   assert.equal(result.workspaceClosed, true);
 
   assert.deepEqual(fake.names(), [
-    "openWorkspace", "runTirion", "checkJanitorScope", "runTests", "commitAndPush",
+    "openWorkspace", "runTirion", "checkJanitorScope", "runTests", "resumePublished", "commitAndPush",
     "findOrOpenPullRequest", "waitForPullRequestAnalysis", "waitForBranchChecks", "readPullRequestGate", "readPullRequestIssues",
     "getPullRequest", "readPullRequestGate", "readPullRequestIssues", "mergePullRequest", "updateLocalMain", "closeWorkspace"
   ]);
   const call = (name) => fake.calls.find((entry) => entry.name === name).args;
   assert.deepEqual(call("openWorkspace"), { dir: join(directory, "work"), flag: "sonar-pricing" });
-  assert.deepEqual(call("checkJanitorScope"), { dir: join(directory, "work"), file });
+  assert.deepEqual(call("resumePublished"), { dir: join(directory, "work"), flag: "sonar-pricing" });
+  assert.deepEqual(call("checkJanitorScope"), { dir: join(directory, "work"), file, job: "sonar-pricing" });
+  assert.ok(fake.calls.filter(({ name }) => name === "checkJanitorScope").every(({ args }) => args.job === "sonar-pricing"));
   assert.deepEqual(call("readPullRequestIssues"), { pullRequestNumber: 1 });
   assert.deepEqual(call("waitForPullRequestAnalysis"), { pullRequestNumber: 1, revision: "1".repeat(40), timeoutMs: SONAR_WAIT_MS });
   assert.equal(call("findOrOpenPullRequest").title, "SonarQube janitor: fix 2 issues in sample-app/src/pricing.mjs");
@@ -79,16 +81,34 @@ test("a janitor job fixes one file's issues and merges only on a passed gate wit
   assert.equal(fake.count("openWorkspace"), 1, "a finished job is not run again");
 });
 
-test("a targeted issue still open on the branch blocks the job, even under a new key", async (context) => {
+test("a targeted issue still open on the branch, even under a new key, gets a SonarQube repair round", async (context) => {
+  const reKeyed = { ...targeted[0], key: "BRANCH-9", line: 40 };
+  const fake = createFakeDeps({ issues: [[reKeyed], []] });
+  const result = (await run(await tempDir(context), fake)).output;
+  assert.equal(result.outcome, "merged");
+  assert.equal(result.publish.fixRounds, 1);
+  assert.deepEqual(result.publish.history.map((entry) => entry.fix?.kind ?? null), ["sonar", null]);
+  assert.deepEqual(result.publish.history[0].issueRules, ["javascript:S1488"]);
+  assert.equal(result.publish.history[0].issues, 1);
+  const fixTask = fake.calls.filter(({ name }) => name === "runTirion")[1].args.task;
+  assert.match(fixTask, /- sample-app\/src\/pricing\.mjs:38 \[MINOR\] javascript:S1488:/);
+  assert.doesNotMatch(fixTask, /javascript:S1135/, "only the issue still open is sent");
+  assert.match(fixTask, /Repair round: leave the test directory unchanged\. If tests must change, explain why for human review\.$/);
+  assert.deepEqual(result.fixedIssues, targeted);
+});
+
+test("a targeted issue still open after two repair rounds blocks the job", async (context) => {
   const directory = await tempDir(context);
   const reKeyed = { ...targeted[0], key: "BRANCH-9", line: 40 };
   const fake = createFakeDeps({ issues: [[reKeyed]] });
   const result = (await run(directory, fake)).output;
   assert.equal(result.outcome, "blocked");
   assert.equal(result.publish.status, "failed");
+  assert.equal(result.publish.fixRounds, 2);
   assert.deepEqual(result.publish.fixedIssues, [targeted[1]]);
   assert.deepEqual(result.publish.remainingIssues, [targeted[0]]);
-  assert.match(result.publish.reason, /^1 of the 2 targeted issues is still open on night-shift\/sonar-pricing$/);
+  assert.match(result.publish.reason, /^1 of the 2 targeted issues is still open on night-shift\/sonar-pricing after 2 SonarQube fix rounds$/);
+  assert.equal(fake.count("runTirion"), 3);
   assert.equal(result.merge.status, "held");
   assert.deepEqual(result.fixedIssues, [], "nothing counts as fixed until it reaches main");
   assert.deepEqual(result.remainingIssues, targeted);
@@ -97,27 +117,153 @@ test("a targeted issue still open on the branch blocks the job, even under a new
   assert.equal(fake.count("closeWorkspace"), 0);
 });
 
-test("any other issue on the pull request blocks the job", async (context) => {
+test("any other issue on the pull request blocks the job once the repair rounds are used up", async (context) => {
   const other = { key: "N-1", rule: "javascript:S1481", message: "Remove unused variable", file: "sample-app/test/pricing.test.mjs", line: 2 };
   const fake = createFakeDeps({ issues: [[other]] });
   const result = (await run(await tempDir(context), fake)).output;
   assert.equal(result.outcome, "blocked");
-  assert.equal(result.publish.reason, "the pull request has 1 other open SonarQube issue");
+  assert.equal(result.publish.reason, "the pull request has 1 other open SonarQube issue after 2 SonarQube fix rounds");
   assert.deepEqual(result.publish.otherIssues, [other]);
+  assert.equal(fake.count("mergePullRequest"), 0);
+  // No issue is left in the file: the original issues go to Tirion, the other file's issue as a failure.
+  const fixTask = fake.calls.filter(({ name }) => name === "runTirion")[1].args.task;
+  assert.match(fixTask, /- sample-app\/src\/pricing\.mjs:38 \[MINOR\] javascript:S1488:/);
+  assert.match(fixTask, /- sample-app\/src\/pricing\.mjs:4 \[INFO\] javascript:S1135:/);
+  assert.match(fixTask, /## Previous attempt failed[\s\S]*SonarQube issue on the pull request in sample-app\/test\/pricing\.test\.mjs:2 javascript:S1481: Remove unused variable/);
+});
+
+test("a cleanup rejected by SonarQube is repaired in a fix round and merged", async (context) => {
+  const fake = createFakeDeps({ gates: [failedGate, passedGate] });
+  const logs = [];
+  const result = (await run(await tempDir(context), fake, { log: (role, message) => { logs.push(`${role}: ${message}`); } })).output;
+  assert.equal(result.outcome, "merged");
+  assert.equal(result.publish.status, "passed");
+  assert.equal(result.publish.fixRounds, 1);
+  assert.equal(result.publish.sha, "2".repeat(40));
+  assert.deepEqual(result.publish.history.map((entry) => entry.gate), ["failed", "passed"]);
+  assert.equal(result.publish.history[0].fix.kind, "sonar");
+  assert.deepEqual(result.publish.tirionSessions, ["sess_2"]);
+  assert.deepEqual(result.fixedIssues, targeted);
+  assert.equal(fake.count("mergePullRequest"), 1);
+  assert.deepEqual(fake.calls.filter(({ name }) => name === "commitAndPush").map(({ args }) => args.message), [
+    "SonarQube janitor: fix 2 issues in sample-app/src/pricing.mjs",
+    "SonarQube janitor: fix SonarQube findings in sample-app/src/pricing.mjs (round 1)"
+  ]);
+  const fixTask = fake.calls.filter(({ name }) => name === "runTirion")[1].args.task;
+  assert.match(fixTask, /Fix the open SonarQube issues listed below in `sample-app\/src\/pricing\.mjs`/);
+  assert.match(fixTask, /SonarQube quality gate condition new_coverage is 61\.0 \(threshold 80\)/);
+  assert.match(fixTask, /Repair round: leave the test directory unchanged/);
+  assert.ok(logs.includes("Supervisor: SonarQube fix round 1 of 2: sending 0 issues to Tirion"), logs.join("\n"));
+  assert.ok(logs.some((line) => /^SonarQube: pull request gate passed, 2 of 2 targeted issues gone on night-shift\/sonar-pricing at 2222222 \(1 fix round\)/.test(line)), logs.join("\n"));
+});
+
+test("a cleanup still rejected after two SonarQube fix rounds is blocked and not merged", async (context) => {
+  const other = { key: "N-1", rule: "javascript:S1481", message: "Remove unused variable", file, line: 2 };
+  const fake = createFakeDeps({ gates: [failedGate], issues: [[other]] });
+  const logs = [];
+  const result = (await run(await tempDir(context), fake, { log: (role, message) => { logs.push(`${role}: ${message}`); } })).output;
+  assert.equal(result.outcome, "blocked");
+  assert.equal(result.publish.fixRounds, 2);
+  assert.equal(result.publish.sha, "3".repeat(40));
+  assert.equal(result.publish.reason, "the pull request gate is failed and the pull request has 1 other open SonarQube issue after 2 SonarQube fix rounds");
+  assert.deepEqual(result.publish.history.map((entry) => entry.fix?.kind ?? null), ["sonar", "sonar", null]);
+  assert.deepEqual(result.publish.history[0].issueRules, ["javascript:S1481"]);
+  assert.equal(result.merge.status, "held");
+  assert.equal(fake.count("runTirion"), 3);
+  assert.equal(fake.count("mergePullRequest"), 0);
+  assert.deepEqual(result.fixedIssues, []);
+  assert.ok(logs.includes("Supervisor: SonarQube fix round 2 of 2: sending 1 issue to Tirion"), logs.join("\n"));
+  // The other issue is in the file: it is the issue Tirion fixes.
+  const fixTask = fake.calls.filter(({ name }) => name === "runTirion")[1].args.task;
+  assert.match(fixTask, /- sample-app\/src\/pricing\.mjs:2 \[\w+\] javascript:S1481: Remove unused variable/);
+  assert.doesNotMatch(fixTask, /javascript:S1488/);
+});
+
+/** commitAndPush of the fake deps, also recording each push's repairBase in `pushes`. */
+function recordPushes(fake) {
+  const pushes = [];
+  const publish = fake.deps.commitAndPush;
+  fake.deps.commitAndPush = async (args) => {
+    pushes.push({ message: args.message, repairBase: args.repairBase });
+    return publish(args);
+  };
+  return pushes;
+}
+
+test("a janitor job restarted inside a repair round takes the pushed commit, drops the half repair and allows only the rounds left", async (context) => {
+  const pushed = "a".repeat(40);
+  const fake = createFakeDeps({
+    gates: [failedGate],
+    resumed: [{ published: true, sha: pushed, repairs: 1, discarded: ["sample-app/src/half.mjs"] }]
+  });
+  const pushes = recordPushes(fake);
+  const logs = [];
+  const result = (await run(await tempDir(context), fake, { log: (role, message) => { logs.push(`${role}: ${message}`); } })).output;
+  assert.deepEqual(pushes, [{ message: "SonarQube janitor: fix SonarQube findings in sample-app/src/pricing.mjs (round 2)", repairBase: pushed }],
+    "nothing is pushed before the checks of the pushed commit are read");
+  assert.equal(fake.calls.find(({ name }) => name === "waitForPullRequestAnalysis").args.revision, pushed);
+  assert.ok(logs.includes("Supervisor: restarted during publishing: night-shift/sonar-pricing was already pushed at aaaaaaa, " +
+    "1 repair round used; dropped the unfinished repair in sample-app/src/half.mjs"), logs.join("\n"));
+  assert.ok(logs.includes("Supervisor: SonarQube fix round 2 of 2: sending 0 issues to Tirion"), logs.join("\n"));
+  assert.ok(!logs.some((line) => line.includes("fix round 1 of 2")), "the round used before the restart is not run again");
+  assert.equal(fake.count("runTirion"), 2, "the build and one repair round");
+  assert.equal(result.outcome, "blocked");
+  assert.equal(result.publish.status, "failed");
+  assert.equal(result.publish.fixRounds, 2);
+  assert.equal(result.publish.reason, "the pull request gate is failed after 2 SonarQube fix rounds");
+  assert.equal(result.merge.status, "held");
   assert.equal(fake.count("mergePullRequest"), 0);
 });
 
-test("a failing branch gate blocks the job although the issues are gone", async (context) => {
-  const directory = await tempDir(context);
-  const fake = createFakeDeps({ gates: [failedGate] });
-  const result = (await run(directory, fake)).output;
+test("a failure to check what was already pushed stops the janitor job before anything is pushed", async (context) => {
+  const fake = createFakeDeps({
+    overrides: { resumePublished: async () => { throw new Error("git fetch failed: no route to origin"); } }
+  });
+  const logs = [];
+  const result = (await run(await tempDir(context), fake, { log: (role, message) => { logs.push(`${role}: ${message}`); } })).output;
+  const reason = "could not check whether night-shift/sonar-pricing was already pushed: git fetch failed: no route to origin";
+  assert.equal(result.publish.status, "failed");
+  assert.equal(result.publish.reason, reason);
+  assert.equal(result.publish.sha, null);
+  assert.ok(logs.includes(`Supervisor: ${reason}`), logs.join("\n"));
   assert.equal(result.outcome, "blocked");
-  assert.equal(result.publish.reason, "the pull request gate is failed");
-  assert.equal(result.publish.fixedIssues.length, 2);
   assert.equal(result.merge.status, "held");
-  assert.equal(fake.count("mergePullRequest"), 0);
-  assert.equal(fake.count("runTirion"), 1, "the janitor has no SonarQube fix rounds");
+  for (const name of ["commitAndPush", "findOrOpenPullRequest", "mergePullRequest"]) assert.equal(fake.count(name), 0, name);
 });
+
+test("a pending gate finishes at once, without a repair round", async (context) => {
+  const fake = createFakeDeps({ gates: [{ status: "pending", failedConditions: [] }] });
+  const result = (await run(await tempDir(context), fake)).output;
+  assert.equal(result.outcome, "blocked");
+  assert.match(result.publish.reason, /^SonarQube analysed 1111111 but gave no gate verdict$/);
+  assert.equal(result.publish.fixRounds, 0);
+  assert.equal(fake.count("runTirion"), 1);
+});
+
+for (const kind of ["sonar", "ci"]) {
+  test(`a janitor ${kind} repair that changes tests is held for a person`, async (context) => {
+    const blocked = async ({ signal }) => {
+      await new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener("abort", resolve, { once: true })));
+      return { status: "cancelled", attempts: 2 };
+    };
+    const fake = createFakeDeps(kind === "sonar" ? { gates: [failedGate] } : { ci: [failedChecks], overrides: { waitForPullRequestAnalysis: blocked } });
+    const publish = fake.deps.commitAndPush;
+    fake.deps.commitAndPush = async (args) => {
+      if (args.repairBase === undefined) return publish(args);
+      assert.equal(args.repairBase, "1".repeat(40));
+      throw Object.assign(new Error("Human review required: repair changed tests"), { code: "REPAIR_CHANGED_TESTS" });
+    };
+    const logs = [];
+    const result = (await run(await tempDir(context), fake, { log: (role, message) => { logs.push(`${role}: ${message}`); } })).output;
+    assert.equal(result.outcome, "blocked");
+    assert.equal(result.publish.reason, "Human review required: repair changed tests");
+    assert.equal(result.publish.history[0].fix.kind, kind);
+    assert.equal(result.publish.history[0].fix.hold, "Human review required: repair changed tests");
+    assert.ok(logs.includes("Supervisor: Human review required: repair changed tests"), logs.join("\n"));
+    assert.equal(fake.count("commitAndPush"), 1);
+    assert.equal(fake.count("mergePullRequest"), 0);
+  });
+}
 
 test("a change outside the file and its tests fails twice and is never published", async (context) => {
   const directory = await tempDir(context);
@@ -246,6 +392,7 @@ test("no analysis within 25 minutes blocks the job; an unreadable issue list fai
   assert.equal(result.outcome, "blocked");
   assert.match(result.publish.reason, /could not read the SonarQube issues of pull request #1: HTTP 503/);
   assert.equal(unreadable.count("mergePullRequest"), 0);
+  assert.equal(unreadable.count("runTirion"), 1, "unreadable issues get no repair round");
 });
 
 test("a GitHub Actions failure stops the SonarQube wait and gets up to two fix rounds", async (context) => {
@@ -285,6 +432,16 @@ test("a GitHub Actions failure stops the SonarQube wait and gets up to two fix r
   assert.equal(blocked.publish.reason, "GitHub Actions failed `tests` (Run npm test) on night-shift/sonar-pricing at 3333333 after 2 fix rounds");
   assert.equal(alwaysFailing.count("runTirion"), 3);
   assert.equal(alwaysFailing.count("mergePullRequest"), 0);
+
+  // GitHub Actions and SonarQube fix rounds count against the same two rounds.
+  waits = 0;
+  const mixed = createFakeDeps({ ci: [failedChecks, passedChecks], gates: [failedGate], overrides: { waitForPullRequestAnalysis: blockedThenAnalysed } });
+  const shared = (await run(await tempDir(context), mixed)).output;
+  assert.equal(shared.outcome, "blocked");
+  assert.equal(shared.publish.fixRounds, 2);
+  assert.deepEqual(shared.publish.history.map((entry) => entry.fix?.kind ?? null), ["ci", "sonar", null]);
+  assert.equal(shared.publish.reason, "the pull request gate is failed after 2 SonarQube fix rounds");
+  assert.equal(mixed.count("runTirion"), 3);
 });
 
 test("a fresh attempt removes the worktree a failed attempt left behind", async (context) => {

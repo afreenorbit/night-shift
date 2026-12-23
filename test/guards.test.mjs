@@ -96,8 +96,10 @@ test("the behaviour guard fails a change that edits a test to fit new behaviour,
   const guard = await behaviourGuard({ dir, flag: "old_flow" });
   assert.equal(guard.ok, false);
   assert.match(guard.problems[0], /main's own tests fail on this change \(the banner stays off\)/);
+  assert.match(guard.problems[0], /\. Keep the old_flow behaviour that stays exactly as it is, and do not edit tests to fit a new behaviour$/);
   assert.equal(await git(dir, "status", "--porcelain", "--", "sample-app/.behaviour-guard"), "");
 });
+
 
 test("the behaviour guard names each failed test once, from indented and top-level TAP lines", async (context) => {
   const { dir } = await makeRepo(context);

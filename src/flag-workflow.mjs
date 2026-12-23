@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { agentStep, defineWorkflow, inputStep, outputStep, tool, ToolRegistry, toolStep } from "@future-agi/omega-core";
 import {
   awaitPullRequestGate, buildRounds, ciBroke, ciFailureLine, ciFailures, closeMergedWorkspace, commonStepSummary, CREW_STEPS,
-  crewAgents, crewSay, describeFailedJobs, json, localChecks, mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural,
+  crewAgents, crewSay, describeFailedJobs, firstPush, json, localChecks, mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural,
   prNote, pullRequestBody, pushBranch, runCrewWorkflow, savedOutcome, shortSha, SONAR_WAIT_MS, STEP_ROLES, stepLogger, tirionRound
 } from "./crew-kit.mjs";
 import { compareCodeUnits } from "./compare.mjs";
@@ -160,7 +160,9 @@ export async function runFlagWorkflow({
       return null;
     }
 
-    sha = await pushBranch({ deps, say, dir, name: flag, branch, message: `Retire feature flag ${flag}` });
+    const first = await firstPush({ deps, say, dir, name: flag, branch, message: `Retire feature flag ${flag}` });
+    if (first.error) return finish("failed", { reason: first.error });
+    ({ sha, repairs: fixRounds } = first);
     for (;;) {
       const verdict = await awaitPullRequestGate({ deps, say, branch, sha, title, body: pullRequestBody({ brief, build: built }) });
       pr = verdict.pr ?? pr;

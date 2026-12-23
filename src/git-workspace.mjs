@@ -270,11 +270,12 @@ function commandArgs(command, { repo, skip }) {
  * run with node --test (or `commands.guard`), skipping only the tests named for the branch being removed: the
  * approver's `legacyTests` titles, else `legacy behaviour (flag <flag>)`. A change that edits a test to fit new
  * behaviour, or changes what the kept branch does, fails here even when its own tests pass.
- * `repo` is the checkout that holds node_modules (`{root}`). Returns `{ ok, ran, output, problems }`.
+ * `repo` is the checkout that holds node_modules (`{root}`). `keep`, when given, replaces the opening words of the
+ * failure's advice ("Keep the <flag> behaviour that stays exactly as it is"). Returns `{ ok, ran, output, problems }`.
  */
 export async function behaviourGuard({
   dir, flag, legacyTests, repo, config = CONFIG, testDir = config.app.test, base = "main", remote = "origin",
-  run = defaultRun, timeoutMs = 10 * 60_000
+  run = defaultRun, timeoutMs = 10 * 60_000, keep
 }) {
   branchFor(flag);
   if (typeof testDir !== "string" || testDir.includes("..") || testDir.startsWith("/")) throw new TypeError(`bad test folder ${testDir}`);
@@ -314,7 +315,7 @@ export async function behaviourGuard({
       return {
         ok: false, ran: tests.length, output,
         problems: [`behaviour guard: ${base}'s own tests fail on this change${failed.length ? ` (${failed.join("; ")})` : ""}. ` +
-          `Keep the ${flag} behaviour that stays exactly as it is, and do not edit tests to fit a new behaviour`]
+          `${keep ?? `Keep the ${flag} behaviour that stays exactly as it is`}, and do not edit tests to fit a new behaviour`]
       };
     }
   } finally {
@@ -416,6 +417,53 @@ export async function commitAndPush({ dir, flag, message, repairBase, remote = "
   if (staged) await git(run, dir, ["commit", "-m", message]);
   await git(run, dir, ["push", "--force-with-lease", remote, branch]);
   return (await git(run, dir, ["rev-parse", "HEAD"])).trim();
+}
+
+const repairSubject = /\(round \d+\)$/;
+
+/**
+ * After a restart of the publish step: whether this attempt already pushed the flag branch. Answers
+ * `{ published: false, repairs: 0, discarded: [] }` and changes nothing when `<remote>/<branch>` does not exist, or
+ * holds a commit that is not HEAD or one of its ancestors (a branch an earlier attempt or shift left behind), or one
+ * already on `<remote>/<base>`. Otherwise every change in the worktree since the pushed commit belongs to a repair that
+ * never passed its checks: it is discarded (reset to the pushed commit, also when HEAD is ahead of it, and
+ * `git clean -fd`) and its files are named in `discarded`. `repairs` counts the commits in `<remote>/<base>..<sha>`
+ * whose subject ends in `(round <n>)`. Returns `{ published: true, sha, repairs, discarded }`.
+ */
+export async function resumePublished({ dir, flag, remote = "origin", base = "main", run = defaultRun }) {
+  const branch = branchFor(flag);
+  const none = { published: false, repairs: 0, discarded: [] };
+  await git(run, dir, ["fetch", remote]);
+  const ref = `refs/heads/${branch}`;
+  const listed = lines(await git(run, dir, ["ls-remote", "--heads", remote, ref]))
+    .map((line) => line.split(/\s+/))
+    .find(([, name]) => name === ref);
+  if (!listed) return none;
+  const sha = listed[0];
+  const contains = async (ancestor, of) => {
+    try {
+      await git(run, dir, ["merge-base", "--is-ancestor", ancestor, of]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const head = (await git(run, dir, ["rev-parse", "HEAD"])).trim();
+  if (head !== sha && !(await contains(sha, head))) return none;
+  if (await contains(sha, `${remote}/${base}`)) return none;
+  const changed = [
+    ...lines(await git(run, dir, ["diff", "--name-only", "--no-renames", sha])),
+    ...lines(await git(run, dir, ["ls-files", "--others", "--exclude-standard"]))
+  ];
+  const discarded = [...new Set(changed)].sort(compareCodeUnits);
+  if (head !== sha || discarded.length > 0) {
+    await clearStaleIndexLock({ dir, run });
+    await git(run, dir, ["reset", "--hard", sha]);
+    await git(run, dir, ["clean", "-fd"]);
+  }
+  const subjects = lines(await git(run, dir, ["log", "--format=%s", `${remote}/${base}..${sha}`]));
+  const repairs = subjects.filter((subject) => repairSubject.test(subject)).length;
+  return { published: true, sha, repairs, discarded };
 }
 
 /** The worktree that has `branch` checked out, or null. */

@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sonarPullRequestUrl } from "./discord.mjs";
 import {
-  ALREADY_REMOVED, commitUrl, findPauses, flagEntries, handoverCard, jobEntries, localTime, needsHumanReason,
+  ALREADY_REMOVED, commitUrl, findPauses, flagEntries, handoverCard, jobEntries, localTime, mainGateAsk, needsHumanReason,
   pendingApprovals, prOf, readDiscordApprovals, reportUrl, whatWentWrong, withStopTimes
 } from "./morning-report.mjs";
 
@@ -175,7 +175,12 @@ export function reportFacts(state, { discordApprovals, now = Date.now() } = {}) 
     ...whatWentWrong(state, flags, jobs, discordApprovals).filter((line) => !repeats(line)).map(plain),
     ...(unfinished.length > 0 ? [`Not finished: ${unfinished.map((row) => `${row.name} (${row.outcome})`).join(", ")}.`] : [])
   ];
+  const gateAsk = mainGateAsk(state);
   const needsYou = [
+    ...(gateAsk ? [{
+      name: "main", pending: false, gate: true, prNumber: null, prUrl: null,
+      text: `${gateAsk.charAt(0).toUpperCase()}${gateAsk.slice(1)}: no new flag starts while it fails.`
+    }] : []),
     ...stuck.map((row) => ({
       name: row.name, pending: false, prNumber: row.prNumber, prUrl: row.prUrl,
       text: `${row.name} (${row.label}): ${noStop(row.reason)}. Branch: ${row.branch}.`
@@ -481,8 +486,10 @@ export function voiceNoteScript(facts) {
   if (jobCounts.merged > 0) done.push(`finished ${plural(jobCounts.merged, "cleanup job")}`);
   const trouble = mainTrouble(facts);
   const pending = facts.needsYou.filter((item) => item.pending).length;
-  const stuck = facts.needsYou.length - pending;
+  const gate = facts.needsYou.some((item) => item.gate);
+  const stuck = facts.needsYou.filter((item) => !item.pending && !item.gate).length;
   const asks = [
+    gate ? "fix the failing SonarQube gate on main" : null,
     stuck > 0 ? `look at ${plural(stuck, "stuck change")}` : null,
     pending > 0 ? `approve ${plural(pending, "waiting flag")}` : null
   ].filter(Boolean);
@@ -567,9 +574,10 @@ function morningLine(facts) {
   const { counts } = facts;
   const numbers = `${counts.merged} merged, ${counts.held} held or blocked, ${counts.failed} failed, ${counts.skipped} skipped.`;
   if (facts.needsYou.length === 0) return `${numbers} Nothing needs you.`;
-  const stuck = facts.needsYou.filter((item) => !item.pending);
+  const stuck = facts.needsYou.filter((item) => !item.pending && !item.gate);
   const pending = facts.needsYou.filter((item) => item.pending);
   const asks = [
+    facts.needsYou.some((item) => item.gate) ? "fix the red main gate" : null,
     stuck.length > 0 ? `look at ${names(stuck)}` : null,
     pending.length > 0 ? `approve ${names(pending)}` : null
   ].filter(Boolean);

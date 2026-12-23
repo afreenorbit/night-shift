@@ -188,9 +188,9 @@ test("janitor jobs are counted in the headline, tabled, and their fixed issues l
   }));
   assert.match(report, /\*\*1 merged · 0 blocked · 0 failed · 0 skipped\*\* · SonarQube gate on main: \*\*passed\*\* · SonarQube janitor: \*\*1 merged · 0 blocked · 0 failed\*\*/);
   assert.match(report, /Not finished: `sonar-search` \(queued\)\./);
-  assert.match(report, /## SonarQube janitor\n\n\| Job \| File \| Outcome \| Pull request \| Commit on main \| SonarQube PR gate \| Issues fixed \| Tirion rounds \|/);
-  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| merged \| \[#7\]\([^)]+\) \| \[0123456\]\([^)]+\) \| passed \| 2 of 2 \| 1 \|/);
-  assert.match(report, /\| `sonar-search` \| `sample-app\/src\/search\.mjs` \| queued \| — \| — \| — \| — of 1 \| — \|/);
+  assert.match(report, /## SonarQube janitor\n\n\| Job \| File \| Outcome \| Pull request \| Commit on main \| SonarQube PR gate \| Issues fixed \| Tirion rounds \| SonarQube fix rounds \|\n/);
+  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| merged \| \[#7\]\([^)]+\) \| \[0123456\]\([^)]+\) \| passed \| 2 of 2 \| 1 \| 0 \|/);
+  assert.match(report, /\| `sonar-search` \| `sample-app\/src\/search\.mjs` \| queued \| — \| — \| — \| — of 1 \| — \| — \|/);
   assert.match(report, /\| `javascript:S1135` \| Complete the task associated to this "TODO" comment\. \| `sample-app\/src\/pricing\.mjs:4` \| \[0123456\]/);
   assert.match(report, /\| `javascript:S1488` \| Immediately return this expression \\\| not a cell break \| `sample-app\/src\/pricing\.mjs:38` \|/);
   assert.doesNotMatch(report, /Both issues fixed/, "a clean job's note repeats the table");
@@ -243,6 +243,24 @@ test("the handover card comes first and greets by the local time the report is w
     "Needs you: nothing. Go get coffee."
   ]);
   assert.equal(handoverCard(baseState({})).bullets[0], "Nothing merged tonight: no flag retirement was due");
+});
+
+test("a failing gate on main asks a person to fix it first, in the card and in Needs a human", () => {
+  const state = baseState({ rounding_v2: mergedFlag("rounding_v2") }, { mainGate: { status: "failed", metrics: ["new_coverage"] } });
+  const card = handoverCard(state);
+  assert.equal(card.needsHuman, true);
+  assert.equal(card.bullets.at(-1), "Needs you: fix the failing SonarQube gate on main (new_coverage)");
+  const report = renderMorningReport(state);
+  assert.match(report, /- Needs you: fix the failing SonarQube gate on main \(new_coverage\)\n/);
+  assert.match(report, /## Needs a human\n\n- Fix the failing SonarQube gate on main \(new_coverage\): no new flag starts while it fails\.\n/);
+  assert.doesNotMatch(report, /Nothing is waiting for you/);
+
+  const waiting = { requests: { legacy_tax_table: { status: "pending", messageId: "8", approvedBy: null, requestedAt: at(0) } } };
+  assert.equal(handoverCard(state, { discordApprovals: waiting }).bullets.at(-1),
+    "Needs you: fix the failing SonarQube gate on main (new_coverage); react ✅ on 1 flag in Discord", "the gate comes first");
+  const noMetrics = handoverCard({ ...state, mainGate: { status: "failed" } });
+  assert.equal(noMetrics.bullets.at(-1), "Needs you: fix the failing SonarQube gate on main");
+  assert.equal(handoverCard(baseState({ rounding_v2: mergedFlag("rounding_v2") })).needsHuman, false);
 });
 
 test("a Tirion exit whose change passed its checks and was merged is not a failed build", () => {
@@ -327,6 +345,30 @@ test("reviewer notes stay for a SonarQube fix round, which the handover card nam
   const report = renderMorningReport(baseState({ legacy_tax_table: fixed, rounding_v2: mergedFlag("rounding_v2") }));
   assert.match(report, /## Reviewer notes\n\n- `legacy_tax_table`: SonarQube sent it back once\.\n\n_/);
   assert.match(report, /- 1 change sent back by SonarQube and fixed by Tirion \(`legacy_tax_table`, S2871\)/);
+});
+
+test("a janitor job SonarQube sent back is reported like a flag: rejection, fix round, rule, column and note", () => {
+  const issue = { key: "AX-1", rule: "javascript:S1488", severity: "MINOR", message: "Immediately return this expression", file: "sample-app/src/pricing.mjs", line: 38 };
+  const job = {
+    state: "merged", file: "sample-app/src/pricing.mjs", issues: [issue], attempts: 1, queuedAt: at(30),
+    result: {
+      ...mergedFlag("x").result, job: "sonar-pricing", branch: "night-shift/sonar-pricing", fixedIssues: [issue], remainingIssues: [],
+      notes: "SonarQube sent it back once.", merge: { status: "merged", sha }
+    }
+  };
+  job.result.publish = {
+    ...job.result.publish, fixRounds: 1,
+    history: [
+      { round: 0, sha, analysis: { status: "analysed" }, gate: "passed", issues: 1, issueRules: ["javascript:S1481"], fix: { kind: "sonar", tirion: { status: "succeeded" }, scope: { ok: true }, tests: { ok: true } } },
+      { round: 1, sha, analysis: { status: "analysed" }, gate: "passed", issues: 0 }
+    ]
+  };
+  const report = renderMorningReport(baseState({}, { jobs: { "sonar-pricing": job } }));
+  assert.match(report, /\| `sonar-pricing` \| `sample-app\/src\/pricing\.mjs` \| merged \| [^\n]* \| 1 of 1 \| 1 \| 1 \|\n/);
+  assert.match(report, /- `sonar-pricing`: SonarQube pull request gate passed with 1 open issue at 0123456\./);
+  assert.match(report, /- `sonar-pricing`: Tirion ran SonarQube fix round 1\./);
+  assert.match(report, /- 1 change sent back by SonarQube and fixed by Tirion \(`sonar-pricing`, S1481\)/);
+  assert.match(report, /## Reviewer notes\n\n- `sonar-pricing`: SonarQube sent it back once\./);
 });
 
 test("a restart reads as a timeline, with the stop time from the logs", async (context) => {

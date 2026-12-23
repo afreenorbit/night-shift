@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import {
   assessRisk, baseFreshness, behaviourGuard, branchFor, checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun,
-  openWorkspace, refreshBranch, runTests, updateLocalMain
+  openWorkspace, refreshBranch, resumePublished, runTests, updateLocalMain
 } from "./git-workspace.mjs";
 import { CONFIG, searchPathspecs } from "./crew-config.mjs";
 import { readMainGate, readMainIssues, readPullRequestGate, readPullRequestIssues, waitForPullRequestAnalysis } from "./sonar.mjs";
@@ -73,6 +73,7 @@ export function createCrewDeps({
     worktreeHead: async ({ dir }) => String((await run("git", ["rev-parse", "HEAD"], { cwd: dir })).stdout).trim(),
     runTests: ({ dir }) => runTests({ dir, repo: checkout, config, run }),
     commitAndPush: ({ dir, flag, message, repairBase }) => commitAndPush({ dir, flag, message, repairBase, run, config }),
+    resumePublished: ({ dir, flag }) => resumePublished({ dir, flag, run }),
     // Only the pull request's own run counts: it has the pull request scan. The push run's branch scan is
     // refused by SonarQube Cloud's free plan.
     waitForBranchChecks: ({ branch, sha, timeoutMs, signal }) =>
@@ -91,9 +92,16 @@ export function createCrewDeps({
     closeWorkspace: ({ dir }) => closeWorkspace({ repo: root, dir, run }),
     runTirion: ({ dir, task, storePath }) => runTirion({ dir, task, tirionBin, model: tirionModel, storePath }),
     cleanupPrompt: (args) => cleanupPrompt({ ...args, config, repo: checkout }),
-    // The SonarQube janitor: open issues on main and the scope of a one-file fix.
+    // The SonarQube janitor: open issues on main, and the scope of a one-file fix followed by the same behaviour
+    // guard as a flag's (no test title names the job, so none is skipped).
     readMainIssues: () => readMainIssues({ projectKey, paths: [config.app.src] }),
-    checkJanitorScope: ({ dir, file }) => checkJanitorScope({ dir, file, run, config }),
+    checkJanitorScope: async ({ dir, file, job }) => {
+      const scope = await checkJanitorScope({ dir, file, run, config });
+      const guard = await behaviourGuard({
+        dir, flag: job, repo: checkout, config, run, keep: "Keep the behaviour exactly as it is"
+      });
+      return { ...scope, ok: scope.ok && guard.ok, problems: [...scope.problems, ...guard.problems], guard: { ok: guard.ok, ran: guard.ran } };
+    },
     sonarFixPrompt: (args) => sonarFixPrompt({ ...args, config, repo: checkout })
   };
 }
