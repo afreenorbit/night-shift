@@ -113,6 +113,21 @@ test("every failure, retry, timeout and restart is listed, and stuck flags need 
   for (const pattern of expected) assert.match(report, pattern);
 });
 
+test("a very long problem is cut to 600 characters so it cannot flood the report", () => {
+  const declined = `${"word ".repeat(400)}end`;
+  const report = renderMorningReport(baseState({
+    long_flag: {
+      state: "failed", keep: true, approvedAfterMinutes: 0,
+      result: { flag: "long_flag", outcome: "failed", branch: "night-shift/long_flag", build: { status: "failed", rounds: 2, problems: [], history: [], declined } }
+    }
+  }));
+  const section = report.split("## What went wrong\n\n")[1].split("\n\n## ")[0];
+  const problem = section.split("\n").find((line) => line.startsWith("- `long_flag`: word"));
+  assert.ok(problem, section);
+  assert.equal(problem.length, "- ".length + 600);
+  assert.ok(problem.endsWith("…"));
+});
+
 test("GitHub Actions failures and their fix rounds are listed under what went wrong", () => {
   const ciRun = "https://github.com/afreenorbit/night-shift/actions/runs/2";
   const failedCi = { status: "failed", failedJobs: [{ job: "tests", step: "Run npm test" }], url: ciRun };

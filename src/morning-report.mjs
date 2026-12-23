@@ -591,7 +591,7 @@ export function renderMorningReport(state, { shiftDir, discordApprovals, now = D
   out.push("", "## What went wrong", "");
   const problems = whatWentWrong(state, flags, jobs, discordApprovals);
   if (problems.length === 0) out.push("Nothing went wrong.");
-  else for (const line of problems) out.push(`- ${line}`);
+  else for (const line of problems) out.push(`- ${oneLine(line, 600)}`);
 
   out.push("", "## Needs a human", "");
   const stuck = [...flags, ...jobs].filter((entry) => isStuck(entry));
