@@ -1,6 +1,6 @@
 # The six six-hour runs
 
-Two overnight and four by day or evening, 20 to 23 Dec 2026. Nobody guided the crew during a run. **57 pull requests merged, 47 of them on two real apps we did not write.** [Demo video, 2:45](https://youtu.be/QjWPg_qqIbY)
+Two overnight and four by day or evening, 20 to 23 Dec 2026. Nobody guided the crew during a run. **57 pull requests merged, 47 of them on two real apps we did not write.** [Demo video, 2:56](https://youtu.be/IkIZ-KBc7C0)
 
 | | When (IST) | Worked on | Result | Read it |
 |---|---|---|---|---|

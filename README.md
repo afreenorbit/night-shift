@@ -2,7 +2,7 @@
 
 While your team sleeps, Graveyard Crew removes feature flags that a person has approved for retirement and fixes open SonarQube issues, one pull request at a time. **Tirion** writes every change, **SonarQube** and the tests decide whether it can merge, and **Omega** saves each finished step, so a crash does not start the night again.
 
-**[Watch the demo (2:45)](https://youtu.be/QjWPg_qqIbY)** · [All six runs](runs/README.md) · [Today's run log](runs/realapp2-20261223/shift-log.md) · [Screenshots, run by run](docs/screenshots/README.md) · [What we built](docs/what-we-built.md)
+**[Watch the demo (2:56)](https://youtu.be/IkIZ-KBc7C0)** · [All six runs](runs/README.md) · [Today's run log](runs/realapp2-20261223/shift-log.md) · [Screenshots, run by run](docs/screenshots/README.md) · [What we built](docs/what-we-built.md)
 
 ## Six six-hour runs, three of them on real apps
 

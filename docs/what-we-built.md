@@ -11,7 +11,7 @@
 | Agents running on Omega | [One saved workflow per flag](../src/flag-workflow.mjs), run by [a supervisor](../src/shift.mjs) |
 | Working on their own for 6 hours | [Six six-hour runs](../runs/README.md): two overnight, four by day or evening |
 | Pull the plug | Six live kills on a real app ([three](../runs/plug-bigapp-20261223/shift-log.md), [two](../runs/realapp-20261223/shift-log.md) and [one during run 6](../runs/realapp2-20261223/shift-log.md)), four more [on](../runs/livekill-20261222/shift-log.md) [our sample shop](../runs/plug-20261221/shift-log.md), and offline tests of all nine steps and of a kill in the middle of a repair |
-| Demo video | [Watch it](https://youtu.be/QjWPg_qqIbY), 2:55, with narration and captions |
+| Demo video | [Watch it](https://youtu.be/IkIZ-KBc7C0), 2:56, with narration and captions |
 
 ## Tirion and SonarQube
 
@@ -93,7 +93,7 @@ It says what was merged, what went wrong and what needs a person. It comes in fi
 
 ## The demo video
 
-[Watch it on YouTube](https://youtu.be/QjWPg_qqIbY)
+[Watch it on YouTube](https://youtu.be/IkIZ-KBc7C0)
 
 | Time | What it shows |
 |---|---|
@@ -101,6 +101,7 @@ It says what was merged, what went wrong and what needs a person. It comes in fi
 | 0:35 | The six six-hour runs |
 | 0:52 | One real flag on a real app, from approval to merge |
 | 1:43 | Run 3: SonarQube says no. Run 6: the crew catches an edited test |
-| 2:08 | Pull the plug: a recording from run 6, then after all nine steps |
-| 2:29 | The morning report in Discord, and the other real app |
-| 2:39 | Built with Tirion, then the results of all six runs |
+| 2:07 | Pull the plug: a recording from run 6 (2:15), then after all nine steps |
+| 2:27 | The morning report in Discord, and the other real app |
+| 2:36 | Tirion building the crew, recorded in our terminal |
+| 2:44 | The results of all six runs |
