@@ -84,6 +84,20 @@ test("the facts come from the run record: counts, links, fix rounds, what went w
     "https://sonarcloud.io/summary/new_code?id=other&pullRequest=7");
 });
 
+test("a failing gate on main is in the facts and the voice note as the first thing that needs you", () => {
+  const red = reportFacts({ ...state, mainGate: { status: "failed", metrics: ["new_coverage"] } }, { discordApprovals, now: Date.parse(at(61)) });
+  assert.equal(red.mainGate, "failed");
+  assert.deepEqual(red.needsYou.map((item) => item.name), ["main", "fuzzy_search", "gift_wrap_option"]);
+  assert.equal(red.needsYou[0].text, "Fix the failing SonarQube gate on main (new_coverage): no new flag starts while it fails.");
+  const voice = voiceNoteScript(red);
+  assert.match(voice, /We need you to fix the failing SonarQube gate on main and look at 1 stuck change and approve 1 waiting flag\./);
+  assert.doesNotMatch(voice, /need nothing/);
+  // Even on a night with nothing else to do, a red main needs someone.
+  const quiet = reportFacts({ ...state, flags: {}, mainGate: { status: "failed", metrics: [] } }, { now: Date.parse(at(61)) });
+  assert.deepEqual(quiet.needsYou.map((item) => item.name), ["main"]);
+  assert.match(voiceNoteScript(quiet), /We need you to fix the failing SonarQube gate on main\./);
+});
+
 test("the digest links every merged change and admits what went wrong; the eml is multipart/alternative", () => {
   const { subject, html, text, eml } = renderEmailDigest(facts);
   const [merged] = facts.rows;

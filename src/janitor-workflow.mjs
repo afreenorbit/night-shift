@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { agentStep, defineWorkflow, inputStep, outputStep, tool, ToolRegistry, toolStep } from "@future-agi/omega-core";
 import {
   awaitPullRequestGate, buildRounds, ciBroke, ciFailureLine, ciFailures, closeMergedWorkspace, commonStepSummary, CREW_STEPS,
-  crewAgents, crewSay, describeFailedJobs, json, localChecks, mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural,
+  crewAgents, crewSay, describeFailedJobs, firstPush, json, localChecks, mergeStep, oneLine, openWorkspaceStep, outcomeOf, plural,
   prNote, pullRequestBody, pushBranch, runCrewWorkflow, savedOutcome, shortSha, stepLogger, tirionRound
 } from "./crew-kit.mjs";
 import { compareCodeUnits } from "./compare.mjs";
@@ -12,8 +12,10 @@ import { sonarFixPrompt as defaultSonarFixPrompt } from "./tirion-worker.mjs";
 
 /** The janitor workflow's working steps, in order: the same as a flag's, so restarts read them the same way. */
 export const JANITOR_STEPS = CREW_STEPS;
-/** Rounds in which Tirion fixes what failed in GitHub Actions before the job is blocked. */
-export const MAX_CI_FIX_ROUNDS = 2;
+/** Rounds in which Tirion fixes what SonarQube or GitHub Actions reported before the job is blocked (shared, like a flag's). */
+export const MAX_FIX_ROUNDS = 2;
+
+const REPAIR_NOTE = "Repair round: leave the test directory unchanged. If tests must change, explain why for human review.";
 
 const scoutInstructions = (config) => [
   `You are the Scout of a night crew that, when no feature flag is due, fixes open SonarQube issues in the ${appLabel(config)}.`,
@@ -88,6 +90,7 @@ export function janitorStepSummary(step, content, job, file) {
       }
       return `pull request gate ${content?.gate?.status ?? "unknown"}, ${content?.fixedIssues?.length ?? 0} of ` +
         `${plural((content?.fixedIssues?.length ?? 0) + (content?.remainingIssues?.length ?? 0), "targeted issue")} gone on ${content?.branch} at ${shortSha(content?.sha)}` +
+        ((content?.fixRounds ?? 0) > 0 ? ` (${plural(content.fixRounds, "fix round")})` : "") +
         prNote(content?.pr?.number, content?.pr?.url);
     default:
       return commonStepSummary(step, content, `\`${job}\``);
@@ -97,9 +100,10 @@ export function janitorStepSummary(step, content, job, file) {
 /**
  * One Omega workflow for one SonarQube janitor job: fix the given open `issues` of one `file` under the app's src
  * folder without changing behaviour. Scout brief, Tirion build loop with local checks (only that file and
- * the app's test folder may change; tests pass), push, pull request with GitHub Actions, its SonarQube gate and
- * issues (passed only when both passed, no issue is on the pull request and every targeted issue is gone),
- * Gatekeeper, merge (only when passed),
+ * the app's test folder may change; tests pass; main's own tests pass unedited), push, pull request with GitHub
+ * Actions, its SonarQube gate and issues (passed only when both passed, no issue is on the pull request and every
+ * targeted issue is gone) and up to two fix rounds for what GitHub Actions or SonarQube reported (a repair that
+ * changes tests is held for a person), Gatekeeper, merge (only when passed),
  * Reviewer. Checkpointed in `directory` and resumable like the flag workflow. The worktree lives in
  * `workDir`; with `fresh`, one a failed earlier attempt left there is removed first.
  */
@@ -121,6 +125,7 @@ export async function runJanitorWorkflow({
   const storePath = join(directory, "subagents.json");
   const say = crewSay(log, { job, file });
   const targeted = json(issues);
+  const checkScope = (dir) => () => deps.checkJanitorScope({ dir, file, job });
 
   async function reportRound(label, tirion, checks) {
     const session = tirion.sessionId ?? "no session id";
@@ -146,7 +151,7 @@ export async function runJanitorWorkflow({
   function build({ brief, dir }) {
     return buildRounds({
       deps, dir, storePath, report: reportRound,
-      checkScope: () => deps.checkJanitorScope({ dir, file }),
+      checkScope: checkScope(dir),
       makeTask: (failures) => sonarFixPrompt({ file, issues: targeted, brief: brief ?? "", failures }),
       onRetry: () => say("Supervisor", `retrying Tirion once on the SonarQube janitor job \`${job}\` with the failures`, { retry: true })
     });
@@ -172,70 +177,109 @@ export async function runJanitorWorkflow({
     });
     if (built?.status !== "ready") return finish("skipped", { reason: "the change never passed the local checks" });
 
-    sha = await pushBranch({ deps, say, dir, name: job, branch, message: title });
-    let verdict;
-    let entry;
-    // The janitor has no SonarQube fix rounds, but a GitHub Actions failure gets up to two, like a flag's.
+    // One fix round (SonarQube findings or a GitHub Actions failure): Tirion, the local checks, and a new push.
+    // Returns why the job must stop, or null.
+    async function fixRound(entry, { kind, failures, issues: toFix = targeted, commit }) {
+      const label = `${kind === "ci" ? "GitHub Actions" : "SonarQube"} fix round ${fixRounds}`;
+      const task = sonarFixPrompt({ file, issues: toFix, brief: brief ?? "", failures }) + `\n${REPAIR_NOTE}`;
+      const tirion = await tirionRound(deps, { dir, task, storePath });
+      if (tirion.sessionId) tirionSessions.push(tirion.sessionId);
+      const checks = await localChecks(deps, { dir, checkScope: checkScope(dir) });
+      entry.fix = { kind, tirion, scope: checks.scope, tests: checks.tests };
+      await reportRound(label, tirion, checks);
+      if (!checks.ok) return `local checks failed after ${label}: ${checks.problems.join("; ")}`;
+      try {
+        sha = await pushBranch({ deps, say, dir, name: job, branch, message: commit, repairBase: sha });
+      } catch (error) {
+        if (error.code !== "REPAIR_CHANGED_TESTS") throw error;
+        entry.fix.hold = error.message;
+        await say("Supervisor", error.message, { error: true });
+        return error.message;
+      }
+      return null;
+    }
+
+    const first = await firstPush({ deps, say, dir, name: job, branch, message: title });
+    if (first.error) return finish("failed", { reason: first.error });
+    ({ sha, repairs: fixRounds } = first);
+    // GitHub Actions and SonarQube fix rounds share MAX_FIX_ROUNDS, like a flag's.
     for (;;) {
-      verdict = await awaitPullRequestGate({ deps, say, branch, sha, title, body: pullRequestBody({ brief, build: built }) });
+      const verdict = await awaitPullRequestGate({ deps, say, branch, sha, title, body: pullRequestBody({ brief, build: built }) });
       pr = verdict.pr ?? pr;
       if (!verdict.pr) return finish("failed", { reason: verdict.error });
-      entry = { round: fixRounds, sha, analysis: verdict.analysis, gate: null, issues: null };
+      const entry = { round: fixRounds, sha, analysis: verdict.analysis, gate: null, issues: null };
       history.push(entry);
       ci = verdict.ci ?? null;
       if (ci) entry.ci = ci;
-      if (!ciBroke(ci)) break;
-      gate = verdict.gate ?? null;
-      if (fixRounds >= MAX_CI_FIX_ROUNDS) {
-        return finish("failed", { reason: `${ciFailureLine(ci, branch, sha)} after ${plural(fixRounds, "fix round")}` });
+      if (ciBroke(ci)) {
+        gate = verdict.gate ?? null;
+        if (fixRounds >= MAX_FIX_ROUNDS) {
+          return finish("failed", { reason: `${ciFailureLine(ci, branch, sha)} after ${plural(fixRounds, "fix round")}` });
+        }
+        fixRounds += 1;
+        await say("Supervisor", `GitHub Actions fix round ${fixRounds} of ${MAX_FIX_ROUNDS}: sending ${describeFailedJobs(ci) || "the failed run"} and the ${testCommand} output to Tirion`, { retry: true });
+        const { failures, tests } = await ciFailures(deps, { dir, ci, branch, sha });
+        entry.localTests = tests;
+        const failed = await fixRound(entry, { kind: "ci", failures, commit: `SonarQube janitor: fix GitHub Actions failures in ${file} (round ${fixRounds})` });
+        if (failed) return finish("failed", { reason: failed });
+        continue;
+      }
+      if (!verdict.gate) return finish("timed_out", { reason: verdict.error ?? "SonarQube did not analyse the pull request within 25 minutes" });
+      gate = verdict.gate;
+      entry.gate = gate.status;
+      entry.failedConditions = gate.failedConditions ?? [];
+      let prIssues;
+      try {
+        prIssues = await deps.readPullRequestIssues({ pullRequestNumber: pr.number });
+      } catch (error) {
+        const reason = `could not read the SonarQube issues of pull request #${pr.number}: ${error?.message ?? error}`;
+        await say("SonarQube", reason, { error: true });
+        return finish("failed", { reason });
+      }
+      ({ fixed: fixedIssues, remaining: remainingIssues, other: otherIssues } =
+        matchTargetedIssues(targeted, prIssues.filter((issue) => issue.file === file)));
+      otherIssues = [...otherIssues, ...prIssues.filter((issue) => issue.file !== file)];
+      const open = [...remainingIssues, ...otherIssues];
+      // Every issue that blocks the pull request, so that the reports count a rejection the way they do a flag's.
+      entry.issues = open.length;
+      // Kept for the morning report: once fixed, the findings are gone from the final result.
+      entry.issueRules = [...new Set(open.map((issue) => issue.rule).filter(Boolean))];
+      await say("SonarQube", `SonarQube janitor: PR #${pr.number} gate ${gate.status}; ${fixedIssues.length} of ` +
+        `${plural(targeted.length, "targeted issue")} gone from ${file} on ${branch} (${shortSha(sha)})`, {
+        gate: gate.status, fixed: fixedIssues.length, remaining: remainingIssues.length, prNumber: pr.number, prUrl: pr.url
+      });
+      if (gate.status === "passed" && open.length === 0) {
+        if (ci?.status === "passed") return finish("passed");
+        return finish("failed", { reason: `GitHub Actions did not pass on ${branch} at ${shortSha(sha)} (${ci?.status ?? "no result"})` });
+      }
+      if (gate.status === "pending") {
+        return finish("failed", { reason: `SonarQube analysed ${shortSha(sha)} but gave no gate verdict` });
+      }
+      if (fixRounds >= MAX_FIX_ROUNDS) {
+        const reasons = [];
+        if (gate.status !== "passed") reasons.push(`the pull request gate is ${gate.status}`);
+        if (otherIssues.length > 0) reasons.push(`the pull request has ${plural(otherIssues.length, "other open SonarQube issue")}`);
+        if (remainingIssues.length > 0) {
+          reasons.push(`${remainingIssues.length} of the ${plural(targeted.length, "targeted issue")} ${remainingIssues.length === 1 ? "is" : "are"} still open on ${branch}`);
+        }
+        return finish("failed", { reason: `${reasons.join(" and ")} after ${plural(fixRounds, "SonarQube fix round")}` });
       }
       fixRounds += 1;
-      const label = `GitHub Actions fix round ${fixRounds}`;
-      await say("Supervisor", `${label} of ${MAX_CI_FIX_ROUNDS}: sending ${describeFailedJobs(ci) || "the failed run"} and the ${testCommand} output to Tirion`, { retry: true });
-      const { failures, tests } = await ciFailures(deps, { dir, ci, branch, sha });
-      entry.localTests = tests;
-      const tirion = await tirionRound(deps, { dir, task: sonarFixPrompt({ file, issues: targeted, brief: brief ?? "", failures }), storePath });
-      if (tirion.sessionId) tirionSessions.push(tirion.sessionId);
-      const checks = await localChecks(deps, { dir, checkScope: () => deps.checkJanitorScope({ dir, file }) });
-      entry.fix = { kind: "ci", tirion, scope: checks.scope, tests: checks.tests };
-      await reportRound(label, tirion, checks);
-      if (!checks.ok) return finish("failed", { reason: `local checks failed after ${label}: ${checks.problems.join("; ")}` });
-      sha = await pushBranch({ deps, say, dir, name: job, branch, message: `SonarQube janitor: fix GitHub Actions failures in ${file} (round ${fixRounds})` });
+      await say("Supervisor", `SonarQube fix round ${fixRounds} of ${MAX_FIX_ROUNDS}: sending ${plural(open.length, "issue")} to Tirion`, { retry: true });
+      const inFile = open.filter((issue) => remainingIssues.includes(issue) || issue.file === file);
+      const elsewhere = open.filter((issue) => !inFile.includes(issue));
+      const failures = [
+        ...(gate.failedConditions ?? []).map(({ metric, actual, threshold }) =>
+          `SonarQube quality gate condition ${metric} is ${actual} (threshold ${threshold})`),
+        ...elsewhere.map(({ file: where, line, rule, message }) =>
+          `SonarQube issue on the pull request in ${where ?? "another file"}${line ? `:${line}` : ""} ${rule ?? "rule?"}: ${message ?? ""}`)
+      ];
+      const failed = await fixRound(entry, {
+        kind: "sonar", failures, issues: inFile.length > 0 ? inFile : targeted,
+        commit: `SonarQube janitor: fix SonarQube findings in ${file} (round ${fixRounds})`
+      });
+      if (failed) return finish("failed", { reason: failed });
     }
-    if (!verdict.gate) return finish("timed_out", { reason: verdict.error ?? "SonarQube did not analyse the pull request within 25 minutes" });
-    gate = verdict.gate;
-    entry.gate = gate.status;
-    entry.failedConditions = gate.failedConditions ?? [];
-    let prIssues;
-    try {
-      prIssues = await deps.readPullRequestIssues({ pullRequestNumber: pr.number });
-    } catch (error) {
-      const reason = `could not read the SonarQube issues of pull request #${pr.number}: ${error?.message ?? error}`;
-      await say("SonarQube", reason, { error: true });
-      return finish("failed", { reason });
-    }
-    ({ fixed: fixedIssues, remaining: remainingIssues, other: otherIssues } =
-      matchTargetedIssues(targeted, prIssues.filter((issue) => issue.file === file)));
-    otherIssues = [...otherIssues, ...prIssues.filter((issue) => issue.file !== file)];
-    entry.issues = remainingIssues.length;
-    await say("SonarQube", `SonarQube janitor: PR #${pr.number} gate ${gate.status}; ${fixedIssues.length} of ` +
-      `${plural(targeted.length, "targeted issue")} gone from ${file} on ${branch} (${shortSha(sha)})`, {
-      gate: gate.status, fixed: fixedIssues.length, remaining: remainingIssues.length, prNumber: pr.number, prUrl: pr.url
-    });
-    if (gate.status === "passed" && remainingIssues.length === 0 && otherIssues.length === 0) {
-      if (ci?.status === "passed") return finish("passed");
-      return finish("failed", { reason: `GitHub Actions did not pass on ${branch} at ${shortSha(sha)} (${ci?.status ?? "no result"})` });
-    }
-    if (gate.status === "pending") {
-      return finish("failed", { reason: `SonarQube analysed ${shortSha(sha)} but gave no gate verdict` });
-    }
-    const reasons = [];
-    if (gate.status !== "passed") reasons.push(`the pull request gate is ${gate.status}`);
-    if (otherIssues.length > 0) reasons.push(`the pull request has ${plural(otherIssues.length, "other open SonarQube issue")}`);
-    if (remainingIssues.length > 0) {
-      reasons.push(`${remainingIssues.length} of the ${plural(targeted.length, "targeted issue")} ${remainingIssues.length === 1 ? "is" : "are"} still open on ${branch}`);
-    }
-    return finish("failed", { reason: reasons.join(" and ") });
   }
 
   async function result({ build: built, publish: published, merge: merged, notes, gatekeeper, dir, branch }) {
@@ -262,8 +306,8 @@ export async function runJanitorWorkflow({
   register("scan_issues", "List the open SonarQube issues this job fixes", () => scan());
   register("open_workspace", "Open the janitor job's git worktree", () => openWorkspaceStep(deps, { dir: workDir, name: job, fresh }));
   register("build_change", "Run Tirion and the local checks, with one retry", (args) => build(args));
-  register("publish_branch", "Push the branch, open its pull request and read its checks, SonarQube gate and issues", (args) => publish(args));
-  register("merge_to_main", "Merge the pull request only when GitHub Actions and its SonarQube gate passed", (args) => mergeStep(deps, { ...args, dir: workDir, say, checkScope: () => deps.checkJanitorScope({ dir: workDir, file }) }));
+  register("publish_branch", "Push the branch, open its pull request and read its checks, SonarQube gate and issues, with fix rounds", (args) => publish(args));
+  register("merge_to_main", "Merge the pull request only when GitHub Actions and its SonarQube gate passed", (args) => mergeStep(deps, { ...args, dir: workDir, say, checkScope: checkScope(workDir) }));
   register("assemble_result", "Collect the job's recorded results", (args) => result(args));
 
   const { agent, fallback } = crewAgents(model, agentRetry);
@@ -302,7 +346,8 @@ export async function runJanitorWorkflow({
       agentStep("reviewer", reviewer, {
         input: "SonarQube janitor job `{{input.job}}` for `{{input.file}}` ({{input.issueCount}} open issues on main).\n" +
           "Build: {{nodes.build.content.status}} after {{nodes.build.content.rounds}} Tirion round(s); problems: {{nodes.build.content.problems}}\n" +
-          "SonarQube: {{nodes.publish.content.status}}, gate {{nodes.publish.content.gate}}; {{nodes.publish.content.reason}}\n" +
+          "SonarQube: {{nodes.publish.content.status}}, gate {{nodes.publish.content.gate}}, " +
+          "{{nodes.publish.content.fixRounds}} fix round(s); {{nodes.publish.content.reason}}\n" +
           "Gone on the pull request: {{nodes.publish.content.fixedIssues}}\n" +
           "Pull request: {{nodes.publish.content.pr}}\n" +
           "Merge: {{nodes.merge.content.status}} {{nodes.merge.content.sha}} {{nodes.merge.content.reason}}",

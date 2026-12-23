@@ -638,7 +638,7 @@ test("with no flag due, the SonarQube janitor fixes main's issues file by file, 
   assert.match(report, /\| `javascript:S3863` \| '\.\/cart\.mjs' imported multiple times\. \| `sample-app\/src\/checkout\.mjs:9` \| \[fffffff\]\(https:\/\/github\.com\/afreenorbit\/night-shift\/commit\/f{40}\) \|/);
   assert.doesNotMatch(report, /\| `javascript:S1488` \|/, "a blocked job fixed nothing on main");
   assert.match(report, new RegExp(`\\| \`${pricingJob}\` \\| \`sample-app/src/pricing\\.mjs\` \\| blocked \\| \\[#3\\]\\([^)]+/pull/3\\) \\| — \\| passed \\| 0 of 2 \\| 1 \\|`));
-  assert.match(report, new RegExp(`- \`${pricingJob}\` \\(blocked\\): 1 of the 2 targeted issues is still open on night-shift/${pricingJob}\\. Branch: \`night-shift/${pricingJob}\`\\.`));
+  assert.match(report, new RegExp(`- \`${pricingJob}\` \\(blocked\\): 1 of the 2 targeted issues is still open on night-shift/${pricingJob} after 2 SonarQube fix rounds\\. Branch: \`night-shift/${pricingJob}\`\\.`));
 
   const [started, checkoutPost, alphaPost, pricingPost, handover, ...rest] = discord.posts;
   assert.equal(rest.length, 1, "then the report details");
@@ -646,7 +646,7 @@ test("with no flag due, the SonarQube janitor fixes main's issues file by file, 
   assert.equal(checkoutPost, `🧹 SonarQube janitor merged \`${checkoutJob}\` (1 issue fixed in \`sample-app/src/checkout.mjs\`): ` +
     `[fffffff](https://github.com/afreenorbit/night-shift/commit/${"f".repeat(40)}) (PR [#1](https://github.com/afreenorbit/night-shift/pull/1))`);
   assert.match(alphaPost, /^✅ `alpha_flow` merged into main/);
-  assert.equal(pricingPost, `⚠️ SonarQube janitor \`${pricingJob}\` blocked: 1 of the 2 targeted issues is still open on night-shift/${pricingJob}. ` +
+  assert.equal(pricingPost, `⚠️ SonarQube janitor \`${pricingJob}\` blocked: 1 of the 2 targeted issues is still open on night-shift/${pricingJob} after 2 SonarQube fix rounds. ` +
     "(PR [#3](https://github.com/afreenorbit/night-shift/pull/3))");
   assert.match(handover, /- 1 flag retired, 1 SonarQube janitor job done, 2 pull requests merged\n- 1 change blocked\n/);
 });

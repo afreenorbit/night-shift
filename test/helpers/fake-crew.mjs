@@ -39,6 +39,7 @@ export function createFakeDeps({
   mainGate = { status: "passed", url: "https://sonarcloud.io/summary/overall?id=x&branch=main" },
   openOnMain = [[]],
   janitorScopes,
+  resumed = [{ published: false, repairs: 0, discarded: [] }],
   onCall,
   overrides = {}
 } = {}) {
@@ -54,6 +55,7 @@ export function createFakeDeps({
   const nextMainIssues = player(openOnMain);
   const nextJanitorScope = janitorScopes ? player(janitorScopes) : null;
   const nextChecks = player(ci);
+  const nextResumed = player(resumed);
   let sessions = 0;
   let commits = 0;
   const heads = [];
@@ -83,6 +85,10 @@ export function createFakeDeps({
       record("commitAndPush", { dir, flag, message });
       commits += 1;
       return String(commits).repeat(40);
+    },
+    resumePublished: async ({ dir, flag }) => {
+      record("resumePublished", { dir, flag });
+      return nextResumed();
     },
     waitForPullRequestAnalysis: async ({ signal, ...args }) => {
       record("waitForPullRequestAnalysis", args);
@@ -142,8 +148,8 @@ export function createFakeDeps({
       record("readMainIssues", {});
       return nextMainIssues();
     },
-    checkJanitorScope: async ({ dir, file }) => {
-      record("checkJanitorScope", { dir, file });
+    checkJanitorScope: async ({ dir, file, job }) => {
+      record("checkJanitorScope", { dir, file, job });
       return nextJanitorScope ? nextJanitorScope() : { ok: true, changedFiles: [file], problems: [] };
     },
     ...overrides

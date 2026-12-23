@@ -203,6 +203,33 @@ export async function pushBranch({ deps, say, dir, name, branch, message, repair
   return sha;
 }
 
+/**
+ * The first push of the publish step. After a restart inside the step the branch may already be pushed: then
+ * `deps.resumePublished` (when the deps have it) has dropped an unfinished repair, and its commit and repair rounds
+ * are taken instead of a new push. Returns `{ sha, repairs }`, or `{ error }` when that check itself failed.
+ */
+export async function firstPush({ deps, say, dir, name, branch, message }) {
+  if (typeof deps.resumePublished === "function") {
+    let resumed;
+    try {
+      resumed = await deps.resumePublished({ dir, flag: name });
+    } catch (error) {
+      const reason = `could not check whether ${branch} was already pushed: ${error?.message ?? error}`;
+      await say("Supervisor", reason, { error: true });
+      return { error: reason };
+    }
+    if (resumed?.published) {
+      const repairs = resumed.repairs ?? 0;
+      const discarded = resumed.discarded ?? [];
+      await say("Supervisor", `restarted during publishing: ${branch} was already pushed at ${shortSha(resumed.sha)}, ` +
+        `${plural(repairs, "repair round")} used` + (discarded.length > 0 ? `; dropped the unfinished repair in ${discarded.join(", ")}` : ""),
+      { sha: resumed.sha, repairs, discarded });
+      return { sha: resumed.sha, repairs };
+    }
+  }
+  return { sha: await pushBranch({ deps, say, dir, name, branch, message }), repairs: 0 };
+}
+
 /** `` `tests` (Run npm test), `lint` `` for a CI result's failed jobs. */
 export function describeFailedJobs(ci) {
   return (ci?.failedJobs ?? []).map(({ job, step }) => `\`${job}\`${step ? ` (${step})` : ""}`).join(", ");

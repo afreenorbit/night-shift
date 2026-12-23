@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, npmCommand, openWorkspace, runTests, updateLocalMain
+  checkJanitorScope, checkScope, closeWorkspace, commitAndPush, defaultRun, npmCommand, openWorkspace, resumePublished, runTests,
+  updateLocalMain
 } from "../src/git-workspace.mjs";
 
 // Commits in the temporary repositories need an identity; set it for this test process only.
@@ -282,6 +283,75 @@ test("pushes the flag branch, never main, and removes the worktree", async (cont
   await closeWorkspace({ repo, dir });
   await assert.rejects(access(dir));
   assert.ok(!(await git(repo, "worktree", "list")).includes("night-shift/old_flow"));
+});
+
+const notPublished = { published: false, repairs: 0, discarded: [] };
+
+test("after a restart, nothing pushed yet means nothing is touched", async (context) => {
+  const { repo, dir } = await makeRepo(context);
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await removeOldFlow(dir);
+  await writeFiles(dir, { "sample-app/src/new.mjs": "export const x = 1;\n" });
+  const before = await git(dir, "status", "--porcelain");
+  assert.deepEqual(await resumePublished({ dir, flag: "old_flow" }), notPublished);
+  assert.equal(await git(dir, "status", "--porcelain"), before, "the change that was about to be pushed stays");
+});
+
+test("after a restart, a pushed and clean branch is taken as it is", async (context) => {
+  const { repo, dir } = await makeRepo(context);
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await removeOldFlow(dir);
+  const sha = await commitAndPush({ dir, flag: "old_flow", message: "Retire feature flag old_flow" });
+  assert.deepEqual(await resumePublished({ dir, flag: "old_flow" }), { published: true, sha, repairs: 0, discarded: [] });
+  assert.equal(await git(dir, "rev-parse", "HEAD"), sha);
+});
+
+test("after a restart, half a repair in a tracked and a new file is dropped and the pushed rounds are counted", async (context) => {
+  const { repo, dir } = await makeRepo(context);
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await removeOldFlow(dir);
+  await commitAndPush({ dir, flag: "old_flow", message: "Retire feature flag old_flow" });
+  await writeFiles(dir, { "sample-app/src/flags.mjs": flagsSource({ keep_me: true }) });
+  const sha = await commitAndPush({ dir, flag: "old_flow", message: "Fix SonarQube findings for old_flow (round 1)", repairBase: "HEAD" });
+  // Round 2 was cut off: one tracked file edited, one new file, neither checked.
+  await writeFiles(dir, { "sample-app/src/app.mjs": "// half\n", "sample-app/src/half/extra.mjs": "export const half = 1;\n" });
+  assert.deepEqual(await resumePublished({ dir, flag: "old_flow" }), {
+    published: true, sha, repairs: 1, discarded: ["sample-app/src/app.mjs", "sample-app/src/half/extra.mjs"]
+  });
+  assert.equal(await git(dir, "status", "--porcelain"), "");
+  assert.equal(await git(dir, "rev-parse", "HEAD"), sha);
+  await assert.rejects(access(join(dir, "sample-app", "src", "half")));
+});
+
+test("after a restart, a repair committed but not pushed is dropped back to the pushed commit", async (context) => {
+  const { repo, dir, remote } = await makeRepo(context);
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await removeOldFlow(dir);
+  const sha = await commitAndPush({ dir, flag: "old_flow", message: "Retire feature flag old_flow" });
+  await writeFiles(dir, { "sample-app/src/flags.mjs": flagsSource({ keep_me: true }) });
+  await git(dir, "add", "-A");
+  await git(dir, "commit", "-m", "Fix SonarQube findings for old_flow (round 1)");
+  assert.deepEqual(await resumePublished({ dir, flag: "old_flow" }), {
+    published: true, sha, repairs: 0, discarded: ["sample-app/src/flags.mjs"]
+  });
+  assert.equal(await git(dir, "rev-parse", "HEAD"), sha);
+  assert.equal(await git(dir, "status", "--porcelain"), "");
+  assert.equal(await git(remote, "rev-parse", "refs/heads/night-shift/old_flow"), sha, "nothing was pushed");
+});
+
+test("after a restart, a branch an earlier attempt left on the remote is not this attempt's push", async (context) => {
+  const { repo, dir } = await makeRepo(context);
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await removeOldFlow(dir);
+  await commitAndPush({ dir, flag: "old_flow", message: "Retire feature flag old_flow" });
+  await closeWorkspace({ repo, dir });
+  // The next attempt starts again from main, with the earlier branch still on the remote.
+  await openWorkspace({ repo, dir, flag: "old_flow" });
+  await writeFiles(dir, { "sample-app/src/new.mjs": "export const x = 1;\n" });
+  const head = await git(dir, "rev-parse", "HEAD");
+  assert.deepEqual(await resumePublished({ dir, flag: "old_flow" }), notPublished);
+  assert.equal(await git(dir, "rev-parse", "HEAD"), head);
+  assert.equal(await git(dir, "status", "--porcelain"), "?? sample-app/src/new.mjs");
 });
 
 /** A git stand-in for updateLocalMain: records every call and answers `worktree list` with `porcelain`. */
