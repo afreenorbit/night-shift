@@ -60,13 +60,6 @@ test("gift messages can be up to 120 characters", () => {
   assert.throws(() => validateGiftMessage("Happy birthday", null), TypeError);
 });
 
-test("legacy behaviour (flag gift_message_120): gift messages stop at 60 characters", () => {
-  const legacy = createFlagReader({ ...loadProductionFlagStates(), gift_message_120: false });
-  const longest = "a".repeat(60);
-  assert.equal(validateGiftMessage(longest, legacy), longest);
-  assert.throws(() => validateGiftMessage(`${longest}a`, legacy), RangeError);
-});
-
 test("legacy behaviour (flag express_checkout_button): no express option is offered", () => {
   const legacy = createFlagReader({ ...loadProductionFlagStates(), express_checkout_button: false });
   assert.equal(Object.hasOwn(buildOrderSummary(cart, legacy), "expressCheckout"), false);

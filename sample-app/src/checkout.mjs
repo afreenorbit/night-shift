@@ -11,7 +11,6 @@ const GIFT_WRAP_CENTS = 350;
 const EXPRESS_PATH = "/checkout/express";
 const LONG_ORDER_NOTES_MAX = 500;
 const GIFT_MESSAGE_MAX = 120;
-const LEGACY_GIFT_MESSAGE_MAX = 60;
 
 // Where the "Checkout" button sends the shopper.
 export function checkoutDestination(isEnabled) {
@@ -37,9 +36,8 @@ export function validateGiftMessage(message, isEnabled) {
   if (typeof message !== "string") {
     throw new TypeError("gift message must be a string");
   }
-  const max = isEnabled("gift_message_120") ? GIFT_MESSAGE_MAX : LEGACY_GIFT_MESSAGE_MAX;
-  if (message.length > max) {
-    throw new RangeError(`gift message must be at most ${max} characters`);
+  if (message.length > GIFT_MESSAGE_MAX) {
+    throw new RangeError(`gift message must be at most ${GIFT_MESSAGE_MAX} characters`);
   }
   return message;
 }
